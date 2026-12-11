@@ -1,0 +1,393 @@
+class_name TerrainWorld
+extends Node3D
+## Chunked, editable heightmap terrain.
+##
+## Heights are stored on one global vertex grid, split into two layers:
+##   - _base:  the authored world (noise for now, a heightmap image later). Read-only at runtime.
+##   - _delta: the player's edits on top of it. Saves store only chunks whose delta changed.
+##
+## Every edit goes through _commit(), which does the soil accounting: cutting
+## ground yields soil, filling ground costs soil (1 m of height on one cell = 1 m³).
+## Fill is scaled down when the player cannot afford it, so soil is conserved.
+
+signal chunk_rebuilt(coord: Vector2i)
+
+enum Op { DIG, RAISE, FLATTEN }
+
+## Metres between height samples. Collision (HeightMapShape3D) assumes 1.0.
+const CELL_SIZE := 1.0
+
+@export_group("Size")
+@export var chunks_x := 8
+@export var chunks_z := 8
+@export var chunk_cells := 32
+
+@export_group("Base terrain")
+## Optional authored heightmap (greyscale). If set, overrides the noise.
+@export var heightmap_image: Texture2D
+@export var heightmap_scale := 60.0
+@export var noise_seed := 1337
+@export var noise_height := 12.0
+@export var base_offset := 2.0
+## Raises the middle and sinks the edges below sea level: an island.
+@export var island_falloff := true
+@export var island_dome := 14.0
+
+@export_group("Editing limits")
+@export var max_dig_depth := 6.0
+@export var max_raise_height := 6.0
+
+@export_group("Look")
+@export var material: Material
+@export var build_visuals := true
+
+var verts_x := 0
+var verts_z := 0
+var _base := PackedFloat32Array()
+var _delta := PackedFloat32Array()
+var _chunks := {}  # Vector2i -> TerrainChunk
+var _edited_chunks := {}  # Vector2i -> true
+var _protected_zones: Array[Vector3] = []  # (x, z, radius)
+var _locked_rects: Array[Rect2] = []  # structure footprints, in x/z
+var _generated := false
+
+
+func _ready() -> void:
+	_ensure_generated()
+
+
+func _ensure_generated() -> void:
+	if not _generated:
+		generate()
+
+
+## Builds the base heights and (optionally) the chunk meshes and collision.
+func generate() -> void:
+	_generated = true
+	verts_x = chunks_x * chunk_cells + 1
+	verts_z = chunks_z * chunk_cells + 1
+	_base.resize(verts_x * verts_z)
+	_delta.resize(verts_x * verts_z)
+	_delta.fill(0.0)
+	_edited_chunks.clear()
+	_generate_base()
+	if build_visuals:
+		_build_chunks()
+
+
+func world_size() -> Vector2:
+	return Vector2((verts_x - 1) * CELL_SIZE, (verts_z - 1) * CELL_SIZE)
+
+
+func world_center() -> Vector3:
+	var s := world_size()
+	return Vector3(s.x * 0.5, 0.0, s.y * 0.5)
+
+
+# --- Base terrain -----------------------------------------------------------
+
+func _generate_base() -> void:
+	var img: Image = heightmap_image.get_image() if heightmap_image else null
+	var noise := FastNoiseLite.new()
+	noise.seed = noise_seed
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 5
+	noise.frequency = 0.006
+	var size := world_size()
+	for iz in verts_z:
+		for ix in verts_x:
+			var h: float
+			if img:
+				var px := int(float(ix) / (verts_x - 1) * (img.get_width() - 1))
+				var pz := int(float(iz) / (verts_z - 1) * (img.get_height() - 1))
+				h = img.get_pixel(px, pz).r * heightmap_scale
+			else:
+				var x := ix * CELL_SIZE
+				var z := iz * CELL_SIZE
+				h = noise.get_noise_2d(x, z) * noise_height + base_offset
+				if island_falloff:
+					var d := Vector2(x / size.x - 0.5, z / size.y - 0.5).length() * 2.0
+					h += island_dome * (1.0 - smoothstep(0.0, 0.85, d))
+					h -= smoothstep(0.7, 1.0, d) * 20.0
+			_base[_idx(ix, iz)] = h
+
+
+# --- Queries ----------------------------------------------------------------
+
+func _idx(ix: int, iz: int) -> int:
+	return iz * verts_x + ix
+
+
+func vertex_height(ix: int, iz: int) -> float:
+	ix = clampi(ix, 0, verts_x - 1)
+	iz = clampi(iz, 0, verts_z - 1)
+	var i := _idx(ix, iz)
+	return _base[i] + _delta[i]
+
+
+func vertex_delta(ix: int, iz: int) -> float:
+	return _delta[_idx(clampi(ix, 0, verts_x - 1), clampi(iz, 0, verts_z - 1))]
+
+
+func base_height(x: float, z: float) -> float:
+	_ensure_generated()
+	var ix := clampi(roundi(x / CELL_SIZE), 0, verts_x - 1)
+	var iz := clampi(roundi(z / CELL_SIZE), 0, verts_z - 1)
+	return _base[_idx(ix, iz)]
+
+
+## Bilinear height at a world-space x/z position.
+func get_height(x: float, z: float) -> float:
+	_ensure_generated()
+	var fx := clampf(x / CELL_SIZE, 0.0, verts_x - 1.001)
+	var fz := clampf(z / CELL_SIZE, 0.0, verts_z - 1.001)
+	var ix := int(fx)
+	var iz := int(fz)
+	var tx := fx - ix
+	var tz := fz - iz
+	var h00 := vertex_height(ix, iz)
+	var h10 := vertex_height(ix + 1, iz)
+	var h01 := vertex_height(ix, iz + 1)
+	var h11 := vertex_height(ix + 1, iz + 1)
+	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+
+
+func vertex_normal(ix: int, iz: int) -> Vector3:
+	var dx := vertex_height(ix + 1, iz) - vertex_height(ix - 1, iz)
+	var dz := vertex_height(ix, iz + 1) - vertex_height(ix, iz - 1)
+	return Vector3(-dx, 2.0 * CELL_SIZE, -dz).normalized()
+
+
+## Height statistics over the vertices inside a rect (x/z): {min, max, mean}.
+func rect_stats(rect: Rect2) -> Dictionary:
+	var lo := INF
+	var hi := -INF
+	var total := 0.0
+	var n := 0
+	for v in _rect_vertices(rect):
+		var h := vertex_height(v.x, v.y)
+		lo = minf(lo, h)
+		hi = maxf(hi, h)
+		total += h
+		n += 1
+	if n == 0:
+		return {"min": 0.0, "max": 0.0, "mean": 0.0}
+	return {"min": lo, "max": hi, "mean": total / n}
+
+
+# --- Protection -------------------------------------------------------------
+
+func add_protected_zone(center: Vector3, radius: float) -> void:
+	_protected_zones.append(Vector3(center.x, center.z, radius))
+
+
+func lock_rect(rect: Rect2) -> void:
+	_locked_rects.append(rect)
+
+
+func unlock_all_rects() -> void:
+	_locked_rects.clear()
+
+
+func is_locked(x: float, z: float) -> bool:
+	for zone in _protected_zones:
+		if Vector2(x - zone.x, z - zone.y).length() <= zone.z:
+			return true
+	var p := Vector2(x, z)
+	for r in _locked_rects:
+		if r.has_point(p):
+			return true
+	return false
+
+
+## True if the rect overlaps a protected zone or a locked footprint.
+func rect_blocked(rect: Rect2) -> bool:
+	for zone in _protected_zones:
+		var closest := Vector2(clampf(zone.x, rect.position.x, rect.end.x), clampf(zone.y, rect.position.y, rect.end.y))
+		if closest.distance_to(Vector2(zone.x, zone.y)) <= zone.z:
+			return true
+	for r in _locked_rects:
+		if r.intersects(rect):
+			return true
+	return false
+
+
+# --- Editing ----------------------------------------------------------------
+
+## Applies one brush step. `amount` is metres of height change at the brush
+## centre for this step (callers pass rate * delta). Returns the soil change:
+## positive when ground was cut, negative when it was filled.
+func apply_brush(op: Op, center: Vector3, radius: float, amount: float, soil_available: float, target_height := 0.0) -> float:
+	_ensure_generated()
+	var changes := {}
+	var r := ceili(radius / CELL_SIZE)
+	var cx := roundi(center.x / CELL_SIZE)
+	var cz := roundi(center.z / CELL_SIZE)
+	for iz in range(maxi(0, cz - r), mini(verts_z - 1, cz + r) + 1):
+		for ix in range(maxi(0, cx - r), mini(verts_x - 1, cx + r) + 1):
+			var wx := ix * CELL_SIZE
+			var wz := iz * CELL_SIZE
+			var dist := Vector2(wx - center.x, wz - center.z).length()
+			if dist > radius or is_locked(wx, wz):
+				continue
+			var w := 1.0 - smoothstep(radius * 0.4, radius, dist)
+			var i := _idx(ix, iz)
+			var change := 0.0
+			match op:
+				Op.DIG:
+					change = -amount * w
+				Op.RAISE:
+					change = amount * w
+				Op.FLATTEN:
+					var step := amount * w
+					change = clampf(target_height - (_base[i] + _delta[i]), -step, step)
+			changes[i] = change
+	return _commit(changes, soil_available)
+
+
+## Sets every vertex in the rect to `target` (used for building pads).
+## Ignores locks: the caller checks rect_blocked() first.
+func flatten_rect(rect: Rect2, target: float, soil_available: float) -> float:
+	_ensure_generated()
+	var changes := {}
+	for v in _rect_vertices(rect):
+		var i := _idx(v.x, v.y)
+		changes[i] = target - (_base[i] + _delta[i])
+	return _commit(changes, soil_available)
+
+
+## Net soil a flatten_rect() would consume (negative means it would yield soil).
+func flatten_rect_cost(rect: Rect2, target: float) -> float:
+	var net := 0.0
+	for v in _rect_vertices(rect):
+		var i := _idx(v.x, v.y)
+		var nd := clampf(target - _base[i], -max_dig_depth, max_raise_height)
+		net += nd - _delta[i]
+	return net * CELL_SIZE * CELL_SIZE
+
+
+func _rect_vertices(rect: Rect2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var x0 := maxi(0, ceili(rect.position.x / CELL_SIZE))
+	var z0 := maxi(0, ceili(rect.position.y / CELL_SIZE))
+	var x1 := mini(verts_x - 1, floori(rect.end.x / CELL_SIZE))
+	var z1 := mini(verts_z - 1, floori(rect.end.y / CELL_SIZE))
+	for iz in range(z0, z1 + 1):
+		for ix in range(x0, x1 + 1):
+			out.append(Vector2i(ix, iz))
+	return out
+
+
+## Clamps changes to the dig/raise limits, scales fill to what the player can
+## afford (soil cut in the same step counts), writes deltas, rebuilds chunks.
+func _commit(changes: Dictionary, soil_available: float) -> float:
+	var area := CELL_SIZE * CELL_SIZE
+	var cut := 0.0
+	var fill := 0.0
+	for i in changes:
+		var d: float = _delta[i]
+		var nd := clampf(d + changes[i], -max_dig_depth, max_raise_height)
+		changes[i] = nd - d
+		if changes[i] > 0.0:
+			fill += changes[i]
+		else:
+			cut -= changes[i]
+	var budget := maxf(0.0, soil_available) + cut * area
+	var fill_scale := 1.0
+	if fill * area > budget and fill > 0.0:
+		fill_scale = budget / (fill * area)
+	var dirty := {}
+	for i: int in changes:
+		var c: float = changes[i]
+		if c > 0.0:
+			c *= fill_scale
+		if absf(c) < 1e-6:
+			continue
+		_delta[i] += c
+		var iz := i / verts_x
+		var ix := i % verts_x
+		for coord in _chunks_touching(ix, iz):
+			dirty[coord] = true
+	for coord in dirty:
+		_edited_chunks[coord] = true
+		_rebuild_chunk(coord)
+	return (cut - fill * fill_scale) * area
+
+
+## A vertex on a chunk border belongs to up to four chunks.
+func _chunks_touching(ix: int, iz: int) -> Array[Vector2i]:
+	var xs := [mini(ix / chunk_cells, chunks_x - 1)]
+	if ix % chunk_cells == 0 and ix > 0 and ix / chunk_cells - 1 != xs[0]:
+		xs.append(ix / chunk_cells - 1)
+	var zs := [mini(iz / chunk_cells, chunks_z - 1)]
+	if iz % chunk_cells == 0 and iz > 0 and iz / chunk_cells - 1 != zs[0]:
+		zs.append(iz / chunk_cells - 1)
+	var out: Array[Vector2i] = []
+	for cx in xs:
+		for cz in zs:
+			out.append(Vector2i(cx, cz))
+	return out
+
+
+# --- Chunks -----------------------------------------------------------------
+
+func _build_chunks() -> void:
+	for c in _chunks.values():
+		c.queue_free()
+	_chunks.clear()
+	for cz in chunks_z:
+		for cx in chunks_x:
+			var chunk := TerrainChunk.new()
+			chunk.name = "Chunk_%d_%d" % [cx, cz]
+			add_child(chunk)
+			chunk.setup(self, Vector2i(cx, cz))
+			_chunks[Vector2i(cx, cz)] = chunk
+
+
+func _rebuild_chunk(coord: Vector2i) -> void:
+	var chunk: TerrainChunk = _chunks.get(coord)
+	if chunk:
+		chunk.rebuild()
+	chunk_rebuilt.emit(coord)
+
+
+func rebuild_all() -> void:
+	for coord in _chunks:
+		_rebuild_chunk(coord)
+
+
+# --- Save data --------------------------------------------------------------
+
+## Returns {"cx,cz": PackedFloat32Array of that chunk's vertex deltas}.
+func export_edits() -> Dictionary:
+	var out := {}
+	var n := chunk_cells + 1
+	for coord: Vector2i in _edited_chunks:
+		var arr := PackedFloat32Array()
+		arr.resize(n * n)
+		var any := false
+		for z in n:
+			for x in n:
+				var d := _delta[_idx(coord.x * chunk_cells + x, coord.y * chunk_cells + z)]
+				arr[z * n + x] = d
+				any = any or d != 0.0
+		if any:
+			out["%d,%d" % [coord.x, coord.y]] = arr
+	return out
+
+
+func import_edits(data: Dictionary) -> void:
+	_ensure_generated()
+	_delta.fill(0.0)
+	_edited_chunks.clear()
+	var n := chunk_cells + 1
+	for key: String in data:
+		var parts := key.split(",")
+		var coord := Vector2i(int(parts[0]), int(parts[1]))
+		var arr: PackedFloat32Array = data[key]
+		for z in n:
+			for x in n:
+				_delta[_idx(coord.x * chunk_cells + x, coord.y * chunk_cells + z)] = arr[z * n + x]
+		_edited_chunks[coord] = true
+	rebuild_all()

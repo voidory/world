@@ -1,0 +1,123 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/main.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/terrain/terrain_world.gd" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3"]
+[ext_resource type="Script" path="res://scripts/economy/inventory.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/building/building_placer.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/tools/tool_controller.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/save/save_system.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/world/protected_zone.gd" id="9"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
+sky_top_color = Color(0.32, 0.5, 0.78, 1)
+sky_horizon_color = Color(0.72, 0.8, 0.88, 1)
+ground_horizon_color = Color(0.72, 0.8, 0.88, 1)
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_mat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+tonemap_mode = 2
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.72, 0.8, 0.88, 1)
+fog_density = 0.0015
+fog_sky_affect = 0.3
+
+[sub_resource type="StandardMaterial3D" id="terrain_mat"]
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+roughness = 0.95
+
+[sub_resource type="PlaneMesh" id="water_mesh"]
+size = Vector2(2000, 2000)
+
+[sub_resource type="StandardMaterial3D" id="water_mat"]
+transparency = 1
+albedo_color = Color(0.18, 0.4, 0.55, 0.75)
+roughness = 0.1
+metallic = 0.2
+
+[sub_resource type="BoxMesh" id="obelisk_mesh"]
+size = Vector3(2, 14, 2)
+
+[sub_resource type="StandardMaterial3D" id="obelisk_mat"]
+albedo_color = Color(0.3, 0.28, 0.34, 1)
+emission_enabled = true
+emission = Color(0.35, 0.25, 0.6, 1)
+emission_energy_multiplier = 0.3
+
+[sub_resource type="BoxShape3D" id="obelisk_shape"]
+size = Vector3(2, 14, 2)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 60, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 150.0
+
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("2")
+material = SubResource("terrain_mat")
+
+[node name="Water" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 128, 0.6, 128)
+mesh = SubResource("water_mesh")
+surface_material_override/0 = SubResource("water_mat")
+
+[node name="Landmark" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 160, 0, 110)
+script = ExtResource("9")
+terrain = NodePath("../Terrain")
+radius = 12.0
+
+[node name="Obelisk" type="StaticBody3D" parent="Landmark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Landmark/Obelisk"]
+mesh = SubResource("obelisk_mesh")
+surface_material_override/0 = SubResource("obelisk_mat")
+
+[node name="Collision" type="CollisionShape3D" parent="Landmark/Obelisk"]
+shape = SubResource("obelisk_shape")
+
+[node name="Player" parent="." instance=ExtResource("3")]
+
+[node name="Inventory" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Buildings" type="Node3D" parent="." node_paths=PackedStringArray("terrain", "inventory")]
+script = ExtResource("5")
+terrain = NodePath("../Terrain")
+inventory = NodePath("../Inventory")
+
+[node name="Tools" type="Node3D" parent="." node_paths=PackedStringArray("terrain", "player", "inventory", "placer")]
+script = ExtResource("6")
+terrain = NodePath("../Terrain")
+player = NodePath("../Player")
+inventory = NodePath("../Inventory")
+placer = NodePath("../Buildings")
+
+[node name="SaveSystem" type="Node" parent="." node_paths=PackedStringArray("terrain", "placer", "inventory", "player")]
+script = ExtResource("7")
+terrain = NodePath("../Terrain")
+placer = NodePath("../Buildings")
+inventory = NodePath("../Inventory")
+player = NodePath("../Player")
+
+[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("tools", "inventory", "placer", "save_system")]
+script = ExtResource("8")
+tools = NodePath("../Tools")
+inventory = NodePath("../Inventory")
+placer = NodePath("../Buildings")
+save_system = NodePath("../SaveSystem")
