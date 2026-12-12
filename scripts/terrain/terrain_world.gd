@@ -3,7 +3,7 @@ extends Node3D
 ## Chunked, editable heightmap terrain.
 ##
 ## Heights are stored on one global vertex grid, split into two layers:
-##   - _base:  the authored world (noise for now, a heightmap image later). Read-only at runtime.
+##   - _base:  the authored world (world_data, or noise for tests). Read-only at runtime.
 ##   - _delta: the player's edits on top of it. Saves store only chunks whose delta changed.
 ##
 ## Every edit goes through _commit(), which does the soil accounting: cutting
@@ -16,6 +16,9 @@ signal generated
 ## Something about a chunk changed: its heights, or a building lock over it.
 ## Vegetation and navigation listen to this to update only what was touched.
 signal chunk_changed(coord: Vector2i)
+## Streaming: a chunk's mesh and collision were built / freed.
+signal chunk_loaded(coord: Vector2i)
+signal chunk_unloaded(coord: Vector2i)
 
 enum Op { DIG, RAISE, FLATTEN }
 
@@ -28,9 +31,10 @@ const CELL_SIZE := 1.0
 @export var chunk_cells := 32
 
 @export_group("Base terrain")
-## Optional authored heightmap (greyscale). If set, overrides the noise.
-@export var heightmap_image: Texture2D
-@export var heightmap_scale := 60.0
+## The authored world (tools/generate_world.gd makes one). If set, it decides
+## the map size, heights, biomes and lakes; the noise settings below are only
+## a fallback for tests.
+@export var world_data: WorldData
 @export var noise_seed := 1337
 @export var noise_height := 12.0
 @export var base_offset := 2.0
@@ -50,7 +54,16 @@ const CELL_SIZE := 1.0
 
 @export_group("Look")
 @export var material: Material
+@export var water_material: Material
 @export var build_visuals := true
+
+@export_group("Streaming")
+## When set, only chunks within view_distance of this node are built, and
+## chunks are loaded and freed as it moves. When empty, every chunk is built.
+@export var stream_target: Node3D
+@export var view_distance := 220.0
+## Chunks built per frame while streaming, nearest first.
+@export var builds_per_frame := 1
 
 var verts_x := 0
 var verts_z := 0
@@ -77,6 +90,10 @@ func _ensure_generated() -> void:
 ## Builds the base heights and (optionally) the chunk meshes and collision.
 func generate() -> void:
 	_generated = true
+	if world_data:
+		assert((world_data.size - 1) % chunk_cells == 0, "world size - 1 must be a multiple of chunk_cells")
+		chunks_x = (world_data.size - 1) / chunk_cells
+		chunks_z = chunks_x
 	verts_x = chunks_x * chunk_cells + 1
 	verts_z = chunks_z * chunk_cells + 1
 	_base.resize(verts_x * verts_z)
@@ -84,7 +101,7 @@ func generate() -> void:
 	_delta.fill(0.0)
 	_edited_chunks.clear()
 	_generate_base()
-	if build_visuals:
+	if build_visuals and stream_target == null:
 		_build_chunks()
 	generated.emit()
 
@@ -105,7 +122,9 @@ func world_center() -> Vector3:
 # --- Base terrain -----------------------------------------------------------
 
 func _generate_base() -> void:
-	var img: Image = heightmap_image.get_image() if heightmap_image else null
+	if world_data:
+		_base = world_data.heights.duplicate()
+		return
 	var noise := FastNoiseLite.new()
 	noise.seed = noise_seed
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -115,23 +134,42 @@ func _generate_base() -> void:
 	var size := world_size()
 	for iz in verts_z:
 		for ix in verts_x:
-			var h: float
-			if img:
-				var px := int(float(ix) / (verts_x - 1) * (img.get_width() - 1))
-				var pz := int(float(iz) / (verts_z - 1) * (img.get_height() - 1))
-				h = img.get_pixel(px, pz).r * heightmap_scale
-			else:
-				var x := ix * CELL_SIZE
-				var z := iz * CELL_SIZE
-				h = noise.get_noise_2d(x, z) * noise_height + base_offset
-				if island_falloff:
-					var d := Vector2(x / size.x - 0.5, z / size.y - 0.5).length() * 2.0
-					h += island_dome * (1.0 - smoothstep(0.0, 0.85, d))
-					h -= smoothstep(0.7, 1.0, d) * 20.0
+			var x := ix * CELL_SIZE
+			var z := iz * CELL_SIZE
+			var h := noise.get_noise_2d(x, z) * noise_height + base_offset
+			if island_falloff:
+				var d := Vector2(x / size.x - 0.5, z / size.y - 0.5).length() * 2.0
+				h += island_dome * (1.0 - smoothstep(0.0, 0.85, d))
+				h -= smoothstep(0.7, 1.0, d) * 20.0
 			_base[_idx(ix, iz)] = h
 
 
 # --- Queries ----------------------------------------------------------------
+
+## Biome id at a vertex (WorldData.Biome), or -1 without world data.
+func vertex_biome(ix: int, iz: int) -> int:
+	if world_data == null:
+		return -1
+	return world_data.biomes[_idx(clampi(ix, 0, verts_x - 1), clampi(iz, 0, verts_z - 1))]
+
+
+func biome_at(x: float, z: float) -> int:
+	return vertex_biome(roundi(x / CELL_SIZE), roundi(z / CELL_SIZE))
+
+
+## Lake surface height at a vertex, or WorldData.NO_WATER. Lakes don't react
+## to edits yet: dig beside one and the water stays put.
+func vertex_water(ix: int, iz: int) -> float:
+	if world_data == null or world_data.water.is_empty():
+		return WorldData.NO_WATER
+	return world_data.water[_idx(clampi(ix, 0, verts_x - 1), clampi(iz, 0, verts_z - 1))]
+
+
+## True below sea level or under a lake.
+func is_underwater(x: float, z: float) -> bool:
+	var h := get_height(x, z)
+	return h < 0.0 or vertex_water(roundi(x / CELL_SIZE), roundi(z / CELL_SIZE)) > h
+
 
 func _idx(ix: int, iz: int) -> int:
 	return iz * verts_x + ix
@@ -422,13 +460,88 @@ func _build_chunks() -> void:
 	for c in _chunks.values():
 		c.queue_free()
 	_chunks.clear()
-	for cz in chunks_z:
-		for cx in chunks_x:
-			var chunk := TerrainChunk.new()
-			chunk.name = "Chunk_%d_%d" % [cx, cz]
-			add_child(chunk)
-			chunk.setup(self, Vector2i(cx, cz))
-			_chunks[Vector2i(cx, cz)] = chunk
+	for coord in all_chunks():
+		_load_chunk(coord)
+
+
+func _load_chunk(coord: Vector2i) -> void:
+	if _chunks.has(coord):
+		return
+	var chunk := TerrainChunk.new()
+	chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
+	add_child(chunk)
+	chunk.setup(self, coord)
+	_chunks[coord] = chunk
+	chunk_loaded.emit(coord)
+
+
+func _unload_chunk(coord: Vector2i) -> void:
+	var chunk: TerrainChunk = _chunks.get(coord)
+	if chunk == null:
+		return
+	_chunks.erase(coord)
+	chunk.queue_free()
+	chunk_unloaded.emit(coord)
+
+
+## Whether a chunk is built. Without streaming, every chunk counts as loaded
+## (even with build_visuals off), so listeners treat the whole map as live.
+func is_loaded(coord: Vector2i) -> bool:
+	return _chunks.has(coord) if stream_target else true
+
+
+func loaded_chunks() -> Array[Vector2i]:
+	if stream_target == null:
+		return all_chunks()
+	var out: Array[Vector2i] = []
+	out.assign(_chunks.keys())
+	return out
+
+
+## Distance in x/z from a point to the nearest edge of a chunk (0 inside it).
+func chunk_distance(coord: Vector2i, pos: Vector3) -> float:
+	var r := chunk_rect(coord)
+	var p := Vector2(pos.x, pos.z)
+	return p.distance_to(Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)))
+
+
+## Builds every chunk within view_distance of pos right away (use at spawn, so
+## there is ground under the player before the first physics frame).
+func load_around(pos: Vector3) -> void:
+	_ensure_generated()
+	if not build_visuals:
+		return
+	for coord in all_chunks():
+		if chunk_distance(coord, pos) <= view_distance:
+			_load_chunk(coord)
+
+
+func _process(_delta: float) -> void:
+	if stream_target == null or not build_visuals or not _generated:
+		return
+	var pos := stream_target.global_position
+	# Free chunks well outside the view (a chunk of slack avoids churn at the edge).
+	for coord: Vector2i in _chunks.keys():
+		if chunk_distance(coord, pos) > view_distance + chunk_cells * CELL_SIZE:
+			_unload_chunk(coord)
+	# Build the nearest missing chunks, a few per frame.
+	var r := ceili(view_distance / (chunk_cells * CELL_SIZE))
+	var centre := Vector2i(floori(pos.x / (chunk_cells * CELL_SIZE)), floori(pos.z / (chunk_cells * CELL_SIZE)))
+	var missing: Array[Vector2i] = []
+	for cz in range(maxi(0, centre.y - r), mini(chunks_z - 1, centre.y + r) + 1):
+		for cx in range(maxi(0, centre.x - r), mini(chunks_x - 1, centre.x + r) + 1):
+			var coord := Vector2i(cx, cz)
+			if not _chunks.has(coord) and chunk_distance(coord, pos) <= view_distance:
+				missing.append(coord)
+	missing.sort_custom(func(a, b): return chunk_distance(a, pos) < chunk_distance(b, pos))
+	# The ground under the target is built at once whatever the budget, so a
+	# teleport (save load, fall reset) never leaves the player over a hole.
+	var budget := builds_per_frame
+	for coord in missing:
+		if chunk_distance(coord, pos) > 1.0 and budget <= 0:
+			break
+		_load_chunk(coord)
+		budget -= 1
 
 
 func _rebuild_chunk(coord: Vector2i) -> void:

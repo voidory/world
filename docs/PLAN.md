@@ -14,17 +14,19 @@ fine, and detailed art comes last.
 | Scope | Solo developer, single player | |
 | Engine | Godot 4.6 | Free, quick to iterate, good enough for a stylised 3D world |
 | Art | Stylised / low-poly | 3D art is the bottleneck for a solo developer; CC0 packs (Kenney, Quaternius) |
-| World size | Target 1–2 km across (prototype: 256 m) | Dense over huge; every site needs several states |
+| World size | 1 km island (1025² heights at 1 m), streamed in 32 m chunks | Dense over huge; every site needs several states. Can grow to 2 km later: generation and streaming scale |
 | Player changes | Heightmap terraforming (dig trenches, level, fill) plus building. **No tunnels.** | Heightmap is enough; voxels would be a much heavier system |
 | Limits | Economy (soil is conserved: digging gives it, filling spends it; stone for buildings), protected zones, footprint locks | Changes stay meaningful; the authored world is protected |
 | Slopes | Edits can't make walls steeper than 40°; player walks 45°, NPC navmesh 35° | You can always walk out of what you dig; deep trenches still stop NPCs; deep holes must be wide, like real excavation |
-| Terrain tech | Custom chunked heightmap for now | Full control of the edit layer and save format, and testable headless. Terrain3D is still an option for *authoring* (export its heightmap into `heightmap_image`) |
+| Terrain tech | Custom chunked heightmap for now | Full control of the edit layer and save format, and testable headless. Terrain3D is still an option for *authoring* |
+| World source | Seeded generator (noise + erosion) writes `WorldData`; hand-sculpting goes on top | Quick to iterate on the whole island; hand work goes where it pays (sites, landmarks) |
+| Water | Lakes are static surfaces from generation; rivers are only a biome for now | Edits don't move water yet (see open questions) |
 
 ## Milestones
 
 1. **Movement**: walking, jumping and climbing over grey-box terrain feels good with no art. Decide how the player gets around (climbing? gliding? a mount?). *Status: basic controller in place; movement verbs not decided.*
 2. **Editing pipeline**: dig, level, build, save, load all work end to end. *Status: done: mesh, collision, soil, buildings, saves, vegetation clearing, per-chunk navmesh re-baking, and a 40° limit on edited walls.*
-3. **World layout**: sculpt a heightmap (Gaea, or noise plus erosion), add biomes, water and landmarks with long sightlines, and mark the protected zones.
+3. **World layout**: sculpt a heightmap (Gaea, or noise plus erosion), add biomes, water and landmarks with long sightlines, and mark the protected zones. *Status: first slice: generated 1 km island with erosion, lakes, biomes, spawn and peak landmarks; chunk streaming. Still to do: river water you can see, landmarks beyond the one obelisk, protected zones placed from the data, and a pass by hand.*
 4. **Sites, history, factions**: what used to be here, and why the land needs changing. Authored change sites (state swaps, variant choices) placed next to the free editing.
 5. **Pick the game**: theme and stakes. Decide how to handle players building past cliffs and gates (current lean: allow it, but make it expensive).
 6. **Vertical slice**: one region at final quality.
@@ -38,10 +40,15 @@ fine, and detailed art comes last.
 - Do buildings do anything yet (sightlines, storage, NPCs), or are they cosmetic?
   The design rule: every change should feed back into exploration.
 
-- Ground already steeper than 40° can't be cut into (under 0.5% of the island
-  today). Once there are sculpted cliffs, decide whether to keep that, or let
+- Ground already steeper than 40° can't be cut into. That's 5% of the
+  generated island's land (mostly mountain flanks), up from under 0.5% on the
+  old test island. Once there are sculpted cliffs, decide whether to keep that, or let
   cut slopes slump to 40° instead (soil slides down; more physical, but it
   changes ground the player didn't touch).
+
+- No alpine biome appears at seed 2027 (the peak is 68 m, below the alpine
+  line). Taller mountains bring back the steep-ground problem above; decide
+  whether the island wants real high country.
 
 ## Known limits of the prototype
 
@@ -52,3 +59,8 @@ fine, and detailed art comes last.
 - Plants regrow if ground is put back to exactly its original height (easy to
   do by refilling a hole). Fine for now; a growth timer would make it deliberate.
 - The aim ray stops at tree trunks, so you can't dig right behind a tree.
+- Lakes don't react to edits: digging a lake's shore doesn't drain it.
+- Rivers carve valleys but carry no visible water yet.
+- Chunk builds cost about 5 ms each on the dev container (mesh, collision,
+  plants). One per frame is fine for walking; fast travel would want
+  threaded builds.

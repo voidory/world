@@ -13,6 +13,9 @@ extends Node3D
 ## Buildings (the terrain's locked footprints) and tree trunks are carved out
 ## as projected obstructions, with the agent radius kept clear around them.
 ##
+## With terrain streaming, only loaded chunks within active_radius of the
+## stream target get a navmesh: NPCs are only simulated near the player.
+##
 ## To see it: in the editor, Debug > Visible Navigation, then run the game.
 
 signal chunk_baked(coord: Vector2i)
@@ -23,6 +26,8 @@ signal chunk_baked(coord: Vector2i)
 ## Seconds of quiet after the last change before a chunk re-bakes, so a held
 ## brush doesn't queue a bake every frame.
 @export var rebake_delay := 0.4
+## With streaming: chunks within this distance of the stream target get a navmesh.
+@export var active_radius := 96.0
 @export var agent_radius := 0.5
 ## Height and climb snap to the map's 0.25 m cell height, so keep them multiples of it.
 @export var agent_height := 1.75
@@ -38,10 +43,12 @@ var _regions := {}  # Vector2i -> NavigationRegion3D
 var _due := {}  # Vector2i -> seconds until bake
 var _baking := {}  # Vector2i -> true while a bake runs
 var _dirty_while_baking := {}  # Vector2i -> true: bake again when the current one ends
+var _refresh_in := 0.0
 
 
 func _ready() -> void:
 	terrain.chunk_changed.connect(mark_dirty)
+	terrain.chunk_unloaded.connect(_drop)
 	if terrain.is_generated():
 		bake_all()
 	else:
@@ -50,12 +57,36 @@ func _ready() -> void:
 
 ## Bakes every chunk now (in the background). Used at start and after loading.
 func bake_all() -> void:
-	for coord in terrain.all_chunks():
+	for coord in _active():
 		_start_bake(coord)
 
 
+func is_active(coord: Vector2i) -> bool:
+	if not terrain.is_loaded(coord):
+		return false
+	return terrain.stream_target == null or terrain.chunk_distance(coord, terrain.stream_target.global_position) <= active_radius
+
+
+func _active() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for coord in terrain.loaded_chunks():
+		if is_active(coord):
+			out.append(coord)
+	return out
+
+
 func mark_dirty(coord: Vector2i) -> void:
-	_due[coord] = rebake_delay
+	if is_active(coord):
+		_due[coord] = rebake_delay
+
+
+func _drop(coord: Vector2i) -> void:
+	_due.erase(coord)
+	_dirty_while_baking.erase(coord)
+	var region: NavigationRegion3D = _regions.get(coord)
+	if region:
+		region.queue_free()
+		_regions.erase(coord)
 
 
 ## Bakes still to run or running. 0 means the navmesh is up to date.
@@ -64,6 +95,16 @@ func pending() -> int:
 
 
 func _process(delta: float) -> void:
+	if terrain.stream_target:
+		_refresh_in -= delta
+		if _refresh_in <= 0.0:
+			_refresh_in = 0.5
+			for coord: Vector2i in _regions.keys():
+				if not is_active(coord):
+					_drop(coord)
+			for coord in _active():
+				if not _regions.has(coord) and not _due.has(coord) and not _baking.has(coord):
+					_due[coord] = 0.0
 	for coord in _due.keys():
 		_due[coord] -= delta
 		if _due[coord] <= 0.0:
@@ -72,6 +113,8 @@ func _process(delta: float) -> void:
 
 
 func _start_bake(coord: Vector2i) -> void:
+	if not is_active(coord):
+		return
 	if _baking.has(coord):
 		_dirty_while_baking[coord] = true
 		return
@@ -84,7 +127,7 @@ func _start_bake(coord: Vector2i) -> void:
 
 func _on_baked(coord: Vector2i, region: NavigationRegion3D, navmesh: NavigationMesh) -> void:
 	_baking.erase(coord)
-	if not is_instance_valid(region):
+	if not is_instance_valid(region) or region.is_queued_for_deletion():
 		return
 	region.navigation_mesh = navmesh
 	chunk_baked.emit(coord)

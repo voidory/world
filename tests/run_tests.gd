@@ -24,6 +24,8 @@ func _run() -> void:
 	test_export_import_roundtrip()
 	await test_collision_follows_edits()
 	test_vegetation_follows_edits()
+	test_world_generator()
+	await test_streaming()
 	await test_navmesh_joins_chunks()
 	await test_navmesh_follows_edits()
 	await test_building_and_save_roundtrip()
@@ -284,11 +286,13 @@ func test_vegetation_follows_edits() -> void:
 	t.add_child(v2)
 	check(v2.count("grass") == grass and v2.count("trunk") == trees, "the same seed scatters the same plants")
 	v2.free()
+	check(_plants_inside(v, Rect2(13, 13, 6, 6)) > 0, "there are plants in the middle of the area before digging")
 	for i in 6:
 		t.apply_brush(TerrainWorld.Op.DIG, Vector3(16, 0, 16), 6.0, 0.5, 0.0)
 	check(v.count("grass") < grass, "digging removes plants (%d -> %d grass)" % [grass, v.count("grass")])
 	check(_plants_inside(v, Rect2(13, 13, 6, 6)) == 0, "no plants left in the middle of the dug area")
 	var after_dig := v.count("grass")
+	check(_plants_inside(v, Rect2(2, 2, 10, 10)) > 0, "there are plants where the building will go")
 	t.lock_rect(Rect2(2, 2, 10, 10))
 	check(v.count("grass") < after_dig and _plants_inside(v, Rect2(2, 2, 10, 10)) == 0, "a building footprint clears its plants")
 	t.unlock_all_rects()
@@ -304,15 +308,168 @@ func test_vegetation_follows_edits() -> void:
 
 func _plants_inside(v: Vegetation, r: Rect2) -> int:
 	var n := 0
-	for holder in v.get_children():
-		for mmi in holder.get_children():
-			if mmi is MultiMeshInstance3D:
-				var mm: MultiMesh = mmi.multimesh
-				for i in mm.instance_count:
-					var o := mm.get_instance_transform(i).origin
-					if r.has_point(Vector2(o.x, o.z)):
-						n += 1
+	for kind in ["grass", "trees"]:
+		for tr: Transform3D in v.placed(kind):
+			if r.has_point(Vector2(tr.origin.x, tr.origin.z)):
+				n += 1
 	return n
+
+
+var _small_world: WorldData
+
+
+## A 257 m world from the real generator (fast: about 0.3 s).
+func small_world() -> WorldData:
+	if _small_world == null:
+		var g := WorldGenerator.new()
+		g.size = 257
+		_small_world = g.generate()
+	return _small_world
+
+
+func test_world_generator() -> void:
+	print("world generator")
+	var a := small_world()
+	var g := WorldGenerator.new()
+	g.size = 257
+	var b := g.generate()
+	check(a.heights == b.heights and a.biomes == b.biomes and a.water == b.water, "the same seed generates the same world")
+	g.seed_value = 7
+	check(g.generate().heights != a.heights, "a different seed generates a different world")
+	var n := a.size
+	var edge_sea := true
+	for i in n:
+		edge_sea = edge_sea and a.heights[i] < 0.0 and a.heights[(n - 1) * n + i] < 0.0 and a.heights[i * n] < 0.0
+	check(edge_sea, "the map's edges are sea: it's an island")
+	var land := 0
+	var max_flow := 0.0
+	var bad_lake := 0
+	var bad_biome := 0
+	for i in n * n:
+		if a.heights[i] >= 0.0:
+			land += 1
+			max_flow = maxf(max_flow, a.flow[i])
+		if a.water[i] != WorldData.NO_WATER and a.water[i] <= a.heights[i]:
+			bad_lake += 1
+		if a.biomes[i] >= WorldData.BIOME_NAMES.size() or (a.heights[i] < 0.0) != (a.biomes[i] == WorldData.Biome.SEA):
+			bad_biome += 1
+	check(land > n * n * 0.3 and land < n * n * 0.8, "land covers a sensible share of the map (%d%%)" % (100 * land / (n * n)))
+	check(max_flow > land * 0.02, "drainage gathers into rivers (largest catchment %.0f m²)" % max_flow)
+	check(bad_lake == 0, "lake surfaces sit above their beds")
+	check(bad_biome == 0, "every vertex has a valid biome, and sea exactly where it's below 0")
+	var si := int(a.spawn.z) * n + int(a.spawn.x)
+	check(a.biomes[si] == WorldData.Biome.MEADOW and a.heights[si] > 0.0, "the spawn is on dry meadow")
+	var apart := true
+	for i in a.landmarks.size():
+		for j in i:
+			apart = apart and Vector2(a.landmarks[i].position.x, a.landmarks[i].position.z).distance_to(Vector2(a.landmarks[j].position.x, a.landmarks[j].position.z)) >= (n - 1) / 5.0
+	check(a.landmarks.size() >= 3 and apart, "landmark sites are suggested and spread apart (%d)" % a.landmarks.size())
+	var img := WorldGenerator.preview(a, 128)
+	check(img.get_width() == 128, "the preview map renders")
+
+
+func test_streaming() -> void:
+	print("streaming")
+	var t := TerrainWorld.new()
+	t.world_data = small_world()
+	t.water_material = StandardMaterial3D.new()
+	var target := Node3D.new()
+	root.add_child(target)
+	t.stream_target = target
+	t.view_distance = 40.0
+	t.builds_per_frame = 64
+	root.add_child(t)
+	var v := Vegetation.new()
+	v.terrain = t
+	t.add_child(v)
+	var nav := TerrainNavigation.new()
+	nav.terrain = t
+	nav.vegetation = v
+	nav.active_radius = 20.0
+	nav.rebake_delay = 0.0
+	root.add_child(nav)
+	check(t.loaded_chunks().is_empty(), "nothing is built until the target is placed")
+	target.position = Vector3(64, 0, 64)
+	t.load_around(target.position)
+	var first := t.loaded_chunks()
+	check(first.size() > 4 and first.size() < 40, "only chunks near the target load (%d of %d)" % [first.size(), t.all_chunks().size()])
+	check(v.get_child_count() == first.size(), "plants are built for exactly the loaded chunks")
+	await _nav_settled(nav)
+	check(nav._regions.size() > 0 and nav._regions.size() < first.size(), "navmesh covers only chunks within its active radius (%d)" % nav._regions.size())
+
+	# Dig near the start, walk away so that chunk unloads, then come back.
+	var dig := Vector3(64, 0, 64)
+	for i in 6:
+		t.apply_brush(TerrainWorld.Op.DIG, dig, 3.0, 0.4, 0.0)
+	var dug := t.get_height(dig.x, dig.z)
+	target.position = Vector3(200, 0, 200)
+	for i in 5:
+		await process_frame
+	check(not t.is_loaded(Vector2i(2, 2)), "chunks behind the target unload")
+	check(t.is_loaded(Vector2i(6, 6)), "chunks ahead of the target load")
+	check(v.get_child_count() == t.loaded_chunks().size(), "plants follow: freed and built with their chunks")
+	await _nav_settled(nav)
+	await _nav_settled(nav)
+	var far := true
+	for coord: Vector2i in nav._regions:
+		far = far and t.chunk_distance(coord, target.position) <= nav.active_radius
+	check(far, "navmesh regions follow the target too")
+	target.position = Vector3(64, 0, 64)
+	for i in 5:
+		await process_frame
+	check(is_equal_approx(t.get_height(dig.x, dig.z), dug), "edits survive their chunk unloading and loading again")
+	var near := _plants_inside(v, Rect2(dig.x - 1.0, dig.z - 1.0, 2.0, 2.0))
+	var nearby := _plants_inside(v, Rect2(dig.x - 16.0, dig.z - 16.0, 32.0, 32.0))
+	check(near == 0 and nearby > 0, "and the dug spot stays bare, with plants around it (%d nearby)" % nearby)
+
+	# A teleport far away gets ground under it on the next frame, even with no budget.
+	t.builds_per_frame = 0
+	target.position = Vector3(232, 0, 40)
+	await process_frame
+	check(t.is_loaded(Vector2i(7, 1)), "the chunk under a teleported target builds at once")
+	check(not t.is_loaded(Vector2i(5, 1)), "and only that one while the budget is spent")
+	t.builds_per_frame = 64
+
+	# Biomes: no plants where nothing should grow; water meshes over lakes.
+	t.view_distance = 400.0
+	t.load_around(Vector3(128, 0, 128))
+	v.update_all()
+	var wrong := 0
+	var forest := 0
+	var meadow := 0
+	var total := 0
+	for kind in ["grass", "trees"]:
+		for tr: Transform3D in v.placed(kind):
+			var o := tr.origin
+			var b := t.biome_at(o.x, o.z)
+			total += 1
+			if b in [WorldData.Biome.SEA, WorldData.Biome.ROCK, WorldData.Biome.LAKE] or t.is_underwater(o.x, o.z):
+				wrong += 1
+			if kind == "trees":
+				if b == WorldData.Biome.FOREST:
+					forest += 1
+				elif b == WorldData.Biome.MEADOW:
+					meadow += 1
+	check(total > 500 and wrong == 0, "no plants on sea, rock, lakes or underwater (%d plants checked)" % total)
+	var data := t.world_data
+	var area := {}
+	for i in data.size * data.size:
+		area[data.biomes[i]] = area.get(data.biomes[i], 0) + 1
+	var f_density := float(forest) / maxi(area.get(WorldData.Biome.FOREST, 1), 1)
+	var m_density := float(meadow) / maxi(area.get(WorldData.Biome.MEADOW, 1), 1)
+	check(f_density > m_density * 4.0, "forest has far more trees per m² than meadow (%.4f vs %.4f)" % [f_density, m_density])
+	var lakes := 0
+	for i in data.size * data.size:
+		if data.water[i] != WorldData.NO_WATER:
+			lakes += 1
+	var water_meshes := 0
+	for c in t.get_children():
+		if c is TerrainChunk and c._water != null:
+			water_meshes += 1
+	check(lakes == 0 or water_meshes > 0, "lakes get water surfaces (%d lake vertices, %d chunks with water)" % [lakes, water_meshes])
+	nav.free()
+	t.free()
+	target.free()
 
 
 func make_nav_world() -> Array:
@@ -446,8 +603,11 @@ func test_building_and_save_roundtrip() -> void:
 	# Find flat-ish ground away from the landmark.
 	var spot := Vector3.ZERO
 	var found := false
-	for z in range(40, 220, 6):
-		for x in range(40, 220, 6):
+	var around: Vector3 = main.get_node("Player").spawn_point
+	for dz in range(-60, 61, 6):
+		for dx in range(-60, 61, 6):
+			var x := around.x + dx
+			var z := around.z + dz
 			var cand := Vector3(x, terrain.get_height(x, z), z)
 			if cand.y > 2.0 and placer.check("hut", cand, 0).ok:
 				spot = cand

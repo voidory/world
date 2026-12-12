@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain/terrain_world.gd" id="2"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/world/protected_zone.gd" id="9"]
 [ext_resource type="Script" path="res://scripts/world/vegetation.gd" id="10"]
 [ext_resource type="Script" path="res://scripts/world/terrain_navigation.gd" id="11"]
+[ext_resource type="Resource" path="res://world/world_data.res" id="12"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.5, 0.78, 1)
@@ -37,7 +38,14 @@ vertex_color_is_srgb = true
 roughness = 0.95
 
 [sub_resource type="PlaneMesh" id="water_mesh"]
-size = Vector2(2000, 2000)
+size = Vector2(4000, 4000)
+
+[sub_resource type="StandardMaterial3D" id="lake_mat"]
+transparency = 1
+cull_mode = 2
+albedo_color = Color(0.16, 0.38, 0.5, 0.8)
+roughness = 0.08
+metallic = 0.25
 
 [sub_resource type="StandardMaterial3D" id="water_mat"]
 transparency = 1
@@ -68,17 +76,19 @@ transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.43
 shadow_enabled = true
 directional_shadow_max_distance = 150.0
 
-[node name="Terrain" type="Node3D" parent="."]
+[node name="Terrain" type="Node3D" parent="." node_paths=PackedStringArray("stream_target")]
 script = ExtResource("2")
+world_data = ExtResource("12")
 material = SubResource("terrain_mat")
+water_material = SubResource("lake_mat")
+stream_target = NodePath("../Player")
 
 [node name="Water" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 128, 0.6, 128)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 512, 0, 512)
 mesh = SubResource("water_mesh")
 surface_material_override/0 = SubResource("water_mat")
 
 [node name="Landmark" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 160, 0, 110)
 script = ExtResource("9")
 terrain = NodePath("../Terrain")
 radius = 12.0
@@ -126,8 +136,10 @@ placer = NodePath("../Buildings")
 inventory = NodePath("../Inventory")
 player = NodePath("../Player")
 
-[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("tools", "inventory", "placer", "save_system")]
+[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("tools", "inventory", "placer", "save_system", "terrain", "player")]
 script = ExtResource("8")
+terrain = NodePath("../Terrain")
+player = NodePath("../Player")
 tools = NodePath("../Tools")
 inventory = NodePath("../Inventory")
 placer = NodePath("../Buildings")

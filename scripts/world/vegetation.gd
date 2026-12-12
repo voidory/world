@@ -8,11 +8,27 @@ extends Node3D
 ## Dig a trench and its plants go; load a save and they come back the same.
 ## (Restoring the ground to exactly its original height regrows them, which is
 ## a feature for now.)
+##
+## With a biome map, each spot also rolls against its biome's density, so
+## forests are dense, meadows open, beaches and rock bare. Plants follow
+## terrain streaming: built when a chunk loads, freed when it unloads.
+
+## Grass and tree density per WorldData.Biome, 0..1.
+const DENSITY := {
+	WorldData.Biome.SEA: [0.0, 0.0], WorldData.Biome.BEACH: [0.12, 0.0],
+	WorldData.Biome.MEADOW: [1.0, 0.1], WorldData.Biome.FOREST: [0.5, 1.0],
+	WorldData.Biome.HEATH: [0.55, 0.04], WorldData.Biome.WETLAND: [1.0, 0.25],
+	WorldData.Biome.ROCK: [0.0, 0.0], WorldData.Biome.ALPINE: [0.25, 0.0],
+	WorldData.Biome.LAKE: [0.0, 0.0],
+}
 
 @export var terrain: TerrainWorld
 @export var scatter_seed := 9001
 @export var grass_per_chunk := 160
+## Tree spots per chunk without a biome map.
 @export var trees_per_chunk := 7
+## Tree spots per chunk with a biome map (a full-density forest).
+@export var forest_trees_per_chunk := 30
 ## Ground edited by more than this (m) loses its plants.
 @export var edit_tolerance := 0.05
 @export var min_height := 1.5
@@ -20,9 +36,10 @@ extends Node3D
 @export var tree_min_normal_y := 0.9
 @export var trunk_radius := 0.35
 
-var _candidates := {}  # Vector2i -> {"grass": Array[Vector3], "trees": Array[Vector3]} (x, scale, z)
+var _candidates := {}  # Vector2i -> {"grass": Array[Vector4], "trees": Array[Vector4]} (x, scale, z, roll)
 var _chunk_nodes := {}  # Vector2i -> {"grass": MultiMeshInstance3D, "canopy": ..., "trunk": ..., "body": StaticBody3D}
 var _trees := {}  # Vector2i -> Array[Vector3] of live tree bases (world)
+var _placed := {}  # Vector2i -> {"grass": Array[Transform3D], "trees": Array[Transform3D]}
 var _grass_mesh: Mesh
 var _trunk_mesh: Mesh
 var _canopy_mesh: Mesh
@@ -30,7 +47,9 @@ var _canopy_mesh: Mesh
 
 func _ready() -> void:
 	_make_meshes()
-	terrain.chunk_changed.connect(update_chunk)
+	terrain.chunk_changed.connect(_on_chunk_changed)
+	terrain.chunk_loaded.connect(update_chunk)
+	terrain.chunk_unloaded.connect(_drop_chunk)
 	if terrain.is_generated():
 		update_all()
 	else:
@@ -42,6 +61,15 @@ func trees_in(coord: Vector2i) -> Array:
 	return _trees.get(coord, [])
 
 
+## Every plant currently placed, kind "grass" or "trees". Read from here, not
+## from the MultiMeshes: headless runs don't keep instance transforms.
+func placed(kind: String) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for p in _placed.values():
+		out.append_array(p[kind])
+	return out
+
+
 func count(kind: String) -> int:
 	var n := 0
 	for nodes in _chunk_nodes.values():
@@ -51,8 +79,23 @@ func count(kind: String) -> int:
 
 
 func update_all() -> void:
-	for coord in terrain.all_chunks():
+	for coord in terrain.loaded_chunks():
 		update_chunk(coord)
+
+
+func _on_chunk_changed(coord: Vector2i) -> void:
+	if terrain.is_loaded(coord):
+		update_chunk(coord)
+
+
+func _drop_chunk(coord: Vector2i) -> void:
+	var nodes: Dictionary = _chunk_nodes.get(coord, {})
+	if not nodes.is_empty():
+		nodes.grass.get_parent().queue_free()
+	_chunk_nodes.erase(coord)
+	_candidates.erase(coord)
+	_trees.erase(coord)
+	_placed.erase(coord)
 
 
 func update_chunk(coord: Vector2i) -> void:
@@ -66,18 +109,19 @@ func update_chunk(coord: Vector2i) -> void:
 		_chunk_nodes[coord] = nodes
 
 	var grass: Array[Transform3D] = []
-	for p: Vector3 in cand.grass:
-		var t = _place(p, grass_min_normal_y)
+	for p: Vector4 in cand.grass:
+		var t = _place(p, grass_min_normal_y, 0)
 		if t != null:
 			grass.append(t)
 	var trees: Array[Transform3D] = []
 	var bases: Array[Vector3] = []
-	for p: Vector3 in cand.trees:
-		var t = _place(p, tree_min_normal_y)
+	for p: Vector4 in cand.trees:
+		var t = _place(p, tree_min_normal_y, 1)
 		if t != null:
 			trees.append(t)
 			bases.append(t.origin)
 	_trees[coord] = bases
+	_placed[coord] = {"grass": grass, "trees": trees}
 
 	_fill(nodes.grass, grass)
 	_fill(nodes.trunk, trees)
@@ -86,13 +130,16 @@ func update_chunk(coord: Vector2i) -> void:
 
 
 ## Returns the plant's transform, or null if the spot isn't fit to grow on now.
-func _place(p: Vector3, min_normal_y: float):
+func _place(p: Vector4, min_normal_y: float, kind: int):
 	var x := p.x
 	var z := p.z
+	var biome := terrain.biome_at(x, z)
+	if biome >= 0 and p.w >= DENSITY[biome][kind]:
+		return null
 	if terrain.edit_depth_at(x, z) > edit_tolerance or terrain.is_locked(x, z):
 		return null
 	var h := terrain.get_height(x, z)
-	if h < min_height:
+	if h < min_height or terrain.is_underwater(x, z):
 		return null
 	var ix := roundi(x / TerrainWorld.CELL_SIZE)
 	var iz := roundi(z / TerrainWorld.CELL_SIZE)
@@ -106,12 +153,12 @@ func _scatter(coord: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(scatter_seed, coord.x, coord.y))
 	var r := terrain.chunk_rect(coord)
-	var grass: Array[Vector3] = []
+	var grass: Array[Vector4] = []
 	for i in grass_per_chunk:
-		grass.append(Vector3(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.7, 1.4), r.position.y + rng.randf() * r.size.y))
-	var trees: Array[Vector3] = []
-	for i in trees_per_chunk:
-		trees.append(Vector3(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.3), r.position.y + rng.randf() * r.size.y))
+		grass.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.7, 1.4), r.position.y + rng.randf() * r.size.y, rng.randf()))
+	var trees: Array[Vector4] = []
+	for i in (forest_trees_per_chunk if terrain.world_data else trees_per_chunk):
+		trees.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.3), r.position.y + rng.randf() * r.size.y, rng.randf()))
 	return {"grass": grass, "trees": trees}
 
 

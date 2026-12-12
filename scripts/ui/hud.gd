@@ -5,6 +5,8 @@ extends CanvasLayer
 @export var inventory: Inventory
 @export var placer: BuildingPlacer
 @export var save_system: SaveSystem
+@export var terrain: TerrainWorld
+@export var player: Node3D
 
 var _status: Label
 var _message: Label
@@ -49,5 +51,9 @@ func _process(delta: float) -> void:
 		tool_line += "  [%s]  T: change  R: rotate" % placer.current_type
 	else:
 		tool_line += "  brush %.1f m (wheel)" % tools.brush_radius
-	_status.text = "%s\nSoil: %.1f m³   Stone: %d\n\n1 Dig · 2 Raise · 3 Flatten · 4 Build · LMB use\nWASD move · Shift sprint · Space jump · F5 save · F9 load · Esc mouse" % [
+	var where := ""
+	if terrain and player and terrain.world_data:
+		var p := player.global_position
+		where = "%s · %.0f m\n" % [terrain.world_data.biome_name(terrain.biome_at(p.x, p.z)), terrain.get_height(p.x, p.z)]
+	_status.text = where + "%s\nSoil: %.1f m³   Stone: %d\n\n1 Dig · 2 Raise · 3 Flatten · 4 Build · LMB use\nWASD move · Shift sprint · Space jump · F5 save · F9 load · Esc mouse" % [
 		tool_line, inventory.get_amount("soil"), inventory.get_amount("stone")]

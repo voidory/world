@@ -32,10 +32,14 @@ so when you hit the limit. NPCs' navmesh climbs only 35°, so deep trenches stil
 stop them while shallow ditches don't. Ground that's already steeper than 40°
 can't be cut into. Building pads are exempt: foundations act as retaining walls.
 
+The world is a 1 km island generated from a seed (see *The world* below): you
+start on low meadow in the south; peaks, lakes, forest and heath are all walkable.
+The HUD shows the biome and height under you.
+
 Digging gives **soil** (m³), and raising or filling ground spends it. Flatten
 levels to the height where you started the stroke. Buildings cost **stone** and
-level the ground under them. The obelisk sits in a protected zone, so you can't
-dig or build there.
+level the ground under them. The obelisk sits in a protected zone on the
+island's most prominent peak, so you can't dig or build there.
 
 ## Tests
 
@@ -47,11 +51,43 @@ godot --headless --path . -s tests/run_tests.gd
 The tests check soil accounting, dig/raise limits, flattening, protected zones,
 seamless chunk borders, collision following edits, the 40° wall limit (and
 walking out of a pit), vegetation clearing and
-regrowing, navmesh chunks joining up and following edits (trenches cut paths,
+regrowing, the world generator (land, rivers, lakes, biomes, spawn),
+chunk streaming (load/unload, edits surviving it, teleports), navmesh chunks joining up and following edits (trenches cut paths,
 buildings are carved out), building placement and locking, and a full
 save/load round trip. CI runs them on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
+
+## The world
+
+```bash
+godot --headless --path . -s tools/generate_world.gd -- --seed 2027 --size 1025
+```
+
+This writes `world/world_data.res` (heights, biomes, rivers, lake levels, spawn,
+landmarks) and `world/preview.png` (a shaded map) in about 4 s. The main scene
+loads the resource; a new seed is a new island. The pipeline
+(`tools/world_generator.gd`):
+
+1. **Shape**: warped noise coastline, rolling hills, ridged mountains masked
+   towards the interior, and a shallow shelf so coasts get beaches.
+2. **Hydrology** on a 4 m grid: priority-flood finds lakes and drainage,
+   implicit stream-power erosion carves valleys, then thermal erosion
+   relaxes slopes past 38°. Only the carving is added back at 1 m, so detail
+   survives. Lakes keep their beds and get a flat water surface at their spill
+   height.
+3. **Biomes** from height, slope, wetness and river flow: beach, meadow,
+   forest, heath, wetland, rock, alpine, lake. Vegetation density follows them.
+4. **Spawn** on flat, low meadow towards the south; **landmarks** at the most
+   prominent peaks.
+
+Treat the output as a draft. Edits in the editor or a hand-sculpted heightmap
+can replace stages later; the game only reads `WorldData`.
+
+**Streaming**: only chunks within 220 m of the player exist (about 170 of
+1024). One chunk is built per frame as you move, nearest first, plus the
+chunk under the player immediately (so teleports and save loads always have
+ground). Plants follow loaded chunks; the navmesh covers only the nearest 96 m.
 
 ## Layout
 
@@ -63,7 +99,9 @@ scripts/tools/     ToolController (aiming, dig/raise/flatten/build)
 scripts/building/  BuildingPlacer (catalogue, validity, levelling, footprint locks)
 scripts/economy/   Inventory
 scripts/save/      SaveSystem (stores only what changed)
-scripts/world/     main, ProtectedZone, InputSetup (default key bindings),
+tools/             WorldGenerator + generate_world.gd (offline world generation)
+world/             generated world_data.res and preview.png
+scripts/world/     WorldData (the generated world), main, ProtectedZone, InputSetup (default key bindings),
                    Vegetation (grass/trees per chunk), TerrainNavigation (navmesh per chunk)
 scripts/ui/        HUD
 tests/             headless test suite, screenshot tool
@@ -74,8 +112,8 @@ tests/             headless test suite, screenshot tool
 One global height grid (1 m spacing), split into 32 m chunks. Each chunk has an
 `ArrayMesh` and a `HeightMapShape3D`. Heights come in two layers:
 
-- **base**: the authored world. It's noise plus an island shape for now; set
-  `heightmap_image` on the Terrain node to use a sculpted heightmap instead.
+- **base**: the authored world, from `WorldData` (without one, a small noise
+  island for tests).
 - **delta**: the player's edits. Only chunks with edits are saved.
 
 Every edit goes through one place (`TerrainWorld._commit`). That function clamps
@@ -85,7 +123,8 @@ vegetation and navigation listen to; building footprint locks emit it too.
 
 - **Vegetation** is derived, never saved: each chunk has a fixed, seeded list
   of candidate spots, and a plant shows only where the ground is unedited, not
-  under a building, above the waterline and not too steep. Trees get trunk
+  under a building, above the waterline, out of lakes and not too steep, with
+a density set by the biome. Trees get trunk
   colliders.
 - **Navigation** has one `NavigationRegion3D` per chunk. Each bakes from its own
   terrain plus a margin of its neighbours', clipped to the chunk
