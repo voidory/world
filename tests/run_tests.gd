@@ -238,13 +238,24 @@ func make_nav_world() -> Array:
 	return [t, nav]
 
 
+## Waits for every bake to finish, then for the navigation map to stop
+## updating: the map syncs region changes over the following frames, and on a
+## slow machine a path asked for straight away can miss the newest chunks.
 func _nav_settled(nav: TerrainNavigation) -> void:
 	for i in 600:
 		await physics_frame
 		if nav.pending() == 0:
 			break
-	for i in 3:
+	var map := nav.get_world_3d().navigation_map
+	var last := NavigationServer3D.map_get_iteration_id(map)
+	var quiet := 0
+	for i in 600:
 		await physics_frame
+		var now := NavigationServer3D.map_get_iteration_id(map)
+		quiet = quiet + 1 if now == last else 0
+		last = now
+		if quiet >= 10:
+			break
 
 
 func _path(nav: Node3D, from: Vector3, to: Vector3) -> PackedVector3Array:
@@ -269,9 +280,20 @@ func test_navmesh_joins_chunks() -> void:
 		lo = minf(lo, p.x)
 		hi = maxf(hi, p.x)
 	check(verts.size() > 0 and absf(lo - 32.0) < 0.3 and absf(hi - 64.0) < 0.3, "a chunk's navmesh reaches its own edges (x %.2f..%.2f)" % [lo, hi])
+	var map := nav.get_world_3d().navigation_map
+	var live := 0
+	for coord: Vector2i in nav._regions:
+		var centre := _ground(t, coord.x * 32 + 16, coord.y * 32 + 16)
+		var near := NavigationServer3D.region_get_closest_point(nav._regions[coord].get_rid(), centre)
+		if near.distance_to(centre) < 1.0:
+			live += 1
+	check(live == nav._regions.size(), "every chunk's navmesh is live on the navigation server (%d of %d)" % [live, nav._regions.size()])
+	var from := _ground(t, 6, 6)
 	var to := _ground(t, 88, 56)
-	var path := _path(nav, _ground(t, 6, 6), to)
-	check(path.size() > 1 and path[-1].distance_to(to) < 1.0, "a path crosses chunk borders to the far corner")
+	var start := NavigationServer3D.map_get_closest_point(map, from)
+	check(start.distance_to(from) < 1.0, "the path's start is on the navmesh, not snapped elsewhere")
+	var path := _path(nav, from, to)
+	check(path.size() > 1 and path[0].distance_to(from) < 1.0 and path[-1].distance_to(to) < 1.0, "a path crosses chunk borders to the far corner")
 	nav.free()
 	t.free()
 
@@ -296,12 +318,14 @@ func test_navmesh_follows_edits() -> void:
 			t.apply_brush(TerrainWorld.Op.DIG, Vector3(48, 0, z), 3.0, 0.5, 0.0)
 	await _nav_settled(nav)
 	var to := _ground(t, 88, 32)
-	var path := _path(nav, _ground(t, 8, 32), to)
+	var from := _ground(t, 8, 32)
+	check(NavigationServer3D.map_get_closest_point(map, from).distance_to(from) < 1.0, "the start point is on the navmesh before testing the trench")
+	var path := _path(nav, from, to)
 	check(path.size() > 0 and path[-1].distance_to(to) > 5.0, "a trench across the map blocks the path (stops %.1f m short)" % (path[-1].distance_to(to) if path.size() else -1.0))
 	t.import_edits({})
 	await _nav_settled(nav)
-	path = _path(nav, _ground(t, 8, 32), to)
-	check(path.size() > 1 and path[-1].distance_to(to) < 1.0, "filling it back in reopens the path")
+	path = _path(nav, from, to)
+	check(path.size() > 1 and path[0].distance_to(from) < 1.0 and path[-1].distance_to(to) < 1.0, "filling it back in reopens the path")
 	nav.free()
 	t.free()
 

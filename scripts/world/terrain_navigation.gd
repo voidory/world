@@ -97,6 +97,11 @@ func _region(coord: Vector2i) -> NavigationRegion3D:
 		region = NavigationRegion3D.new()
 		region.name = "Nav_%d_%d" % [coord.x, coord.y]
 		add_child(region)
+		# Godot 4.6's async region updates left most chunk regions empty on the
+		# server when several navmeshes were assigned close together (seen in
+		# 3-5 of 6 regions per run; tests/run_tests.gd checks for it). Chunk
+		# navmeshes are small, so updating them synchronously costs little.
+		NavigationServer3D.region_set_use_async_iterations(region.get_rid(), false)
 		_regions[coord] = region
 	return region
 
