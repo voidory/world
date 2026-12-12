@@ -12,6 +12,7 @@ extends RefCounted
 ##      implicit), then let over-steep slopes slump. Only the carving is added
 ##      back onto the 1 m map (so fine detail survives); hollows keep their
 ##      original beds and become lakes, with their surface at the spill level.
+##      Rivers get a channel and a water surface (see _rivers).
 ##   3. Biomes from height, slope, moisture (noise + drainage), and lakes.
 ##   4. A spawn point on flat meadow near the south coast, and landmark
 ##      suggestions: the most prominent peaks, spread apart.
@@ -25,6 +26,7 @@ var erosion_iterations := 10
 var erosion_k := 0.005
 var talus_degrees := 38.0
 var river_area := 6000.0  ## upstream m² at which a channel counts as a river
+var carve_rivers := true  ## cut channels and add river water (off: valleys only)
 var landmark_count := 5
 
 const HYDRO_STEP := 4  ## metres per hydrology cell
@@ -50,7 +52,7 @@ func generate() -> WorldData:
 	data.heights = h
 	data.flow = hydro.flow
 	data.water = hydro.water
-	data.biomes = _biomes(h, n, hydro.flow, hydro.water)
+	data.biomes = _biomes(h, n, hydro.flow, hydro.water, hydro.river)
 	_log.call("biomes %d ms" % (Time.get_ticks_msec() - t0))
 	data.spawn = _pick_spawn(data)
 	data.landmarks = _pick_landmarks(data)
@@ -135,7 +137,8 @@ func _hydrology(h: PackedFloat32Array, n: int) -> Dictionary:
 		ground[i] = orig[i] + delta[i]
 	var surface := ground.duplicate()
 	_priority_flood(surface, c)  # lake levels after erosion lowered the outlets
-	var area := _erode(surface.duplicate(), c, float(step), 0.0)  # drainage only
+	var drain := _drainage(surface, c, float(step))
+	var area: PackedFloat32Array = drain.area
 	var lake := PackedFloat32Array()
 	lake.resize(c * c)
 	for i in c * c:
@@ -158,10 +161,203 @@ func _hydrology(h: PackedFloat32Array, n: int) -> Dictionary:
 			var i := z * n + x
 			h[i] += _bilerp(delta, i00, c, tx, tz)
 			fine_flow[i] = _bilerp(area, i00, c, tx, tz)
-			var level := _bilerp(surface, i00, c, tx, tz)
-			var deep := _bilerp(lake, i00, c, tx, tz)
-			fine_water[i] = level if deep > 0.3 and level > 0.0 and level > h[i] else WorldData.NO_WATER
-	return {"flow": fine_flow, "water": fine_water}
+			# A lake is flat: take the level of a lake cell at a corner (not an
+			# interpolation, which tilts the water up towards the shore and
+			# makes the shoreline follow the 4 m grid).
+			var level := WorldData.NO_WATER
+			for k in [i00, i00 + 1, i00 + c, i00 + c + 1]:
+				if lake[k] > 0.02:
+					level = maxf(level, surface[k])
+			fine_water[i] = level if level > 0.0 and level > h[i] else WorldData.NO_WATER
+	_spread_lakes(h, n, fine_water)
+	var river := PackedByteArray()
+	river.resize(n * n)
+	if carve_rivers:
+		river = _rivers(h, n, fine_water, surface, lake, c, drain)
+	return {"flow": fine_flow, "water": fine_water, "river": river}
+
+
+## Cuts a channel along every river and gives it a water surface.
+##
+## The river network is the drainage on the hydrology grid wherever the
+## upstream area passes river_area. Its D8 zig-zags are smoothed by pulling
+## each node towards the nodes up- and downstream of it. The water level is
+## the ground under the smoothed line, kept falling downstream (a running
+## minimum from the sources), and through lakes it is the lake's level.
+## Width and depth grow with log(area); banks stay under about 35° (cut back to ~30°
+## where the river runs below a hillside) so the player can walk out. Writes heights and water; returns a river mask.
+func _rivers(h: PackedFloat32Array, n: int, water: PackedFloat32Array, surface: PackedFloat32Array,
+		lake: PackedFloat32Array, c: int, drain: Dictionary) -> PackedByteArray:
+	var step := float(HYDRO_STEP)
+	var rcv: PackedInt32Array = drain.rcv
+	var order: PackedInt32Array = drain.order
+	var area: PackedFloat32Array = drain.area
+	var count := c * c
+	var is_river := PackedByteArray()
+	is_river.resize(count)
+	var donor := PackedInt32Array()
+	donor.resize(count)
+	donor.fill(-1)
+	var pos := PackedVector2Array()
+	pos.resize(count)
+	for i in count:
+		pos[i] = Vector2(i % c, i / c) * step
+		if area[i] >= river_area and surface[i] >= 0.0:
+			is_river[i] = 1
+	for i in count:
+		var r := rcv[i]
+		if is_river[i] and r != i and (donor[r] < 0 or area[i] > area[donor[r]]):
+			donor[r] = i
+	for _pass in 3:
+		var smoothed := pos.duplicate()
+		for i in count:
+			if is_river[i] and rcv[i] != i and donor[i] >= 0:
+				smoothed[i] = pos[i] * 0.5 + (pos[rcv[i]] + pos[donor[i]]) * 0.25
+		pos = smoothed
+
+	# Levels, sources first, never rising downstream.
+	var level := PackedFloat32Array()
+	level.resize(count)
+	var upstream := PackedFloat32Array()
+	upstream.resize(count)
+	upstream.fill(INF)
+	for k in range(count - 1, -1, -1):
+		var i := order[k]
+		if not is_river[i]:
+			continue
+		var l := surface[i] if lake[i] > 0.02 else _sample(h, n, pos[i]) - 0.15
+		level[i] = minf(l, upstream[i])
+		var r := rcv[i]
+		upstream[r] = minf(upstream[r], level[i])
+
+	# Rasterise each segment (node -> receiver) onto the 1 m grid. Every vertex
+	# takes its shape from the nearest segment only (by distance past the
+	# channel edge), so beds, banks and levels agree where segments meet.
+	var edge := PackedFloat32Array()  # distance past the nearest channel's edge
+	edge.resize(n * n)
+	edge.fill(INF)
+	var lvl := PackedFloat32Array()
+	lvl.resize(n * n)
+	var shape := PackedVector2Array()  # (d / radius, depth) of that channel
+	shape.resize(n * n)
+	for i in count:
+		if not is_river[i]:
+			continue
+		var r := rcv[i]
+		if r == i or (lake[i] > 0.02 and lake[r] > 0.02):
+			continue
+		var la := level[i]
+		var lb := level[r] if is_river[r] else minf(la, 0.0)
+		var lg := log(area[i] / river_area) / log(2.0)
+		var radius := clampf(1.25 + 0.8 * lg, 1.25, 7.0)
+		var depth := minf(0.35 + 0.2 * lg, 0.45 * radius)
+		var a := pos[i]
+		var b := pos[r]
+		var ab := b - a
+		var len2 := maxf(ab.length_squared(), 0.0001)
+		var reach := radius + 5.0
+		var x0 := maxi(floori(minf(a.x, b.x) - reach), 0)
+		var x1 := mini(ceili(maxf(a.x, b.x) + reach), n - 1)
+		var z0 := maxi(floori(minf(a.y, b.y) - reach), 0)
+		var z1 := mini(ceili(maxf(a.y, b.y) + reach), n - 1)
+		for z in range(z0, z1 + 1):
+			for x in range(x0, x1 + 1):
+				var p := Vector2(x, z)
+				var t := clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+				var d := p.distance_to(a + ab * t)
+				var j := z * n + x
+				if d > reach or d - radius >= edge[j]:
+					continue
+				edge[j] = d - radius
+				lvl[j] = lerpf(la, lb, t)
+				shape[j] = Vector2(d / radius, depth)
+
+	var mask := PackedByteArray()
+	mask.resize(n * n)
+	var touched := PackedInt32Array()
+	for j in n * n:
+		if edge[j] == INF or h[j] < 0.0 or water[j] != WorldData.NO_WATER:
+			continue  # off the network, the sea, or a lake that already holds water
+		var l := lvl[j]
+		touched.append(j)
+		if edge[j] < 0.0:
+			h[j] = minf(h[j], l - shape[j].y * (0.5 + 0.5 * cos(PI * shape[j].x)))
+			if l > 0.05:
+				water[j] = l
+				mask[j] = 1
+			# else: the mouth, cut through to the sea, which holds the water
+		else:
+			# Banks: built up to just above the water, cut back to ~30° where higher.
+			h[j] = clampf(h[j], l + 0.05 - edge[j] * 0.55, l + 0.05 + edge[j] * 0.55)
+
+	# Where segments still meet awkwardly (confluences, sharp bends, steep
+	# streams cutting below the ground), lower the higher side of any edge
+	# steeper than ~39°. This only ever digs, and ground it drops below a
+	# neighbour's water takes that water.
+	var max_step := 0.8
+	for _it in 12:
+		var changed := 0
+		for j in touched:
+			var x := j % n
+			var z := j / n
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx := x + d.x
+				var nz := z + d.y
+				if nx < 0 or nz < 0 or nx >= n or nz >= n:
+					continue
+				var k := nz * n + nx
+				var hi := j if h[j] > h[k] else k
+				var lo := k if hi == j else j
+				if h[hi] - h[lo] > max_step and water[hi] == WorldData.NO_WATER or h[hi] - h[lo] > max_step and mask[hi]:
+					h[hi] = h[lo] + max_step
+					changed += 1
+		if changed == 0:
+			break
+	for j in touched:
+		if water[j] == WorldData.NO_WATER and h[j] >= 0.0:
+			var best_level := WorldData.NO_WATER
+			var x := j % n
+			var z := j / n
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var k := clampi(z + d.y, 0, n - 1) * n + clampi(x + d.x, 0, n - 1)
+				if mask[k]:
+					best_level = maxf(best_level, water[k])
+			if best_level > h[j]:
+				water[j] = best_level
+				mask[j] = 1
+	return mask
+
+
+## The lake mask comes from the 4 m grid, so it ends on that grid's cell edges
+## even where the 1 m ground is still under the water level. Spread each lake
+## outward over ground lower than its level, up to 8 m (so it can't run far
+## down an outlet).
+func _spread_lakes(h: PackedFloat32Array, n: int, water: PackedFloat32Array) -> void:
+	var front := PackedInt32Array()
+	for i in n * n:
+		if water[i] != WorldData.NO_WATER:
+			front.append(i)
+	for _ring in 8:
+		var next := PackedInt32Array()
+		for i in front:
+			var x := i % n
+			var z := i / n
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx := x + d.x
+				var nz := z + d.y
+				if nx < 0 or nz < 0 or nx >= n or nz >= n:
+					continue
+				var j := nz * n + nx
+				if water[j] == WorldData.NO_WATER and h[j] >= 0.0 and h[j] < water[i]:
+					water[j] = water[i]
+					next.append(j)
+		front = next
+
+
+func _sample(h: PackedFloat32Array, n: int, p: Vector2) -> float:
+	var x0 := clampi(int(p.x), 0, n - 2)
+	var z0 := clampi(int(p.y), 0, n - 2)
+	return _bilerp(h, z0 * n + x0, n, p.x - x0, p.y - z0)
 
 
 func _bilerp(a: PackedFloat32Array, i00: int, c: int, tx: float, tz: float) -> float:
@@ -212,6 +408,24 @@ func _priority_flood(h: PackedFloat32Array, c: int) -> void:
 func _erode(h: PackedFloat32Array, c: int, cell: float, k := -1.0) -> PackedFloat32Array:
 	if k < 0.0:
 		k = erosion_k
+	var d := _drainage(h, c, cell)
+	var area: PackedFloat32Array = d.area
+	if k > 0.0:
+		var rcv: PackedInt32Array = d.rcv
+		var dist: PackedFloat32Array = d.dist
+		var order: PackedInt32Array = d.order
+		for k_i in c * c:
+			var i := order[k_i]
+			var r := rcv[i]
+			if r != i:
+				var f := k * sqrt(area[i]) / dist[i]
+				h[i] = (h[i] + f * h[r]) / (1.0 + f)
+	return area
+
+
+## Steepest-descent (D8) drainage: each cell's receiver, the distance to it,
+## the cells in ascending height order, and the upstream area of each cell.
+func _drainage(h: PackedFloat32Array, c: int, cell: float) -> Dictionary:
 	var count := c * c
 	var rcv := PackedInt32Array()
 	rcv.resize(count)
@@ -244,14 +458,7 @@ func _erode(h: PackedFloat32Array, c: int, cell: float, k := -1.0) -> PackedFloa
 		var i := order[k_i]
 		if rcv[i] != i:
 			area[rcv[i]] += area[i]
-	if k > 0.0:
-		for k_i in count:
-			var i := order[k_i]
-			var r := rcv[i]
-			if r != i:
-				var f := k * sqrt(area[i]) / dist[i]
-				h[i] = (h[i] + f * h[r]) / (1.0 + f)
-	return area
+	return {"rcv": rcv, "dist": dist, "order": order, "area": area}
 
 
 ## Indices of `h` sorted by value, ascending (via packed keys and a native sort).
@@ -294,7 +501,7 @@ func _thermal(h: PackedFloat32Array, c: int, cell: float, passes: int) -> void:
 
 # --- 3. Biomes -------------------------------------------------------------------
 
-func _biomes(h: PackedFloat32Array, n: int, flow: PackedFloat32Array, water: PackedFloat32Array) -> PackedByteArray:
+func _biomes(h: PackedFloat32Array, n: int, flow: PackedFloat32Array, water: PackedFloat32Array, river: PackedByteArray) -> PackedByteArray:
 	var s := 1024.0 / (n - 1)
 	var wet_noise := _noise(0.006 * s, 3, FastNoiseLite.FRACTAL_FBM, 6)
 	var out := PackedByteArray()
@@ -308,6 +515,8 @@ func _biomes(h: PackedFloat32Array, n: int, flow: PackedFloat32Array, water: Pac
 			var b := WorldData.Biome.MEADOW
 			if y < 0.0:
 				b = WorldData.Biome.SEA
+			elif river[i]:
+				b = WorldData.Biome.RIVER
 			elif water[i] > y:
 				b = WorldData.Biome.LAKE
 			else:

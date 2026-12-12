@@ -20,6 +20,7 @@ const DENSITY := {
 	WorldData.Biome.HEATH: [0.55, 0.04], WorldData.Biome.WETLAND: [1.0, 0.25],
 	WorldData.Biome.ROCK: [0.0, 0.0], WorldData.Biome.ALPINE: [0.25, 0.0],
 	WorldData.Biome.LAKE: [0.0, 0.0],
+	WorldData.Biome.RIVER: [0.0, 0.0],
 }
 
 @export var terrain: TerrainWorld

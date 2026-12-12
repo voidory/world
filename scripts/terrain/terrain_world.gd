@@ -157,7 +157,7 @@ func biome_at(x: float, z: float) -> int:
 	return vertex_biome(roundi(x / CELL_SIZE), roundi(z / CELL_SIZE))
 
 
-## Lake surface height at a vertex, or WorldData.NO_WATER. Lakes don't react
+## Lake or river surface height at a vertex, or WorldData.NO_WATER. Water doesn't react
 ## to edits yet: dig beside one and the water stays put.
 func vertex_water(ix: int, iz: int) -> float:
 	if world_data == null or world_data.water.is_empty():

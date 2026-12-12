@@ -64,7 +64,7 @@ save/load round trip. CI runs them on every push.
 godot --headless --path . -s tools/generate_world.gd -- --seed 2027 --size 1025
 ```
 
-This writes `world/world_data.res` (heights, biomes, rivers, lake levels, spawn,
+This writes `world/world_data.res` (heights, biomes, drainage, water levels, spawn,
 landmarks) and `world/preview.png` (a shaded map) in about 4 s. The main scene
 loads the resource; a new seed is a new island. The pipeline
 (`tools/world_generator.gd`):
@@ -75,10 +75,13 @@ loads the resource; a new seed is a new island. The pipeline
    implicit stream-power erosion carves valleys, then thermal erosion
    relaxes slopes past 38°. Only the carving is added back at 1 m, so detail
    survives. Lakes keep their beds and get a flat water surface at their spill
-   height.
-3. **Biomes** from height, slope, wetness and river flow: beach, meadow,
-   forest, heath, wetland, rock, alpine, lake. Vegetation density follows them.
-4. **Spawn** on flat, low meadow towards the south; **landmarks** at the most
+   height, spread over the 1 m ground so shores follow its contours.
+3. **Rivers**: wherever the catchment passes 6000 m², the drainage path is
+   smoothed and cut as a channel (2.5–14 m wide, deeper downstream) with a
+   water surface that only falls downstream. Banks are kept walkable.
+4. **Biomes** from height, slope, wetness and river flow: beach, meadow,
+   forest, heath, wetland, rock, alpine, lake, river. Vegetation density follows them.
+5. **Spawn** on flat, low meadow towards the south; **landmarks** at the most
    prominent peaks.
 
 Treat the output as a draft. Edits in the editor or a hand-sculpted heightmap

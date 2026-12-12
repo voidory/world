@@ -97,21 +97,35 @@ func rebuild() -> void:
 	_build_water(n, ox, oz)
 
 
-## Flat quads at lake level over every cell with a lake vertex. The quad edges
-## run under the shore, where the terrain hides them.
+## Water quads over every cell with a vertex under water. Each corner sits at
+## its own water level (lakes are flat, rivers slope); a dry corner with no
+## level is tucked just under the ground, so the waterline follows the shore
+## contour instead of the grid.
 func _build_water(n: int, ox: int, oz: int) -> void:
 	var verts := PackedVector3Array()
+	var corners: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	var y := [0.0, 0.0, 0.0, 0.0]
 	for z in n:
 		for x in n:
-			var level := WorldData.NO_WATER
-			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-				level = maxf(level, world.vertex_water(ox + x + d.x, oz + z + d.y))
-			if level == WorldData.NO_WATER:
+			var top := WorldData.NO_WATER
+			var wet := false
+			for k in 4:
+				var ix := ox + x + corners[k].x
+				var iz := oz + z + corners[k].y
+				var level := world.vertex_water(ix, iz)
+				y[k] = level
+				top = maxf(top, level)
+				wet = wet or level > world.vertex_height(ix, iz)
+			if not wet:
 				continue
-			var a := Vector3(x, level, z) * Vector3(TerrainWorld.CELL_SIZE, 1, TerrainWorld.CELL_SIZE)
-			var b := a + Vector3(TerrainWorld.CELL_SIZE, 0, 0)
-			var c := a + Vector3(0, 0, TerrainWorld.CELL_SIZE)
-			var e := a + Vector3(TerrainWorld.CELL_SIZE, 0, TerrainWorld.CELL_SIZE)
+			for k in 4:
+				if y[k] == WorldData.NO_WATER:
+					y[k] = minf(top, world.vertex_height(ox + x + corners[k].x, oz + z + corners[k].y) - 0.05)
+			var s := TerrainWorld.CELL_SIZE
+			var a := Vector3(x * s, y[0], z * s)
+			var b := Vector3((x + 1) * s, y[1], z * s)
+			var c := Vector3(x * s, y[2], (z + 1) * s)
+			var e := Vector3((x + 1) * s, y[3], (z + 1) * s)
 			verts.append_array([a, b, c, b, e, c])
 	if verts.is_empty():
 		if _water:
@@ -137,7 +151,7 @@ func _build_water(n: int, ox: int, oz: int) -> void:
 
 func _color_for(h: float, nrm: Vector3, delta: float, biome: int) -> Color:
 	var c := GRASS.lerp(DRY_GRASS, clampf((h - 12.0) / 14.0, 0.0, 1.0))
-	if biome == WorldData.Biome.LAKE:
+	if biome == WorldData.Biome.LAKE or biome == WorldData.Biome.RIVER:
 		c = MUD
 	elif biome >= 0:
 		c = WorldData.BIOME_COLOURS[biome]

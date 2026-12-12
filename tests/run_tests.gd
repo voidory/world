@@ -323,6 +323,7 @@ func small_world() -> WorldData:
 	if _small_world == null:
 		var g := WorldGenerator.new()
 		g.size = 257
+		g.river_area = 1500.0  # a small island has small catchments
 		_small_world = g.generate()
 	return _small_world
 
@@ -332,6 +333,7 @@ func test_world_generator() -> void:
 	var a := small_world()
 	var g := WorldGenerator.new()
 	g.size = 257
+	g.river_area = 1500.0
 	var b := g.generate()
 	check(a.heights == b.heights and a.biomes == b.biomes and a.water == b.water, "the same seed generates the same world")
 	g.seed_value = 7
@@ -355,8 +357,38 @@ func test_world_generator() -> void:
 			bad_biome += 1
 	check(land > n * n * 0.3 and land < n * n * 0.8, "land covers a sensible share of the map (%d%%)" % (100 * land / (n * n)))
 	check(max_flow > land * 0.02, "drainage gathers into rivers (largest catchment %.0f m²)" % max_flow)
-	check(bad_lake == 0, "lake surfaces sit above their beds")
+	check(bad_lake == 0, "lake and river surfaces sit above their beds")
 	check(bad_biome == 0, "every vertex has a valid biome, and sea exactly where it's below 0")
+	# Rivers: channels with water that don't make the ground any harder to
+	# walk (compared with the same world without channels).
+	g.seed_value = 2027
+	g.carve_rivers = false
+	var plain := g.generate()
+	var river := 0
+	var edges := 0
+	var new_steep := 0
+	var lake_pairs := 0
+	var flat_pairs := 0
+	var limit := tan(deg_to_rad(40.0))
+	for z in n - 1:
+		for x in n - 1:
+			var i := z * n + x
+			for j in [i + 1, i + n]:
+				var bi := a.biomes[i]
+				var bj := a.biomes[j]
+				if bi == WorldData.Biome.RIVER or bj == WorldData.Biome.RIVER:
+					edges += 1
+					if absf(a.heights[i] - a.heights[j]) > limit and absf(plain.heights[i] - plain.heights[j]) <= limit:
+						new_steep += 1
+				if bi == WorldData.Biome.LAKE and bj == WorldData.Biome.LAKE:
+					lake_pairs += 1
+					if absf(a.water[i] - a.water[j]) < 0.05:  # priority-flood adds 1 mm a cell
+						flat_pairs += 1
+			if a.biomes[i] == WorldData.Biome.RIVER:
+				river += 1
+	check(river > 200, "rivers get channels with water (%d vertices)" % river)
+	check(new_steep <= edges / 100, "cutting channels leaves the banks walkable: %d of %d river edges newly steeper than 40°" % [new_steep, edges])
+	check(lake_pairs > 0 and flat_pairs >= lake_pairs * 0.98, "lakes are flat (%d of %d neighbours level)" % [flat_pairs, lake_pairs])
 	var si := int(a.spawn.z) * n + int(a.spawn.x)
 	check(a.biomes[si] == WorldData.Biome.MEADOW and a.heights[si] > 0.0, "the spawn is on dry meadow")
 	var apart := true
