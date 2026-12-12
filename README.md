@@ -1,8 +1,9 @@
-# RPG World
+# World
 
-A 3D, single-player, exploration-heavy RPG prototype in **Godot 4.6**. World
-first, game second: the map is built to be explored *and reshaped*. Players dig
-trenches, level ground and build, limited by an economy rather than hard rules.
+A calm 3D construction game prototype in **Godot 4.6**, about interior and
+exterior design. You travel between towns on one continuous island, find
+clients, take commissions and trade. So far the world and the terrain editing
+exist; the building and commission systems come next.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the design decisions so far.
 
