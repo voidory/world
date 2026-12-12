@@ -17,6 +17,8 @@ func _run() -> void:
 	test_raise_is_limited_by_soil()
 	test_dig_then_fill_conserves_soil()
 	test_flatten_levels_ground()
+	test_slope_limit()
+	await test_player_walks_out_of_a_pit()
 	test_protected_zone_blocks_edits()
 	test_chunk_border_edits_stay_seamless()
 	test_export_import_roundtrip()
@@ -57,9 +59,10 @@ func test_dig_yields_soil_and_respects_depth() -> void:
 	var soil := t.apply_brush(TerrainWorld.Op.DIG, p, 3.0, 0.5, 0.0)
 	check(soil > 0.0, "digging yields soil (%.2f m³)" % soil)
 	check(t.get_height(10, 10) < before, "digging lowers the ground")
-	for i in 100:
-		t.apply_brush(TerrainWorld.Op.DIG, p, 3.0, 0.5, 0.0)
-	check(is_equal_approx(t.vertex_delta(10, 10), -t.max_dig_depth), "dig depth is capped at max_dig_depth")
+	# A wide brush, so the slope limit doesn't stop the hole first.
+	for i in 200:
+		t.apply_brush(TerrainWorld.Op.DIG, Vector3(16, 0, 16), 13.0, 0.5, 0.0)
+	check(is_equal_approx(t.vertex_delta(16, 16), -t.max_dig_depth), "dig depth is capped at max_dig_depth")
 	t.free()
 
 
@@ -79,11 +82,12 @@ func test_dig_then_fill_conserves_soil() -> void:
 	var t := make_terrain()
 	var p := Vector3(16, 0, 16)
 	var gained := 0.0
+	# Gentle strokes, below the slope limit, so dig and fill mirror each other.
 	for i in 5:
-		gained += t.apply_brush(TerrainWorld.Op.DIG, p, 2.5, 0.3, 0.0)
+		gained += t.apply_brush(TerrainWorld.Op.DIG, p, 4.0, 0.1, 0.0)
 	var spent := 0.0
 	for i in 5:
-		spent -= t.apply_brush(TerrainWorld.Op.RAISE, p, 2.5, 0.3, gained - spent)
+		spent -= t.apply_brush(TerrainWorld.Op.RAISE, p, 4.0, 0.1, gained - spent)
 	check(absf(gained - spent) < 1e-3, "soil dug then refilled balances (%.3f vs %.3f)" % [gained, spent])
 	check(absf(t.vertex_delta(16, 16)) < 1e-4, "ground returns to its original height")
 	t.free()
@@ -102,6 +106,97 @@ func test_flatten_levels_ground() -> void:
 		for dx in range(-1, 2):
 			worst = maxf(worst, absf(t.vertex_height(16 + dx, 16 + dz) - target))
 	check(worst < 0.05, "brush centre is level with the target (worst %.3f m)" % worst)
+	t.free()
+
+
+## Steepest angle (degrees) between any two neighbouring vertices in a rect
+## that's steeper than it was in `before` (a snapshot of heights).
+func _new_steepness(t: TerrainWorld, before: PackedFloat32Array, r: Rect2i) -> float:
+	var worst := 0.0
+	for iz in range(r.position.y, r.end.y):
+		for ix in range(r.position.x, r.end.x):
+			for n in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
+				var jx: int = ix + n.x
+				var jz: int = iz + n.y
+				if jx < 0 or jz < 0 or jx >= t.verts_x or jz >= t.verts_z:
+					continue
+				var dist := Vector2(n).length() * TerrainWorld.CELL_SIZE
+				var now := rad_to_deg(atan(absf(t.vertex_height(ix, iz) - t.vertex_height(jx, jz)) / dist))
+				var was := rad_to_deg(atan(absf(before[t._idx(ix, iz)] - before[t._idx(jx, jz)]) / dist))
+				if now > was + 0.01:
+					worst = maxf(worst, now)
+	return worst
+
+
+func _snapshot(t: TerrainWorld) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(t.verts_x * t.verts_z)
+	for iz in t.verts_z:
+		for ix in t.verts_x:
+			out[t._idx(ix, iz)] = t.vertex_height(ix, iz)
+	return out
+
+
+func test_slope_limit() -> void:
+	print("slope limit")
+	var t := make_terrain()
+	var before := _snapshot(t)
+	for i in 200:
+		t.apply_brush(TerrainWorld.Op.DIG, Vector3(10, 0, 10), 3.0, 0.5, 0.0)
+	var steep := _new_steepness(t, before, Rect2i(0, 0, t.verts_x, t.verts_z))
+	check(steep <= 42.5, "dug walls stay within the limit (steepest %.1f°, limit 40° + diagonal rounding)" % steep)
+	check(t.last_edit_slope_limited, "the terrain reports when the limit stopped a dig (drives the HUD hint)")
+	t.apply_brush(TerrainWorld.Op.DIG, Vector3(26, 0, 6), 4.0, 0.05, 0.0)
+	check(not t.last_edit_slope_limited, "a gentle dig isn't reported as limited")
+	var small := -t.vertex_delta(10, 10)
+	check(small < 3.0, "a narrow hole tops out early (%.2f m deep with a 3 m brush)" % small)
+	for i in 200:
+		t.apply_brush(TerrainWorld.Op.DIG, Vector3(22, 0, 22), 7.0, 0.5, 0.0)
+	check(-t.vertex_delta(22, 22) > small + 1.5, "a wider hole goes deeper (%.2f m with a 7 m brush)" % -t.vertex_delta(22, 22))
+	t.free()
+
+	t = make_terrain()
+	before = _snapshot(t)
+	for i in 200:
+		t.apply_brush(TerrainWorld.Op.RAISE, Vector3(16, 0, 16), 3.0, 0.5, 1000.0)
+	steep = _new_steepness(t, before, Rect2i(0, 0, t.verts_x, t.verts_z))
+	check(steep <= 42.5, "raised mounds stay within the limit too (steepest %.1f°)" % steep)
+	t.free()
+
+	# Ground already steeper than the limit is never made steeper, so cutting
+	# into it is refused. (Under 0.5% of the island today; revisit for cliffs.)
+	t = make_terrain()
+	t.max_edit_slope = 2.0
+	before = _snapshot(t)
+	var cut := t.apply_brush(TerrainWorld.Op.DIG, Vector3(10, 0, 10), 3.0, 0.05, 0.0)
+	check(_new_steepness(t, before, Rect2i(0, 0, t.verts_x, t.verts_z)) <= 2.0 * 1.4142136 + 0.01, "ground steeper than the limit isn't made steeper (cut %.3f m³)" % cut)
+	t.free()
+
+
+func test_player_walks_out_of_a_pit() -> void:
+	print("walk out of a pit")
+	var t := make_terrain(true)
+	t.chunks_x = 3
+	t.chunks_z = 3
+	t.noise_height = 1.0
+	t.generate()
+	var player: Player = load("res://scenes/player.tscn").instantiate()
+	root.add_child(player)
+	var c := Vector3(24, 0, 24)
+	for i in 300:
+		t.apply_brush(TerrainWorld.Op.DIG, c, 4.0, 0.5, 0.0)
+	var depth := -t.vertex_delta(24, 24)
+	var rim := t.get_height(24, 24 - 6)
+	player.teleport(Vector3(c.x, t.get_height(c.x, c.z) + 1.0, c.z))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")  # camera faces -z
+	for i in 240:
+		await physics_frame
+	Input.action_release("move_forward")
+	var p := player.global_position
+	check(depth > 2.0 and c.z - p.z > 6.0 and p.y > rim - 0.5, "the player walks out of a %.1f m pit (now %.1f m from its centre)" % [depth, c.z - p.z])
+	player.free()
 	t.free()
 
 
@@ -322,6 +417,13 @@ func test_navmesh_follows_edits() -> void:
 	check(NavigationServer3D.map_get_closest_point(map, from).distance_to(from) < 1.0, "the start point is on the navmesh before testing the trench")
 	var path := _path(nav, from, to)
 	check(path.size() > 0 and path[-1].distance_to(to) > 5.0, "a trench across the map blocks the path (stops %.1f m short)" % (path[-1].distance_to(to) if path.size() else -1.0))
+	# A shallow ditch across the map doesn't.
+	t.import_edits({})
+	for z in range(0, 65, 2):
+		t.apply_brush(TerrainWorld.Op.DIG, Vector3(48, 0, z), 3.0, 0.4, 0.0)
+	await _nav_settled(nav)
+	path = _path(nav, from, to)
+	check(path.size() > 1 and path[-1].distance_to(to) < 1.0, "a shallow ditch doesn't block the path")
 	t.import_edits({})
 	await _nav_settled(nav)
 	path = _path(nav, from, to)

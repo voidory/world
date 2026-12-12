@@ -32,6 +32,7 @@ func _ready() -> void:
 	add_child(_message)
 
 	placer.message.connect(show_message)
+	tools.message.connect(show_message)
 	save_system.message.connect(show_message)
 
 

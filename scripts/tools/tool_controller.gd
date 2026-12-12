@@ -4,6 +4,7 @@ extends Node3D
 ## 1 Dig · 2 Raise · 3 Flatten · 4 Build. Mouse wheel resizes the brush.
 
 signal mode_changed(mode: Mode)
+signal message(text: String)
 
 enum Mode { DIG, RAISE, FLATTEN, BUILD }
 
@@ -24,6 +25,7 @@ var has_target := false
 var target_point := Vector3.ZERO
 
 var _flatten_target := 0.0
+var _hint_cooldown := 0.0
 var _cursor: MeshInstance3D
 
 
@@ -107,6 +109,10 @@ func use_brush(delta: float) -> void:
 			return
 	var gained := terrain.apply_brush(op, target_point, brush_radius, edit_rate * delta, inventory.get_amount("soil"), _flatten_target)
 	inventory.add("soil", gained)
+	_hint_cooldown -= delta
+	if terrain.last_edit_slope_limited and _hint_cooldown <= 0.0:
+		_hint_cooldown = 2.5
+		message.emit("Too steep: widen it (mouse wheel) to go deeper" if mode == Mode.DIG else "Too steep: widen the brush to build higher")
 
 
 func _update_target() -> void:

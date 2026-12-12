@@ -26,6 +26,12 @@ Trees and grass clear wherever you dig or build. A navigation mesh for future
 NPCs re-bakes in the background after each edit: to see it, turn on
 **Debug > Visible Navigation** in the editor before running.
 
+Walls you dig or raise are capped at 40°, so you can always walk back out
+(the player handles 45°). Deeper holes therefore have to be wider; the HUD says
+so when you hit the limit. NPCs' navmesh climbs only 35°, so deep trenches still
+stop them while shallow ditches don't. Ground that's already steeper than 40°
+can't be cut into. Building pads are exempt: foundations act as retaining walls.
+
 Digging gives **soil** (m³), and raising or filling ground spends it. Flatten
 levels to the height where you started the stroke. Buildings cost **stone** and
 level the ground under them. The obelisk sits in a protected zone, so you can't
@@ -39,7 +45,8 @@ godot --headless --path . -s tests/run_tests.gd
 ```
 
 The tests check soil accounting, dig/raise limits, flattening, protected zones,
-seamless chunk borders, collision following edits, vegetation clearing and
+seamless chunk borders, collision following edits, the 40° wall limit (and
+walking out of a pit), vegetation clearing and
 regrowing, navmesh chunks joining up and following edits (trenches cut paths,
 buildings are carved out), building placement and locking, and a full
 save/load round trip. CI runs them on every push.

@@ -27,7 +27,9 @@ signal chunk_baked(coord: Vector2i)
 ## Height and climb snap to the map's 0.25 m cell height, so keep them multiples of it.
 @export var agent_height := 1.75
 @export var agent_max_climb := 0.5
-@export var agent_max_slope := 40.0
+## Below TerrainWorld.max_edit_slope (40°), so trenches dug to the slope limit
+## stop NPCs while the player (45°) can still walk out.
+@export var agent_max_slope := 35.0
 
 ## Must be a whole number of navmesh cells and at least the agent radius.
 const BORDER := 1.0

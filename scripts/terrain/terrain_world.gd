@@ -41,6 +41,12 @@ const CELL_SIZE := 1.0
 @export_group("Editing limits")
 @export var max_dig_depth := 6.0
 @export var max_raise_height := 6.0
+## Steepest wall a player edit can make. Keep it below the player's floor angle
+## (45°) so you can always walk out of what you dig, and above the NPC navmesh
+## slope (35°) so deep trenches still stop NPCs. Slopes already in the authored
+## terrain are never made steeper, but aren't forced shallower either.
+## Building pads (flatten_rect) are exempt: foundations act as retaining walls.
+@export_range(10.0, 89.0) var max_edit_slope := 40.0
 
 @export_group("Look")
 @export var material: Material
@@ -55,6 +61,8 @@ var _edited_chunks := {}  # Vector2i -> true
 var _protected_zones: Array[Vector3] = []  # (x, z, radius)
 var _locked_rects: Array[Rect2] = []  # structure footprints, in x/z
 var _generated := false
+## True when the last brush step was cut short by max_edit_slope.
+var last_edit_slope_limited := false
 
 
 func _ready() -> void:
@@ -265,7 +273,7 @@ func apply_brush(op: Op, center: Vector3, radius: float, amount: float, soil_ava
 					var step := amount * w
 					change = clampf(target_height - (_base[i] + _delta[i]), -step, step)
 			changes[i] = change
-	return _commit(changes, soil_available)
+	return _commit(changes, soil_available, true)
 
 
 ## Sets every vertex in the rect to `target` (used for building pads).
@@ -276,7 +284,7 @@ func flatten_rect(rect: Rect2, target: float, soil_available: float) -> float:
 	for v in _rect_vertices(rect):
 		var i := _idx(v.x, v.y)
 		changes[i] = target - (_base[i] + _delta[i])
-	return _commit(changes, soil_available)
+	return _commit(changes, soil_available, false)
 
 
 ## Net soil a flatten_rect() would consume (negative means it would yield soil).
@@ -303,7 +311,7 @@ func _rect_vertices(rect: Rect2) -> Array[Vector2i]:
 
 ## Clamps changes to the dig/raise limits, scales fill to what the player can
 ## afford (soil cut in the same step counts), writes deltas, rebuilds chunks.
-func _commit(changes: Dictionary, soil_available: float) -> float:
+func _commit(changes: Dictionary, soil_available: float, limit_slope: bool) -> float:
 	var area := CELL_SIZE * CELL_SIZE
 	var cut := 0.0
 	var fill := 0.0
@@ -311,6 +319,10 @@ func _commit(changes: Dictionary, soil_available: float) -> float:
 		var d: float = _delta[i]
 		var nd := clampf(d + changes[i], -max_dig_depth, max_raise_height)
 		changes[i] = nd - d
+	last_edit_slope_limited = false
+	if limit_slope:
+		_limit_slopes(changes)
+	for i in changes:
 		if changes[i] > 0.0:
 			fill += changes[i]
 		else:
@@ -335,6 +347,58 @@ func _commit(changes: Dictionary, soil_available: float) -> float:
 		_edited_chunks[coord] = true
 		_rebuild_chunk(coord)
 	return (cut - fill * fill_scale) * area
+
+
+const _NEIGHBOURS: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
+]
+
+
+## Shrinks changes so no edited vertex ends up steeper than max_edit_slope
+## against any of its 8 neighbours (diagonals allow sqrt(2) times the step).
+## Changes only ever shrink toward zero: digging stops early, never fills.
+## Repeats until stable, because neighbours in the same stroke move too.
+func _limit_slopes(changes: Dictionary) -> void:
+	var step := tan(deg_to_rad(max_edit_slope)) * CELL_SIZE
+	var now := {}  # vertex -> proposed height
+	for i: int in changes:
+		now[i] = _base[i] + _delta[i] + changes[i]
+	for _iteration in 12:
+		var moved := false
+		for i: int in changes:
+			var c: float = changes[i]
+			if c == 0.0:
+				continue
+			var orig := _base[i] + _delta[i]
+			var h: float = now[i]
+			var ix := i % verts_x
+			var iz := i / verts_x
+			for n in _NEIGHBOURS:
+				var jx := ix + n.x
+				var jz := iz + n.y
+				if jx < 0 or jz < 0 or jx >= verts_x or jz >= verts_z:
+					continue
+				var j := _idx(jx, jz)
+				var orig_j := _base[j] + _delta[j]
+				var hj: float = now.get(j, orig_j)
+				var lim := step * (1.4142136 if n.x != 0 and n.y != 0 else 1.0)
+				lim = maxf(lim, absf(orig - orig_j))  # never forbid a slope that was already there
+				if c < 0.0:
+					h = maxf(h, hj - lim)
+				else:
+					h = minf(h, hj + lim)
+			h = minf(h, orig) if c < 0.0 else maxf(h, orig)
+			if absf(h - now[i]) > 1e-6:
+				now[i] = h
+				moved = true
+		if not moved:
+			break
+	for i: int in changes:
+		var limited: float = now[i] - (_base[i] + _delta[i])
+		if absf(limited) < absf(changes[i]) * 0.5:
+			last_edit_slope_limited = true
+		changes[i] = limited
 
 
 ## A vertex on a chunk border belongs to up to four chunks.
