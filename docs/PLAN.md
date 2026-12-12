@@ -22,7 +22,7 @@ fine, and detailed art comes last.
 ## Milestones
 
 1. **Movement**: walking, jumping and climbing over grey-box terrain feels good with no art. Decide how the player gets around (climbing? gliding? a mount?). *Status: basic controller in place; movement verbs not decided.*
-2. **Editing pipeline**: dig, level, build, save, load all work end to end. *Status: done for mesh, collision, soil, buildings and saves. Still to do: navmesh re-bake per chunk and vegetation removal (hook: `TerrainWorld.chunk_rebuilt`), slope limits on trench walls.*
+2. **Editing pipeline**: dig, level, build, save, load all work end to end. *Status: done for mesh, collision, soil, buildings, saves, vegetation clearing and per-chunk navmesh re-baking. Still to do: slope limits on trench walls.*
 3. **World layout**: sculpt a heightmap (Gaea, or noise plus erosion), add biomes, water and landmarks with long sightlines, and mark the protected zones.
 4. **Sites, history, factions**: what used to be here, and why the land needs changing. Authored change sites (state swaps, variant choices) placed next to the free editing.
 5. **Pick the game**: theme and stakes. Decide how to handle players building past cliffs and gates (current lean: allow it, but make it expensive).
@@ -42,3 +42,7 @@ fine, and detailed art comes last.
 - The aim ray only hits terrain. Buildings block the view but can't be targeted.
 - Raising ground under the player relies on physics to push them out.
 - Placeholder catalogue (boxes); `BuildingPlacer.CATALOG` is where real scenes go.
+- Nothing uses the navmesh yet: it's ready for the first NPC or creature.
+- Plants regrow if ground is put back to exactly its original height (easy to
+  do by refilling a hole). Fine for now; a growth timer would make it deliberate.
+- The aim ray stops at tree trunks, so you can't dig right behind a tree.

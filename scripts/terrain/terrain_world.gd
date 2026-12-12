@@ -10,7 +10,12 @@ extends Node3D
 ## ground yields soil, filling ground costs soil (1 m of height on one cell = 1 m³).
 ## Fill is scaled down when the player cannot afford it, so soil is conserved.
 
-signal chunk_rebuilt(coord: Vector2i)
+## The base heights exist (and chunk meshes, if build_visuals). Listeners that
+## derive data from the terrain (vegetation, navigation) build everything then.
+signal generated
+## Something about a chunk changed: its heights, or a building lock over it.
+## Vegetation and navigation listen to this to update only what was touched.
+signal chunk_changed(coord: Vector2i)
 
 enum Op { DIG, RAISE, FLATTEN }
 
@@ -73,6 +78,11 @@ func generate() -> void:
 	_generate_base()
 	if build_visuals:
 		_build_chunks()
+	generated.emit()
+
+
+func is_generated() -> bool:
+	return _generated
 
 
 func world_size() -> Vector2:
@@ -184,10 +194,22 @@ func add_protected_zone(center: Vector3, radius: float) -> void:
 
 func lock_rect(rect: Rect2) -> void:
 	_locked_rects.append(rect)
+	for coord in chunks_overlapping(rect):
+		chunk_changed.emit(coord)
 
 
 func unlock_all_rects() -> void:
+	var touched := {}
+	for r in _locked_rects:
+		for coord in chunks_overlapping(r):
+			touched[coord] = true
 	_locked_rects.clear()
+	for coord in touched:
+		chunk_changed.emit(coord)
+
+
+func locked_rects() -> Array[Rect2]:
+	return _locked_rects
 
 
 func is_locked(x: float, z: float) -> bool:
@@ -349,12 +371,61 @@ func _rebuild_chunk(coord: Vector2i) -> void:
 	var chunk: TerrainChunk = _chunks.get(coord)
 	if chunk:
 		chunk.rebuild()
-	chunk_rebuilt.emit(coord)
+	chunk_changed.emit(coord)
 
 
 func rebuild_all() -> void:
-	for coord in _chunks:
+	for coord in all_chunks():
 		_rebuild_chunk(coord)
+
+
+func all_chunks() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for cz in chunks_z:
+		for cx in chunks_x:
+			out.append(Vector2i(cx, cz))
+	return out
+
+
+## The chunk's square in world x/z.
+func chunk_rect(coord: Vector2i) -> Rect2:
+	var s := chunk_cells * CELL_SIZE
+	return Rect2(coord.x * s, coord.y * s, s, s)
+
+
+func chunks_overlapping(rect: Rect2) -> Array[Vector2i]:
+	var s := chunk_cells * CELL_SIZE
+	var out: Array[Vector2i] = []
+	for cz in range(maxi(0, floori(rect.position.y / s)), mini(chunks_z - 1, floori(rect.end.y / s)) + 1):
+		for cx in range(maxi(0, floori(rect.position.x / s)), mini(chunks_x - 1, floori(rect.end.x / s)) + 1):
+			out.append(Vector2i(cx, cz))
+	return out
+
+
+## Largest edit (|delta|) on the four vertices around a point: 0 means untouched ground.
+func edit_depth_at(x: float, z: float) -> float:
+	var ix := clampi(floori(x / CELL_SIZE), 0, verts_x - 2)
+	var iz := clampi(floori(z / CELL_SIZE), 0, verts_z - 2)
+	return maxf(maxf(absf(vertex_delta(ix, iz)), absf(vertex_delta(ix + 1, iz))),
+		maxf(absf(vertex_delta(ix, iz + 1)), absf(vertex_delta(ix + 1, iz + 1))))
+
+
+## Triangles of the terrain surface over a rect (clipped to the map), two per cell,
+## wound clockwise from above. Used as navigation source geometry.
+func surface_faces(rect: Rect2) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var x0 := clampi(floori(rect.position.x / CELL_SIZE), 0, verts_x - 1)
+	var z0 := clampi(floori(rect.position.y / CELL_SIZE), 0, verts_z - 1)
+	var x1 := clampi(ceili(rect.end.x / CELL_SIZE), 0, verts_x - 1)
+	var z1 := clampi(ceili(rect.end.y / CELL_SIZE), 0, verts_z - 1)
+	for iz in range(z0, z1):
+		for ix in range(x0, x1):
+			var a := Vector3(ix, vertex_height(ix, iz), iz) * Vector3(CELL_SIZE, 1, CELL_SIZE)
+			var b := Vector3(ix + 1, vertex_height(ix + 1, iz), iz) * Vector3(CELL_SIZE, 1, CELL_SIZE)
+			var c := Vector3(ix, vertex_height(ix, iz + 1), iz + 1) * Vector3(CELL_SIZE, 1, CELL_SIZE)
+			var d := Vector3(ix + 1, vertex_height(ix + 1, iz + 1), iz + 1) * Vector3(CELL_SIZE, 1, CELL_SIZE)
+			faces.append_array([a, b, c, b, d, c])
+	return faces
 
 
 # --- Save data --------------------------------------------------------------

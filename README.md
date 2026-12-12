@@ -22,6 +22,10 @@ See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the design decisions so far.
 | F5 / F9 | Save / load |
 | Esc | Release / capture mouse |
 
+Trees and grass clear wherever you dig or build. A navigation mesh for future
+NPCs re-bakes in the background after each edit: to see it, turn on
+**Debug > Visible Navigation** in the editor before running.
+
 Digging gives **soil** (m³), and raising or filling ground spends it. Flatten
 levels to the height where you started the stroke. Buildings cost **stone** and
 level the ground under them. The obelisk sits in a protected zone, so you can't
@@ -35,8 +39,10 @@ godot --headless --path . -s tests/run_tests.gd
 ```
 
 The tests check soil accounting, dig/raise limits, flattening, protected zones,
-seamless chunk borders, collision following edits, building placement and
-locking, and a full save/load round trip. CI runs them on every push.
+seamless chunk borders, collision following edits, vegetation clearing and
+regrowing, navmesh chunks joining up and following edits (trenches cut paths,
+buildings are carved out), building placement and locking, and a full
+save/load round trip. CI runs them on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 
@@ -50,7 +56,8 @@ scripts/tools/     ToolController (aiming, dig/raise/flatten/build)
 scripts/building/  BuildingPlacer (catalogue, validity, levelling, footprint locks)
 scripts/economy/   Inventory
 scripts/save/      SaveSystem (stores only what changed)
-scripts/world/     main, ProtectedZone, InputSetup (default key bindings)
+scripts/world/     main, ProtectedZone, InputSetup (default key bindings),
+                   Vegetation (grass/trees per chunk), TerrainNavigation (navmesh per chunk)
 scripts/ui/        HUD
 tests/             headless test suite, screenshot tool
 ```
@@ -66,4 +73,16 @@ One global height grid (1 m spacing), split into 32 m chunks. Each chunk has an
 
 Every edit goes through one place (`TerrainWorld._commit`). That function clamps
 to the dig and raise limits, scales the fill to the soil the player can afford,
-and rebuilds only the chunks it touched.
+and rebuilds only the chunks it touched. It then emits `chunk_changed`, which
+vegetation and navigation listen to; building footprint locks emit it too.
+
+- **Vegetation** is derived, never saved: each chunk has a fixed, seeded list
+  of candidate spots, and a plant shows only where the ground is unedited, not
+  under a building, above the waterline and not too steep. Trees get trunk
+  colliders.
+- **Navigation** has one `NavigationRegion3D` per chunk. Each bakes from its own
+  terrain plus a margin of its neighbours', clipped to the chunk
+  (`filter_baking_aabb` + `border_size`), so chunk navmeshes meet edge to edge.
+  Buildings and trunks are projected obstructions. A changed chunk re-bakes
+  asynchronously after 0.4 s of quiet, so a held brush doesn't queue a bake
+  every frame.

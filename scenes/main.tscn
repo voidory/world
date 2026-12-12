@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain/terrain_world.gd" id="2"]
@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/save/save_system.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/world/protected_zone.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/world/vegetation.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/world/terrain_navigation.gd" id="11"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.32, 0.5, 0.78, 1)
@@ -90,6 +92,15 @@ surface_material_override/0 = SubResource("obelisk_mat")
 
 [node name="Collision" type="CollisionShape3D" parent="Landmark/Obelisk"]
 shape = SubResource("obelisk_shape")
+
+[node name="Vegetation" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("10")
+terrain = NodePath("../Terrain")
+
+[node name="Navigation" type="Node3D" parent="." node_paths=PackedStringArray("terrain", "vegetation")]
+script = ExtResource("11")
+terrain = NodePath("../Terrain")
+vegetation = NodePath("../Vegetation")
 
 [node name="Player" parent="." instance=ExtResource("3")]
 

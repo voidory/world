@@ -21,6 +21,9 @@ func _run() -> void:
 	test_chunk_border_edits_stay_seamless()
 	test_export_import_roundtrip()
 	await test_collision_follows_edits()
+	test_vegetation_follows_edits()
+	await test_navmesh_joins_chunks()
+	await test_navmesh_follows_edits()
 	await test_building_and_save_roundtrip()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -172,6 +175,137 @@ func _ray_height(t: TerrainWorld, p: Vector3) -> float:
 	return hit.position.y if hit else NAN
 
 
+func test_vegetation_follows_edits() -> void:
+	print("vegetation")
+	var t := make_terrain(true)
+	var v := Vegetation.new()
+	v.terrain = t
+	t.add_child(v)
+	var grass := v.count("grass")
+	var trees := v.count("trunk")
+	check(grass > 100 and trees > 0, "plants are scattered (%d grass, %d trees)" % [grass, trees])
+	var v2 := Vegetation.new()
+	v2.terrain = t
+	t.add_child(v2)
+	check(v2.count("grass") == grass and v2.count("trunk") == trees, "the same seed scatters the same plants")
+	v2.free()
+	for i in 6:
+		t.apply_brush(TerrainWorld.Op.DIG, Vector3(16, 0, 16), 6.0, 0.5, 0.0)
+	check(v.count("grass") < grass, "digging removes plants (%d -> %d grass)" % [grass, v.count("grass")])
+	check(_plants_inside(v, Rect2(13, 13, 6, 6)) == 0, "no plants left in the middle of the dug area")
+	var after_dig := v.count("grass")
+	t.lock_rect(Rect2(2, 2, 10, 10))
+	check(v.count("grass") < after_dig and _plants_inside(v, Rect2(2, 2, 10, 10)) == 0, "a building footprint clears its plants")
+	t.unlock_all_rects()
+	t.import_edits({})
+	check(v.count("grass") == grass and v.count("trunk") == trees, "restoring the ground brings the same plants back")
+	var body_shapes := 0
+	for b in get_nodes_in_group("vegetation"):
+		if t.is_ancestor_of(b):
+			body_shapes += b.get_child_count()
+	check(body_shapes == trees, "every tree has a trunk collider")
+	t.free()
+
+
+func _plants_inside(v: Vegetation, r: Rect2) -> int:
+	var n := 0
+	for holder in v.get_children():
+		for mmi in holder.get_children():
+			if mmi is MultiMeshInstance3D:
+				var mm: MultiMesh = mmi.multimesh
+				for i in mm.instance_count:
+					var o := mm.get_instance_transform(i).origin
+					if r.has_point(Vector2(o.x, o.z)):
+						n += 1
+	return n
+
+
+func make_nav_world() -> Array:
+	var t := TerrainWorld.new()
+	t.chunks_x = 3
+	t.chunks_z = 2
+	t.chunk_cells = 32
+	t.island_falloff = false
+	t.noise_height = 1.5
+	t.base_offset = 5.0
+	t.build_visuals = false
+	root.add_child(t)
+	var nav := TerrainNavigation.new()
+	nav.terrain = t
+	nav.rebake_delay = 0.0
+	root.add_child(nav)
+	await _nav_settled(nav)
+	return [t, nav]
+
+
+func _nav_settled(nav: TerrainNavigation) -> void:
+	for i in 600:
+		await physics_frame
+		if nav.pending() == 0:
+			break
+	for i in 3:
+		await physics_frame
+
+
+func _path(nav: Node3D, from: Vector3, to: Vector3) -> PackedVector3Array:
+	return NavigationServer3D.map_get_path(nav.get_world_3d().navigation_map, from, to, true)
+
+
+func _ground(t: TerrainWorld, x: float, z: float) -> Vector3:
+	return Vector3(x, t.get_height(x, z), z)
+
+
+func test_navmesh_joins_chunks() -> void:
+	print("navmesh")
+	var pair := await make_nav_world()
+	var t: TerrainWorld = pair[0]
+	var nav: TerrainNavigation = pair[1]
+	check(nav.pending() == 0, "all chunk bakes finish")
+	var r: NavigationRegion3D = nav._regions[Vector2i(1, 0)]
+	var verts := r.navigation_mesh.get_vertices()
+	var lo := INF
+	var hi := -INF
+	for p in verts:
+		lo = minf(lo, p.x)
+		hi = maxf(hi, p.x)
+	check(verts.size() > 0 and absf(lo - 32.0) < 0.3 and absf(hi - 64.0) < 0.3, "a chunk's navmesh reaches its own edges (x %.2f..%.2f)" % [lo, hi])
+	var to := _ground(t, 88, 56)
+	var path := _path(nav, _ground(t, 6, 6), to)
+	check(path.size() > 1 and path[-1].distance_to(to) < 1.0, "a path crosses chunk borders to the far corner")
+	nav.free()
+	t.free()
+
+
+func test_navmesh_follows_edits() -> void:
+	print("navmesh edits")
+	var pair := await make_nav_world()
+	var t: TerrainWorld = pair[0]
+	var nav: TerrainNavigation = pair[1]
+	var map := nav.get_world_3d().navigation_map
+	# A building footprint is carved out.
+	var hut := Rect2(70, 20, 6, 6)
+	t.lock_rect(hut)
+	check(nav.pending() > 0, "a change queues a re-bake")
+	await _nav_settled(nav)
+	var c := NavigationServer3D.map_get_closest_point(map, _ground(t, 73, 23))
+	var gap := Vector2(c.x - clampf(c.x, hut.position.x, hut.end.x), c.z - clampf(c.z, hut.position.y, hut.end.y)).length()
+	check(gap > 0.4, "walkable ground stays an agent radius clear of a building (%.2f m)" % gap)
+	# A deep trench right across the map cuts it in two.
+	for z in range(0, 65, 2):
+		for i in 12:
+			t.apply_brush(TerrainWorld.Op.DIG, Vector3(48, 0, z), 3.0, 0.5, 0.0)
+	await _nav_settled(nav)
+	var to := _ground(t, 88, 32)
+	var path := _path(nav, _ground(t, 8, 32), to)
+	check(path.size() > 0 and path[-1].distance_to(to) > 5.0, "a trench across the map blocks the path (stops %.1f m short)" % (path[-1].distance_to(to) if path.size() else -1.0))
+	t.import_edits({})
+	await _nav_settled(nav)
+	path = _path(nav, _ground(t, 8, 32), to)
+	check(path.size() > 1 and path[-1].distance_to(to) < 1.0, "filling it back in reopens the path")
+	nav.free()
+	t.free()
+
+
 func test_building_and_save_roundtrip() -> void:
 	print("building + full save")
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
@@ -213,6 +347,8 @@ func test_building_and_save_roundtrip() -> void:
 	terrain.apply_brush(TerrainWorld.Op.DIG, dig_at, 3.0, 1.0, 0.0)
 	var dug_height := terrain.get_height(dig_at.x, dig_at.z)
 	var soil := inv.get_amount("soil")
+	var veg: Vegetation = main.get_node("Vegetation")
+	var grass := veg.count("grass")
 	check(saver.save_game() == OK, "save succeeds")
 
 	# Change everything, then load.
@@ -224,6 +360,7 @@ func test_building_and_save_roundtrip() -> void:
 	check(is_equal_approx(terrain.get_height(dig_at.x, dig_at.z), dug_height), "the dug hole comes back")
 	check(is_equal_approx(inv.get_amount("soil"), soil), "inventory comes back")
 	check(terrain.rect_blocked(pad), "the hut's footprint is locked again after loading")
+	check(veg.count("grass") == grass, "plants match the saved world after loading")
 
 	# Run the live scene a few frames with tools active to catch runtime errors.
 	var tools: ToolController = main.get_node("Tools")
