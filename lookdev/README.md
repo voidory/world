@@ -10,7 +10,7 @@ carpet). Nothing here is game code.
 Needs the Forward+ renderer (VoxelGI, SSIL, volumetric fog):
 
 ```bash
-godot --path . --rendering-method forward_plus -s lookdev/lookdev.gd -- <style> <out_dir> [day,street,night]
+godot --path . --rendering-method forward_plus -s lookdev/lookdev.gd -- <style> <out_dir> [day,street,diorama,night]
 ```
 
 | Style | What it shows |
@@ -18,6 +18,10 @@ godot --path . --rendering-method forward_plus -s lookdev/lookdev.gd -- <style> 
 | `flat` | The project's current look: plain colours, sky ambient, no GI |
 | `pbr` | Stylised realistic: procedural detail, runtime-baked VoxelGI, SSAO/SSIL, SSR, volumetric light, AgX tone mapping |
 | `toon` | The same with cel-banded direct light, rim light and an ink-line pass; bounced light stays soft |
+| `toy` | Toon colour on tactile materials, like a high-end dolls' house: bevelled furniture edges, clearcoat glints on tiles and lacquer, velvet sheen on the carpet, light through wax and leaves, clay micro-bump on plaster and brick, softer shadow bands with a cool tint, silhouette-only ink |
+
+The `diorama` shot is the build-mode view: everything above the ceiling cut
+away, a 32° lens from high up, and depth of field (`diorama.png`).
 
 The VoxelGI bakes at startup (about 0.5 s for the house on a software renderer),
 the way a building game would re-bake after the player changes a room.

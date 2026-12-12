@@ -5,7 +5,9 @@ extends SceneTree
 ##
 ##   godot --path . --rendering-method forward_plus -s lookdev/lookdev.gd -- <style> <out_dir> [shots]
 ##
-## style: flat | pbr | toon. shots: comma list of day,night,street (default all).
+## style: flat | pbr | toon | toy. shots: comma list of day,night,street,diorama
+## (default all; diorama is the build-mode view: ceiling cut away, narrow lens,
+## depth of field).
 ## style "export" writes the scene (meshes, materials, lights, cameras) to
 ## <out_dir>/scene.json for lookdev/unreal/build_lookdev_scene.py.
 
@@ -23,11 +25,24 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+## Materials whose boxes get rounded edges in the toy style (walls, floors and
+## slabs stay square so pieces butt together without grooves). Only pieces
+## under 3 m: a bevelled slab under the floor shows through it.
+const BEVELLED := ["wood", "cream", "green_paint", "ebony", "gilt", "brass", "wax", "stone", "carpet", "delft"]
+var _bevel_cache := {}
+
+
 func _box(pos: Vector3, size: Vector3, mat: String, parent: Node = null) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = size
-	m.mesh = b
+	if style == "toy" and mat in BEVELLED and maxf(size.x, maxf(size.y, size.z)) < 3.0:
+		var key := "%s" % size
+		if not _bevel_cache.has(key):
+			_bevel_cache[key] = LookMaterials.rounded_box(size, 0.035)
+		m.mesh = _bevel_cache[key]
+	else:
+		var b := BoxMesh.new()
+		b.size = size
+		m.mesh = b
 	m.position = pos
 	m.material_override = mats.get_mat(mat)
 	(parent if parent else root).add_child(m)
@@ -406,7 +421,13 @@ func _setup_lighting() -> void:
 		env.volumetric_fog_gi_inject = 0.5
 		env.volumetric_fog_length = 40.0
 		env.adjustment_enabled = true
-		env.adjustment_saturation = 1.15 if style == "toon" else 1.05
+		env.adjustment_saturation = 1.05 if style == "pbr" else 1.15
+		if style == "toy":
+			env.ssao_intensity = 2.2
+			env.ssao_radius = 0.6
+			env.glow_intensity = 0.8
+			env.glow_bloom = 0.08
+			env.glow_hdr_threshold = 1.6
 		env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -434,13 +455,13 @@ func _setup_lighting() -> void:
 	cam = Camera3D.new()
 	cam.fov = 70.0
 	root.add_child(cam)
-	if style == "toon":
+	if style == "toon" or style == "toy":
 		# The ink-line pass: a full-screen quad in front of the camera.
 		var q := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(2, 2)
 		q.mesh = qm
-		q.material_override = mats.outline()
+		q.material_override = mats.outline(style == "toy")
 		q.extra_cull_margin = 16384.0
 		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cam.add_child(q)
@@ -526,11 +547,51 @@ func _export(path: String) -> void:
 	print("exported %d meshes to %s" % [items.size(), path])
 
 
+## Build-mode view: cut away the ceiling and everything above it, look down
+## through a narrow lens with shallow depth of field, like a dolls' house.
+func _diorama(path: String, frames: int) -> void:
+	var hidden: Array[Node3D] = []
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = node
+		if m.get_parent() == cam:
+			continue
+		var box := m.global_transform * m.get_aabb()
+		var outside := box.position.x < -0.5 or box.end.x > 6.5
+		if box.position.y >= 3.6 - 0.45 or box.end.y > 4.1 or (outside and box.end.y > 0.6):
+			m.visible = false
+			hidden.append(m)
+	if room_fog:
+		room_fog.visible = false
+	await process_frame
+	_bake()
+	var fov := cam.fov
+	cam.fov = 32.0
+	cam.position = Vector3(-6.5, 13.5, 13.5)
+	cam.look_at(Vector3(3.0, 0.6, 4.0))
+	var attrs := CameraAttributesPractical.new()
+	attrs.dof_blur_far_enabled = true
+	attrs.dof_blur_far_distance = 19.0
+	attrs.dof_blur_far_transition = 6.0
+	attrs.dof_blur_near_enabled = true
+	attrs.dof_blur_near_distance = 12.0
+	attrs.dof_blur_near_transition = 4.0
+	attrs.dof_blur_amount = 0.12
+	cam.attributes = attrs
+	await _shot(path, frames)
+	cam.attributes = null
+	cam.fov = fov
+	for m in hidden:
+		m.visible = true
+	if room_fog:
+		room_fog.visible = true
+	_bake()
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	style = args[0] if args.size() > 0 else "pbr"
 	var out: String = args[1] if args.size() > 1 else "user://"
-	var shots: PackedStringArray = (args[2] if args.size() > 2 else "day,night,street").split(",")
+	var shots: PackedStringArray = (args[2] if args.size() > 2 else "day,street,diorama,night").split(",")
 	mats.style = "pbr" if style == "export" else style
 	_build()
 	_setup_lighting()
@@ -555,6 +616,8 @@ func _run() -> void:
 		cam.position = Vector3(-5.5, 1.4, -13.0)
 		cam.look_at(Vector3(3.5, 5.0, 0.0))
 		await _shot("%s/look_%s_street.png" % [out, style], frames)
+	if "diorama" in shots:
+		await _diorama("%s/look_%s_diorama.png" % [out, style], frames)
 	if "night" in shots:
 		if room_fog:
 			room_fog.visible = true

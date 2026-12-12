@@ -4,7 +4,9 @@ extends RefCounted
 ## shader (no texture assets), detailed in world space so any box size looks
 ## right. `style` picks the lighting model: "flat" (plain colours, the
 ## project's current look), "pbr" (stylised realistic) or "toon" (cel bands,
-## coloured shadows, rim light; bounced light from GI stays soft).
+## coloured shadows, rim light; bounced light from GI stays soft) or "toy"
+## (toon colour on tactile materials: clearcoat glints, velvet sheen,
+## translucent backlight, clay micro-bump; used with bevelled geometry).
 
 var style := "pbr"
 var _cache := {}
@@ -56,6 +58,50 @@ void light() {
 	float rim = smoothstep(0.7, 0.78, 1.0 - dot(NORMAL, VIEW)) * l;
 	DIFFUSE_LIGHT += LIGHT_COLOR * rim * 0.35 / PI;
 }
+"""
+
+const TOY_LIGHT := """
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float a = mix(ATTENUATION, smoothstep(0.15, 0.7, ATTENUATION), 0.6);
+	float band = smoothstep(-0.02, 0.22, ndl);
+	float l = band * a;
+	DIFFUSE_LIGHT += LIGHT_COLOR * l / PI;
+	// Painted shadows: a little cool colour on the side turned away.
+	DIFFUSE_LIGHT += LIGHT_COLOR * vec3(0.35, 0.42, 0.65) * (1.0 - l) * smoothstep(-0.7, 0.2, ndl) * 0.07 / PI;
+	vec3 h = normalize(VIEW + LIGHT);
+	float nh = max(dot(NORMAL, h), 0.0);
+	float gloss = 1.0 - ROUGHNESS;
+	float spec = pow(nh, mix(6.0, 140.0, gloss)) * gloss * 0.7;
+	spec += smoothstep(0.988, 0.996, nh) * COAT * 2.0;  // the clearcoat glint
+	SPECULAR_LIGHT += LIGHT_COLOR * spec * l * mix(vec3(1.0), ALBEDO * 1.6, METALLIC);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * fres * SHEEN * a * 0.6 / PI;            // velvet and felt
+	DIFFUSE_LIGHT += LIGHT_COLOR * BACK * clamp(-ndl, 0.0, 1.0) * a / PI;  // light through wax and leaves
+}
+"""
+
+## Toy material response: clearcoat, sheen, backlight colour, micro-bump.
+const TOY := {
+	"delft": [1.0, 0.0, Color(0, 0, 0), 0.2], "marble": [0.6, 0.0, Color(0, 0, 0), 0.1],
+	"wood": [0.35, 0.0, Color(0, 0, 0), 0.12], "ebony": [0.9, 0.0, Color(0, 0, 0), 0.0],
+	"green_paint": [0.6, 0.0, Color(0, 0, 0), 0.4], "cream": [0.4, 0.0, Color(0, 0, 0), 0.5],
+	"carpet": [0.0, 1.0, Color(0, 0, 0), 1.0], "leaves": [0.0, 0.4, Color(0.25, 0.4, 0.08), 0.8],
+	"wax": [0.3, 0.2, Color(0.9, 0.55, 0.25), 0.2], "plaster": [0.0, 0.0, Color(0, 0, 0), 1.2],
+	"brick": [0.0, 0.0, Color(0, 0, 0), 1.0], "brick_buff": [0.0, 0.0, Color(0, 0, 0), 1.0],
+	"stone": [0.0, 0.0, Color(0, 0, 0), 0.8], "cobbles": [0.2, 0.0, Color(0, 0, 0), 0.8],
+	"planks": [0.25, 0.0, Color(0, 0, 0), 0.15], "brass": [0.6, 0.0, Color(0, 0, 0), 0.0],
+	"gilt": [0.5, 0.0, Color(0, 0, 0), 0.3], "canvas": [0.6, 0.0, Color(0, 0, 0), 0.5],
+	"bark": [0.0, 0.0, Color(0, 0, 0), 1.0], "dark": [0.0, 0.0, Color(0, 0, 0), 0.0],
+}
+
+const BUMP := """
+	if (BUMP_K > 0.0) {
+		vec2 bp = wuv() * 55.0;
+		float b0 = fbm(bp);
+		vec2 g = vec2(fbm(bp + vec2(0.07, 0.0)) - b0, fbm(bp + vec2(0.0, 0.07)) - b0);
+		NORMAL = normalize(NORMAL + vec3(g, 0.0) * BUMP_K * 2.5);
+	}
 """
 
 ## Fragment bodies: set ALBEDO, ROUGHNESS, METALLIC (and maybe EMISSION/ALPHA).
@@ -249,7 +295,13 @@ func get_mat(name: String) -> Material:
 	else:
 		var sh := Shader.new()
 		var modes := "render_mode cull_back;\n"
-		sh.code = "shader_type spatial;\n" + modes + COMMON + "void fragment() {" + BODIES[name] + "}\n" + (TOON_LIGHT if style == "toon" else "")
+		if style == "toy":
+			var t: Array = TOY.get(name, [0.0, 0.0, Color(0, 0, 0), 0.0])
+			var b: Color = t[2]
+			var consts := "const float COAT = %.3f;\nconst float SHEEN = %.3f;\nconst vec3 BACK = vec3(%.3f, %.3f, %.3f);\nconst float BUMP_K = %.3f;\n" % [t[0], t[1], b.r, b.g, b.b, t[3]]
+			sh.code = "shader_type spatial;\n" + modes + consts + COMMON + "void fragment() {" + BODIES[name] + BUMP + "}\n" + TOY_LIGHT
+		else:
+			sh.code = "shader_type spatial;\n" + modes + COMMON + "void fragment() {" + BODIES[name] + "}\n" + (TOON_LIGHT if style == "toon" else "")
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
 		m = sm
@@ -303,7 +355,7 @@ func flame() -> Material:
 
 ## Full-screen edge pass: dark ink lines where depth or normals jump. (A
 ## CompositorEffect would be the production version; this is the quick one.)
-func outline() -> Material:
+func outline(silhouette_only := false) -> Material:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
@@ -311,6 +363,8 @@ render_mode unshaded, depth_draw_never, depth_test_disabled, cull_disabled, fog_
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D normal_tex : hint_normal_roughness_texture, filter_nearest;
 uniform vec3 ink = vec3(0.13, 0.09, 0.08);
+uniform float normal_edges = 1.0;
+uniform float strength = 0.9;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -332,15 +386,85 @@ void fragment() {
 		float d = lin(SCREEN_UV + o, INV_PROJECTION_MATRIX);
 		vec3 n = texture(normal_tex, SCREEN_UV + o).xyz * 2.0 - 1.0;
 		edge = max(edge, smoothstep(0.03, 0.06, abs(d - d0) / max(d0, 0.1)));
-		edge = max(edge, smoothstep(0.75, 0.55, dot(n, n0)));
+		edge = max(edge, smoothstep(0.75, 0.55, dot(n, n0)) * normal_edges);
 	}
 	edge *= smoothstep(60.0, 20.0, d0);
 	// Blend only the ink over the frame, so glass and other transparent
 	// surfaces drawn after the screen copy survive.
 	ALBEDO = ink;
-	ALPHA = edge * 0.9;
+	ALPHA = edge * strength;
 }
 """
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
+	if silhouette_only:
+		sm.set_shader_parameter("normal_edges", 0.0)
+		sm.set_shader_parameter("strength", 0.6)
+		sm.set_shader_parameter("ink", Vector3(0.2, 0.12, 0.08))
 	return sm
+
+
+## A box with rounded edges and corners (radius r), so edges catch highlights
+## like turned or sanded wood instead of reading as CG. Edge vertices are
+## spaced by equal angle; normals are exact.
+static func rounded_box(size: Vector3, r: float, seg := 3) -> ArrayMesh:
+	var h := size * 0.5
+	r = minf(r, minf(h.x, minf(h.y, h.z)) * 0.8)
+	var inner := h - Vector3(r, r, r)
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for axis in 3:
+		for sgn in [-1.0, 1.0]:
+			var u := (axis + 1) % 3
+			var v := (axis + 2) % 3
+			var cu := _coords(inner[u], r, seg)
+			var cv := _coords(inner[v], r, seg)
+			var face_n := Vector3.ZERO
+			face_n[axis] = sgn
+			var base := verts.size()
+			for j in cv.size():
+				for i in cu.size():
+					var p := Vector3.ZERO
+					p[axis] = sgn * h[axis]
+					p[u] = cu[i]
+					p[v] = cv[j]
+					var q := p.clamp(-inner, inner)
+					var d := p - q
+					var n := face_n if d.length() < 0.000001 else d.normalized()
+					verts.append(q + n * r if d.length() >= 0.000001 else p)
+					norms.append(n)
+					uvs.append(Vector2((cu[i] + h[u]) / size[u], (cv[j] + h[v]) / size[v]))
+			var w := cu.size()
+			for j in cv.size() - 1:
+				for i in w - 1:
+					var a := base + j * w + i
+					var b := a + 1
+					var c := a + w
+					var e := c + 1
+					# Godot's front faces wind clockwise seen from outside.
+					if (verts[b] - verts[a]).cross(verts[c] - verts[a]).dot(face_n) > 0.0:
+						idx.append_array([a, c, b, b, c, e])
+					else:
+						idx.append_array([a, b, c, b, e, c])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Grid coordinates along one face axis: flat between -inner and inner, and
+## seg steps of equal angle over each rounded band.
+static func _coords(inner: float, r: float, seg: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for k in range(seg, -1, -1):
+		out.append(-(inner + r * tan(PI * 0.25 * k / seg)))
+	for k in range(0, seg + 1):
+		out.append(inner + r * tan(PI * 0.25 * k / seg))
+	return out
