@@ -165,7 +165,9 @@ func _build() -> void:
 	var T := 0.4   # wall thickness
 
 	# --- Front room -----------------------------------------------------------
-	_span(Vector3(-T, -0.3, -T), Vector3(W + T, 0.0, D + 6.0), "stone")       # foundation slab
+	# Foundation slab, stopping under the floor: a top coplanar with the floor
+	# z-fights through it as striped triangles.
+	_span(Vector3(-T, -0.3, -T), Vector3(W + T, -0.02, D + 6.0), "stone")
 	_span(Vector3(0, -0.02, 0), Vector3(W, 0.0, D), "marble")                  # floor
 	_span(Vector3(-T, H, -T), Vector3(W + T, H + 0.35, D + 6.0), "planks")     # ceiling slab
 	for i in 11:
@@ -349,6 +351,10 @@ func _build() -> void:
 
 	# --- Street, quay, canal, tree ---------------------------------------------
 	_span(Vector3(-30, -0.4, -8.0), Vector3(30, -0.1, -T), "cobbles")
+	# The lane and yards behind the row, so overhead views have ground.
+	_span(Vector3(-30, -0.4, 14.0), Vector3(30, -0.1, 40.0), "cobbles")
+	_span(Vector3(-30, -0.4, -T), Vector3(-7.0, -0.1, 14.0), "cobbles")
+	_span(Vector3(13.0, -0.4, -T), Vector3(30, -0.1, 14.0), "cobbles")
 	_span(Vector3(-30, -0.25, -8.4), Vector3(30, -0.05, -8.0), "stone")  # quay edge
 	_span(Vector3(-30, -3.0, -8.4), Vector3(30, -0.25, -8.0), "brick")
 	_span(Vector3(-30, -3.0, -40.0), Vector3(30, -2.9, -8.4), "dark")   # canal bed
@@ -390,6 +396,16 @@ func _setup_lighting() -> void:
 	sun.light_color = Color(1.0, 0.93, 0.8)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
+	sun.shadow_blur = 1.5
+	# Sharp, stable sun patches indoors: a big atlas and the best filter. With
+	# the defaults, window-jamb shadows at a grazing angle stair-step into
+	# stripes across the floor.
+	RenderingServer.directional_shadow_atlas_set_size(8192, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	# Window shafts in the indoor fog band into stripes across the floor with
+	# the default 64 depth slices; more slices and the blur filter fix it.
+	RenderingServer.environment_set_volumetric_fog_volume_size(160, 192)
+	RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	sun.light_volumetric_fog_energy = 3.0
 	root.add_child(sun)
 	env = Environment.new()
@@ -412,6 +428,10 @@ func _setup_lighting() -> void:
 		env.ssao_intensity = 1.5
 		env.ssil_enabled = true
 		env.ssr_enabled = true
+		env.ssr_max_steps = 96
+		env.ssr_fade_in = 0.3
+		env.ssr_fade_out = 4.0
+		env.ssr_depth_tolerance = 0.05
 		env.glow_enabled = true
 		env.glow_intensity = 0.6
 		env.glow_bloom = 0.05
@@ -547,43 +567,102 @@ func _export(path: String) -> void:
 	print("exported %d meshes to %s" % [items.size(), path])
 
 
-## Build-mode view: cut away the ceiling and everything above it, look down
-## through a narrow lens with shallow depth of field, like a dolls' house.
-func _diorama(path: String, frames: int) -> void:
-	var hidden: Array[Node3D] = []
+## Build-mode view, like a dolls' house: every wall is sliced at the cut
+## height (the facade lower, at the window sills, so the camera looks in from
+## the canal), the slice shows as dark poche, and the camera looks down
+## through a narrow lens with shallow depth of field.
+const CUT_Y := 3.1
+const FACADE_CUT_Y := 1.0
+
+
+func _cut_height(box: AABB) -> float:
+	var facade := box.position.z > -0.75 and box.end.z < 0.15 and box.size.x < 20.0
+	return FACADE_CUT_Y if facade else CUT_Y
+
+
+func _section(added: Array[Node], hidden: Array[Node3D]) -> void:
+	var cap_mat := mats.section_cap()
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var m: MeshInstance3D = node
-		if m.get_parent() == cam:
+		if m.get_parent() == cam or not m.visible:
 			continue
 		var box := m.global_transform * m.get_aabb()
-		var outside := box.position.x < -0.5 or box.end.x > 6.5
-		if box.position.y >= 3.6 - 0.45 or box.end.y > 4.1 or (outside and box.end.y > 0.6):
-			m.visible = false
-			hidden.append(m)
+		var cut := _cut_height(box)
+		if box.end.y <= cut + 0.001:
+			continue
+		m.visible = false
+		hidden.append(m)
+		# Only axis-aligned boxes are sliced; anything else above the cut goes.
+		var boxy := (m.mesh is BoxMesh or m.mesh is ArrayMesh) and m.global_transform.basis.is_equal_approx(Basis.IDENTITY)
+		if box.position.y >= cut or not boxy:
+			continue
+		var lo := box.position
+		var hi := Vector3(box.end.x, cut, box.end.z)
+		if box.size.x > 3.0 and box.size.z > 3.0 and box.size.y > 4.0:
+			# A neighbour drawn as a solid block: section it as a shell with
+			# a floor, so it reads as a house and not as a slab of poche.
+			_shell(lo, hi, m.material_override, cap_mat, added)
+			continue
+		var part := _span(lo, hi, "plaster")
+		part.material_override = m.material_override
+		added.append(part)
+		var cap := _span(Vector3(lo.x, cut - 0.004, lo.z), Vector3(hi.x, cut + 0.012, hi.z), "plaster")
+		cap.material_override = cap_mat
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		added.append(cap)
+
+
+func _shell(lo: Vector3, hi: Vector3, wall: Material, cap_mat: Material, added: Array[Node]) -> void:
+	var t := 0.3
+	var walls := [
+		[lo, Vector3(hi.x, hi.y, lo.z + t)], [Vector3(lo.x, lo.y, hi.z - t), hi],
+		[lo, Vector3(lo.x + t, hi.y, hi.z)], [Vector3(hi.x - t, lo.y, lo.z), hi],
+	]
+	for w in walls:
+		var a: Vector3 = w[0]
+		var b: Vector3 = w[1]
+		var part := _span(a, b, "plaster")
+		part.material_override = wall
+		added.append(part)
+		var cap := _span(Vector3(a.x, b.y - 0.004, a.z), Vector3(b.x, b.y + 0.012, b.z), "plaster")
+		cap.material_override = cap_mat
+		cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		added.append(cap)
+	added.append(_span(Vector3(lo.x + t, -0.02, lo.z + t), Vector3(hi.x - t, 0.0, hi.z - t), "planks"))
+	added.append(_span(Vector3(lo.x + t, 0.0, lo.z + t), Vector3(hi.x - t, hi.y, lo.z + t + 0.02), "plaster"))
+
+
+func _diorama(path: String, frames: int) -> void:
+	var added: Array[Node] = []
+	var hidden: Array[Node3D] = []
+	_section(added, hidden)
 	if room_fog:
 		room_fog.visible = false
 	await process_frame
 	_bake()
 	var fov := cam.fov
-	cam.fov = 32.0
-	cam.position = Vector3(-6.5, 13.5, 13.5)
-	cam.look_at(Vector3(3.0, 0.6, 4.0))
+	cam.fov = 24.0
+	cam.position = Vector3(-4.0, 14.0, -15.5)
+	cam.look_at(Vector3(3.2, 0.3, 4.2))
 	var attrs := CameraAttributesPractical.new()
 	attrs.dof_blur_far_enabled = true
-	attrs.dof_blur_far_distance = 19.0
-	attrs.dof_blur_far_transition = 6.0
+	attrs.dof_blur_far_distance = 27.0
+	attrs.dof_blur_far_transition = 9.0
 	attrs.dof_blur_near_enabled = true
-	attrs.dof_blur_near_distance = 12.0
-	attrs.dof_blur_near_transition = 4.0
-	attrs.dof_blur_amount = 0.12
+	attrs.dof_blur_near_distance = 15.0
+	attrs.dof_blur_near_transition = 5.0
+	attrs.dof_blur_amount = 0.1
 	cam.attributes = attrs
 	await _shot(path, frames)
 	cam.attributes = null
 	cam.fov = fov
+	for n in added:
+		n.queue_free()
 	for m in hidden:
 		m.visible = true
 	if room_fog:
 		room_fog.visible = true
+	await process_frame
 	_bake()
 
 
@@ -604,10 +683,12 @@ func _run() -> void:
 	print("VoxelGI bake: %.0f ms" % _bake())
 	var frames := 30
 	if "day" in shots:
+		sun.directional_shadow_max_distance = 25.0
 		cam.position = Vector3(1.7, 1.55, 7.7)
 		cam.look_at(Vector3(3.9, 1.3, 0.0))
 		await _shot("%s/look_%s_day.png" % [out, style], frames)
 	if "street" in shots:
+		sun.directional_shadow_max_distance = 60.0
 		# Froxel fog is low resolution and bleeds through the facade, so the
 		# indoor fog is switched off for views from outside (a real game would
 		# fade it by whether the camera is inside).
@@ -617,6 +698,7 @@ func _run() -> void:
 		cam.look_at(Vector3(3.5, 5.0, 0.0))
 		await _shot("%s/look_%s_street.png" % [out, style], frames)
 	if "diorama" in shots:
+		sun.directional_shadow_max_distance = 60.0
 		await _diorama("%s/look_%s_diorama.png" % [out, style], frames)
 	if "night" in shots:
 		if room_fog:
