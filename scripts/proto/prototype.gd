@@ -112,7 +112,11 @@ func furnish_demo() -> void:
 	var t := room.add("tafel_bolpoten", Vector3(2.2, 0, 1.6), 0.0)
 	room.add("turks_tapijt", Vector3(2.2, 0.76, 1.6), 0.0, t)
 	for x in [1.7, 2.7]:
-		room.add("spaanse_stoel", Vector3(x, 0, 2.45), 0.0)
+		var c := room.add("spaanse_stoel", Vector3(x, 0, 2.45), 0.0)
+		room.add("kussen", Vector3(x, 0.46, 2.45), 0.0, c)
+	room.add("kandelaar", Vector3(2.6, 0.775, 1.45), 0.0, t)
+	room.add("tinnen_kan", Vector3(1.75, 0.775, 1.4), 0.0, t)
+	room.add("roemer", Vector3(1.95, 0.775, 1.7), 0.0, t)
 	for z in [4.2, 5.0]:
 		room.add("spaanse_stoel", Vector3(0.25, 0, z), RoomSpec.facing_from_wall("left"))
 	room.add("spaanse_stoel", Vector3(4.25, 0, 3.6), RoomSpec.facing_from_wall("right"))
@@ -122,4 +126,5 @@ func furnish_demo() -> void:
 	room.add("schilderij_landschap", Vector3(5.6, 1.9, 1.4), 0.0, -1, "right")
 	room.add("schilderij_portret", Vector3(5.6, 1.8, 5.6), 0.0, -1, "right")
 	room.add("wandkaart", Vector3(0.0, 2.0, 2.4), 0.0, -1, "left")
+	room.add("schilderij_zeegezicht", Vector3(5.1, 2.7, 3.5), 0.0, -1, "hood")
 	room.add("koperen_kroon", Vector3(2.4, 0, 3.4), 0.0)

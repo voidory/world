@@ -114,7 +114,7 @@ const TOY := {
 	"gilt": [0.5, 0.0, Color(0, 0, 0), 0.3], "canvas": [0.6, 0.0, Color(0, 0, 0), 0.5],
 	"bark": [0.0, 0.0, Color(0, 0, 0), 1.0], "dark": [0.0, 0.0, Color(0, 0, 0), 0.0],
 	"oak": [0.18, 0.0, Color(0, 0, 0), 0.12], "walnut": [0.6, 0.0, Color(0, 0, 0), 0.05],
-	"leather": [0.4, 0.15, Color(0, 0, 0), 0.5], "porcelain": [1.0, 0.0, Color(0.05, 0.05, 0.06), 0.0],
+	"leather": [0.4, 0.15, Color(0, 0, 0), 0.5], "porcelain": [1.0, 0.0, Color(0.05, 0.05, 0.06), 0.0], "kraak": [0.6, 0.0, Color(0.05, 0.05, 0.06), 0.0],
 	"pewter": [0.3, 0.0, Color(0, 0, 0), 0.1], "lemon": [0.6, 0.1, Color(0.4, 0.3, 0.02), 0.6],
 	"pith": [0.0, 0.2, Color(0.3, 0.28, 0.2), 0.3], "earthen": [0.9, 0.0, Color(0, 0, 0), 0.2],
 	"tiles_red": [0.15, 0.0, Color(0, 0, 0), 0.5], "delft_fig": [1.0, 0.0, Color(0, 0, 0), 0.2],
@@ -557,6 +557,26 @@ const BODIES := {
 	ALBEDO = mix(c, c * 1.6, WEAR_EDGE);
 	ROUGHNESS = 0.45;
 """,
+	"kraak": """
+	// Kraak porcelain (Chinese export blue-and-white, Wanli to Transitional,
+	// c. 1600-1660) and the Delftware that copied it: the body divided into
+	// radiating panels with blue borders, each panel with a loose painted
+	// motif, solid blue bands at the neck and the foot.
+	vec2 uv = UV;
+	float v = uv.y;
+	vec3 white = vec3(0.94, 0.95, 0.96) * (0.97 + 0.04 * fbm(uv * 30.0));
+	vec3 blue = vec3(0.1, 0.17, 0.52);
+	float seg = fract(uv.x * 8.0);
+	float body = step(0.24, v) * step(v, 0.74);
+	float border = smoothstep(0.07, 0.03, min(seg, 1.0 - seg)) * body;
+	vec2 pc = vec2((seg - 0.5) * 1.6, (v - 0.49) * 3.2);
+	float motif = smoothstep(0.52, 0.6, fbm(vec2(uv.x * 34.0, v * 11.0) + floor(uv.x * 8.0) * 3.1));
+	motif = max(motif * 0.85, smoothstep(0.03, 0.0, abs(length(pc) - 0.32)) * 0.9) * body;
+	float bands = max(step(v, 0.1), step(0.82, v) * step(v, 0.9)) * 0.9;
+	bands = max(bands, smoothstep(0.012, 0.0, abs(v - 0.2)) + smoothstep(0.012, 0.0, abs(v - 0.78)));
+	ALBEDO = mix(white, blue * (0.85 + 0.3 * fbm(uv * 50.0)), clamp(max(max(border, motif), bands), 0.0, 1.0));
+	ROUGHNESS = 0.12;
+""",
 	"porcelain": """
 	vec2 uv = UV;
 	float v = uv.y;
@@ -926,7 +946,7 @@ const FLAT := {
 	"green_paint": Color(0.08, 0.2, 0.15), "wax": Color(0.95, 0.92, 0.82), "leaves": Color(0.25, 0.4, 0.15),
 	"bark": Color(0.24, 0.2, 0.16), "dark": Color(0.02, 0.02, 0.02),
 	"oak": Color(0.36, 0.22, 0.11), "walnut": Color(0.22, 0.13, 0.07), "leather": Color(0.3, 0.12, 0.06),
-	"porcelain": Color(0.85, 0.88, 0.95), "pewter": Color(0.6, 0.6, 0.58), "lemon": Color(0.92, 0.72, 0.12),
+	"porcelain": Color(0.85, 0.88, 0.95), "kraak": Color(0.78, 0.82, 0.92), "pewter": Color(0.6, 0.6, 0.58), "lemon": Color(0.92, 0.72, 0.12),
 	"pith": Color(0.96, 0.92, 0.78), "earthen": Color(0.42, 0.17, 0.07), "tiles_red": Color(0.58, 0.3, 0.16),
 	"delft_fig": Color(0.8, 0.82, 0.88), "map": Color(0.85, 0.78, 0.6), "canvas_sea": Color(0.5, 0.5, 0.45),
 	"canvas_still": Color(0.2, 0.17, 0.12), "canvas_portrait": Color(0.15, 0.13, 0.1), "velvet": Color(0.1, 0.22, 0.14),

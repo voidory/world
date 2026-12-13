@@ -225,7 +225,8 @@ def kussenkast(p):
     the front veneered in rosewood or walnut with ebony mouldings; the
     doors and frieze carry bulging 'cushion' panels; a heavy projecting
     cornice on top (where the porcelain garniture stood) and large ball
-    feet below. Examples: Rijksmuseum BK-16676 and BK-NM-11408 type.
+    feet below. The Rijksmuseum and Dutch regional museums hold examples;
+    the proportions here are estimated (check against a measured piece).
     """
     W, D, H = 1.9, 0.7, 2.0
     oak, veneer, ebony = "oak", "walnut", "ebony"
@@ -265,10 +266,11 @@ def kussenkast(p):
         # Keyhole escutcheon near the meeting stiles.
         kx = x0 + 0.028 if sgn > 0 else x1 - 0.028
         p.box((kx - 0.012, yf + 0.018, 0.93), (kx + 0.012, yf + 0.022, 0.99), "brass", 0.002)
-    # A key in the right-hand door.
-    p.tube([(pil * 0.5 + 0.036, 0.25 + 0.022, 0.955), (pil * 0.5 + 0.036, 0.25 + 0.07, 0.955)], 0.004, "iron")
+    # A key in the right-hand door as you face it (Blender -X).
+    kx = -(pil * 0.5 + 0.036)
+    p.tube([(kx, yf + 0.022, 0.955), (kx, yf + 0.07, 0.955)], 0.004, "iron")
     p.lathe([(0.0, 0.0), (0.016, 0.0), (0.018, 0.006), (0.016, 0.012), (0.0, 0.012)], "iron",
-            base=(pil * 0.5 + 0.036, 0.25 + 0.07, 0.955 - 0.0), axis="Y", seg=12)
+            base=(kx, yf + 0.07, 0.955), axis="Y", seg=12)
     # Frieze: one long cushion across the front, returned on the sides.
     p.box((-X, yb, 1.62), (X, yf + 0.01, 1.8), oak, 0.004)
     _cushion(p, -X + 0.03, X - 0.03, 1.64, 1.78, yf + 0.01, 0.06, veneer, edge=0.45)
@@ -460,7 +462,7 @@ def _frame(p, W, H, fw, depth, canvas_mat, ripple=0.0, mat="ebony"):
     def rip(s, k):
         return ripple * math.sin(s * math.tau / 0.012) if (ripple and k in (3, 4, 5)) else 0.0
     p.sweep(_rect(x0, z0, x1, z1), prof, mat, closed=True, xform=_front_plane(yb), hmod=rip if ripple else None,
-            step=0.002 if ripple else 0.0)
+            step=0.002 if ripple else 0.0, smooth=True, angle=50.0)
 
 
 def schilderij_landschap(p):
@@ -610,7 +612,7 @@ def _jar(p, x, h, r):
              (r, 0.16 * s), (r * 0.94, 0.22 * s), (r * 0.7, 0.27 * s), (r * 0.5, 0.29 * s), (r * 0.5, 0.31 * s),
              (r * 0.56, 0.315 * s), (r * 0.58, 0.33 * s), (r * 0.42, 0.36 * s), (r * 0.15, 0.37 * s),
              (r * 0.12, 0.375 * s), (r * 0.16, 0.385 * s), (r * 0.08, 0.395 * s), (0.0, 0.4 * s)],
-            "porcelain", base=(x, 0, 0), seg=32)
+            "kraak", base=(x, 0, 0), seg=32)
 
 
 def _beaker(p, x, h, r):
@@ -619,7 +621,7 @@ def _beaker(p, x, h, r):
     p.lathe([(0.0, 0.0), (r * 0.62, 0.0), (r * 0.66, 0.012 * s), (r * 0.56, 0.05 * s), (r * 0.66, 0.1 * s),
              (r * 0.72, 0.13 * s), (r * 0.5, 0.17 * s), (r * 0.58, 0.24 * s), (r, 0.3 * s),
              (r * 0.94, 0.3 * s), (r * 0.52, 0.24 * s), (r * 0.42, 0.18 * s), (0.0, 0.18 * s)],
-            "porcelain", base=(x, 0, 0), seg=32)
+            "kraak", base=(x, 0, 0), seg=32)
 
 
 def kastgarnituur(p):
@@ -664,11 +666,18 @@ def biezen_stoel(p):
         p.tube([(x0, y0, SH - 0.01), (x1, y1, SH - 0.01)], 0.016, rush, seg=8)
 
     def seat(u, v):
+        # Rush is wound round the rails from the four corners inwards, so
+        # the seat is four triangles meeting on the diagonals, each ridged
+        # parallel to its own rail.
         x = -hx + 2 * hx * u
         y = -hy + 2 * hy * v
+        e = min(x + hx, hx - x, y + hy, hy - y)
+        ridge = 0.0035 * abs(math.sin(e * math.pi / 0.011))
+        seam = abs(abs(x / hx) - abs(y / hy))
+        ridge *= _smooth(seam / 0.06)
         d = 0.012 * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2)
-        return (x, y, SH + 0.002 - 0.012 + d + 0.008)
-    p.grid(seat, 16, 16, rush, thickness=0.01)
+        return (x, y, SH - 0.002 + d + ridge)
+    p.grid(seat, 72, 72, rush, thickness=0.01)
 
 
 def bank(p):
@@ -693,7 +702,7 @@ def kussen(p):
     """A loose seat cushion (kussen), velvet or tapestry stuffed with wool,
     with a cord welt and tassels at the corners. Cushions were counted in
     inventories and made a hard chair or bench fit for callers."""
-    hx, hy, h = 0.2, 0.19, 0.075
+    hx, hy, h = 0.2, 0.19, 0.09
 
     def top(u, v):
         x = -hx + 2 * hx * u
@@ -746,7 +755,8 @@ def virginaal(p):
     p.box((-hx, -hy, z0), (-hx + t, hy, z1), paint, 0.003)
     p.box((hx - t, -hy, z0), (hx, hy, z1), paint, 0.003)
     # Front wall, with the keyboard well cut into it on the left.
-    kx0, kx1 = -0.55, 0.15
+    # Seen from the player, +X is to the left: the keys sit left of centre.
+    kx0, kx1 = -0.15, 0.55
     p.box((-hx, hy - t, z0), (kx0, hy, z1), paint, 0.003)
     p.box((kx1, hy - t, z0), (hx, hy, z1), paint, 0.003)
     p.box((kx0, hy - t, z0), (kx1, hy, z0 + 0.1), paint, 0.003)
@@ -756,15 +766,15 @@ def virginaal(p):
     p.quad((kx0, hy - 0.16, kz), (kx1, hy - 0.16, kz), (kx1, hy - t + 0.004, kz), (kx0, hy - t + 0.004, kz), "keys",
            uvs=((0, 1), (1, 1), (1, 0), (0, 0)), thickness=0.008)
     # Soundboard, painted, with a dark rose; and the papered inner walls.
-    p.quad((kx1, -hy + t, z1 - 0.06), (hx - t, -hy + t, z1 - 0.06), (hx - t, hy - t, z1 - 0.06), (kx1, hy - t, z1 - 0.06), "cream", thickness=0.004)
-    p.lathe([(0.0, 0.0), (0.04, 0.0), (0.04, 0.003), (0.0, 0.003)], "gilt", base=(0.45, 0.02, z1 - 0.06), seg=24)
-    p.quad((-hx + t, -hy + t, z1 - 0.06), (kx1, -hy + t, z1 - 0.06), (kx1, hy - 0.16, z1 - 0.06), (-hx + t, hy - 0.16, z1 - 0.06), "cream", thickness=0.004)
+    p.quad((-hx + t, -hy + t, z1 - 0.06), (kx0, -hy + t, z1 - 0.06), (kx0, hy - t, z1 - 0.06), (-hx + t, hy - t, z1 - 0.06), "cream", thickness=0.004)
+    p.lathe([(0.0, 0.0), (0.04, 0.0), (0.04, 0.003), (0.0, 0.003)], "gilt", base=(-0.45, 0.02, z1 - 0.06), seg=24)
+    p.quad((kx0, -hy + t, z1 - 0.06), (hx - t, -hy + t, z1 - 0.06), (hx - t, hy - 0.16, z1 - 0.06), (kx0, hy - 0.16, z1 - 0.06), "cream", thickness=0.004)
     for y in (-hy + t + 0.001, hy - t - 0.001):
         p.quad((-hx + t, y, z1 - 0.06), (hx - t, y, z1 - 0.06), (hx - t, y, z1), (-hx + t, y, z1), "paper", thickness=0.002)
     # Strings, as a few gleams across the soundboard.
     for i in range(10):
         y = -hy + 0.05 + i * 0.03
-        p.tube([(kx1 - 0.2, y, z1 - 0.045), (hx - 0.05, y, z1 - 0.045)], 0.0008, "brass", seg=4)
+        p.tube([(-hx + 0.05, y, z1 - 0.045), (kx0 + 0.2, y, z1 - 0.045)], 0.0008, "brass", seg=4)
     # Lid, hinged at the back, standing open; papered inside.
     ang = math.radians(78)
     c, s_ = math.cos(ang), math.sin(ang)
@@ -786,7 +796,7 @@ def luit(p):
     Vermeer, Woman with a Lute, c. 1662-63)."""
     L, Wd = 0.48, 0.32
     top = 0.15
-    yc = -0.1   # body centre
+    yc = -0.155   # body centre, so the whole lute is centred on its origin
 
     def r_at(v):
         t = (v - 0.0) / L
@@ -866,11 +876,13 @@ def vogelkooi(p):
 def tinnen_kan(p):
     """A pewter flagon (tinnen kan) with a hinged lid, thumbpiece and
     handle: the everyday jug of Dutch still lifes (Claesz, Heda)."""
-    p.lathe([(0.0, 0.0), (0.062, 0.0), (0.064, 0.008), (0.058, 0.014), (0.06, 0.03), (0.056, 0.1),
-             (0.05, 0.17), (0.046, 0.2), (0.048, 0.205), (0.046, 0.21), (0.0, 0.21)], "pewter", seg=32)
-    p.lathe([(0.0, 0.21), (0.052, 0.21), (0.052, 0.216), (0.04, 0.226), (0.022, 0.236), (0.012, 0.244),
-             (0.0, 0.246)], "pewter", seg=28)
-    p.tube([(-0.046, 0.0, 0.19), (-0.09, 0.0, 0.18), (-0.1, 0.0, 0.13), (-0.085, 0.0, 0.07), (-0.058, 0.0, 0.04)],
+    # Baluster body: swelling low, narrowing to the neck, a flared lip.
+    p.lathe([(0.0, 0.0), (0.058, 0.0), (0.061, 0.007), (0.053, 0.015), (0.06, 0.045), (0.066, 0.085),
+             (0.062, 0.12), (0.05, 0.16), (0.04, 0.185), (0.042, 0.2), (0.047, 0.208), (0.046, 0.212),
+             (0.0, 0.212)], "pewter", seg=32)
+    p.lathe([(0.0, 0.212), (0.05, 0.212), (0.05, 0.218), (0.038, 0.228), (0.02, 0.238), (0.012, 0.246),
+             (0.0, 0.248)], "pewter", seg=28)
+    p.tube([(-0.042, 0.0, 0.192), (-0.088, 0.0, 0.185), (-0.104, 0.0, 0.14), (-0.095, 0.0, 0.09), (-0.066, 0.0, 0.06)],
            [0.008, 0.009, 0.009, 0.008, 0.006], "pewter", seg=10)
     p.lathe([(0.0, -0.008), (0.012, -0.004), (0.014, 0.004), (0.006, 0.012), (0.0, 0.014)], "pewter",
             base=(-0.062, 0.0, 0.232), axis="Y", seg=10)
@@ -904,7 +916,7 @@ def delfts_bord(p):
             (R, -0.028), (0.104, -0.02), (0.07, -0.012), (0.066, -0.009), (0.0, -0.004)]
     # Stand the dish up, tilted back against its stand.
     verts = []
-    ob = p.lathe(prof, "porcelain", seg=40)
+    ob = p.lathe(prof, "kraak", seg=48)
     rot = Matrix.Rotation(-a, 4, "X")
     ob.data.transform(Matrix.Translation((0, -0.01, R + 0.012)) @ rot)
     p.box((-0.07, -0.04, 0.0), (0.07, 0.05, 0.015), "walnut", 0.003)
