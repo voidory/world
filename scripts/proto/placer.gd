@@ -33,6 +33,11 @@ var _rot_set := false                # the player turned the piece by hand
 var target := {}                     # last computed placement
 var valid := false
 var selected_uid := -1
+## Room space's place in the world (a room of a renovated house); the placer
+## node itself should sit there too, so ghosts draw in room space.
+var origin := Vector3.ZERO
+## Leave clicks that hit no piece for the scene (to choose a room).
+var pass_empty_clicks := false
 
 var _ghost: Node3D
 var _ghost_mat: StandardMaterial3D
@@ -235,7 +240,8 @@ func _on_hood(fp: Dictionary, p: Vector3) -> Vector3:
 	var y0: float = fp["hood_y"]
 	var k := clampf((p.y - y0) / (room.spec.height - y0), 0.0, 1.0)
 	# The hood leans from the mantel (most of the hearth's depth) back to 0.32 m.
-	var depth := lerpf(r.size.x - 0.25, 0.32, k)
+	var full := r.size.x if fp.get("wall", "right") in ["left", "right"] else r.size.y
+	var depth := lerpf(full - 0.25, 0.32, k)
 	match fp.get("wall", "right"):
 		"right":
 			p.x = room.spec.width - depth
@@ -347,7 +353,11 @@ func _unhandled_input(e: InputEvent) -> void:
 				update_ghost(mp)
 				commit()
 			else:
-				select(piece_at(cam.project_ray_origin(mp), cam.project_ray_normal(mp)))
+				var uid := piece_at(cam.project_ray_origin(mp) - origin, cam.project_ray_normal(mp))
+				select(uid)
+				# In a house, a click on bare floor may be choosing another room.
+				if uid < 0 and pass_empty_clicks:
+					return
 			get_viewport().set_input_as_handled()
 		elif b.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and held_id != "" and b.shift_pressed:
 			turn(1 if b.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
@@ -383,7 +393,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func update_ghost(mp: Vector2) -> void:
 	if held_id == "" or _ghost == null:
 		return
-	target = target_for(held_id, cam.project_ray_origin(mp), cam.project_ray_normal(mp))
+	target = target_for(held_id, cam.project_ray_origin(mp) - origin, cam.project_ray_normal(mp))
 	show_target()
 
 

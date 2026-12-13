@@ -318,3 +318,34 @@ func run_judge() -> void:
 	r.check(j3["satisfaction"] < after["satisfaction"] - 0.1, "and costs him satisfaction (%.2f vs %.2f)" % [j3["satisfaction"], after["satisfaction"]])
 	for x in j3["reactions"]:
 		r.check(not String(x["text"]).contains("{"), "no placeholder left in %s" % x["id"])
+
+
+func run_furnish() -> void:
+	print("furnishing a renovated room")
+	var h := old_house()
+	var rooms := h.rooms(0)
+	var front := {}
+	var hearth := {}
+	for rm in rooms:
+		if rm["use"] == "voorhuis":
+			front = rm
+		elif rm["use"] == "binnenhaard":
+			hearth = rm
+	var spec := RoomSpec.from_house(h, front)
+	r.check(spec != null and is_equal_approx(spec.width, 6.0) and absf(spec.depth - 5.39) < 0.001,
+		"the voorhuis becomes a room spec to the faces of its walls (%.2f x %.2f)" % [spec.width, spec.depth])
+	var kinds := {}
+	for o in spec.openings:
+		kinds[o["wall"] + ":" + o["kind"]] = kinds.get(o["wall"] + ":" + o["kind"], 0) + 1
+	r.check(kinds == {"street:door": 1, "street:window": 2, "back:door": 1}, "with its street door, two windows and the way through (%s)" % str(kinds))
+	var hs := RoomSpec.from_house(h, hearth)
+	var fp := hs.fixture("fireplace")
+	r.check(fp.get("wall", "") == "left" and absf(hs.origin.z - 5.61) < 0.001, "the hearth room's fireplace backs onto its left wall (%s)" % str(fp.get("wall")))
+	r.check(not hs.fixture("bedstede").is_empty(), "and the box bed is in the way of furniture")
+	# The phase 1 rules work in it: a chair by the fire, nothing through the hearth.
+	var cat := Catalogue.load_file("res://data/catalogue_1660.json")
+	var st := RoomState.new(hs, cat, 500.0)
+	var fr: Rect2 = fp["rect"]
+	var bad := st.can_place("spaanse_stoel", Vector3(fr.get_center().x, 0, fr.get_center().y), 0.0)
+	var ok := st.can_place("spaanse_stoel", Vector3(fr.end.x + 0.6, 0, fr.get_center().y), -PI * 0.5)
+	r.check(bad != "" and ok == "", "a chair can't stand in the hearth (%s) but can stand by it" % bad)

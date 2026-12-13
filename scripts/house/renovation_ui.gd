@@ -17,12 +17,16 @@ signal finish_pressed
 signal keep_working
 
 const TABS := [["walls", "Walls"], ["openings", "Windows & doors"], ["finishes", "Finishes"],
-	["rooms", "Rooms"], ["fixtures", "Fixtures"], ["facade", "Facade"]]
+	["rooms", "Rooms"], ["fixtures", "Fixtures"], ["facade", "Facade"], ["furnish", "Furnish"]]
 const FASHION := {"old": "old-fashioned", "current": "in fashion", "new": "brand new", "future": "ahead of its time",
 	"plain": "", "show": "for show"}
 
 var state: RenovationState
 var kit: Dictionary
+## The furniture catalogue, for the furnish tab (set before adding the UI).
+var cat: Catalogue
+## What the furniture has cost so far (kept by the scene).
+var furnishing_spent := 0.0
 var title := "Warmoesstraat · 1663"
 var mode := "walls"
 var storey := 0
@@ -289,6 +293,7 @@ func entry(kind: String, id: String) -> Dictionary:
 		"use": return kit.get("uses", {}).get(id, {})
 		"gable": return kit.get("gables", {}).get(id, {})
 		"decor": return kit.get("decor", {}).get(id, {})
+		"piece": return cat.get_item(id) if cat else {}
 		"wall":
 			return {"en": "Brick partition" if id == "brick" else "Timber partition",
 				"note": "A brick wall carries a fireplace and keeps fire from spreading; a timber one (boards on studs, plastered) is lighter and cheaper and can stand on any floor." if id == "brick"
@@ -305,6 +310,7 @@ func _explain_mode() -> void:
 		"finishes": ["Finishes", "Floors and walls by the room: scrubbed tiles where there is water and fire, boards upstairs, marble and gilt leather where callers look."],
 		"rooms": ["What each room is for", "Rooms in this house were named by use, and the uses moved during the century: the voorhuis shrank, the best room went upstairs, the kitchen moved to the back."],
 		"fixtures": ["Fixtures", "Fireplaces need a brick wall behind them; box beds stand against a wall; a stair needs a way up through the floor above."],
+		"furnish": ["Furnishing", "Click a room to furnish it, then pick a piece and place it: the same rules as the widow's voorhuis, in any rectangular room of the house. Furniture is bought for the client and is not part of the building works."],
 		"facade": ["The facade", "The face the house shows the street. In 1663 the fashion is turning from the cheerful stepped gables of the Renaissance to the calm classical neck gable."],
 	}
 	var n: Array = notes.get(mode, ["", ""])
@@ -340,6 +346,11 @@ func _fill_strip() -> void:
 			_strip_title.text = "FIXTURES · pick, then click; R turns; click one with nothing picked to select it"
 			for id in kit.get("fixtures", {}):
 				_cell("fixture", id, "")
+		"furnish":
+			_strip_title.text = "FURNISHING · click a room, then pick and place; R turns, G grid or free, X sells back"
+			if cat:
+				for it in cat.items:
+					_cell("piece", it["id"], "piece")
 		"facade":
 			_strip_title.text = "THE FACADE · gables and decoration"
 			for id in kit.get("gables", {}):
@@ -414,6 +425,8 @@ func refresh() -> void:
 			label("◆" if done else "◇", 12, DELFT if done else Color(INK, 0.5), row)
 			label(g["label"], 13, INK if done else Color(INK, 0.7), row, false, false, 250)
 	_spent.text = "%s spent of %s" % [money(state.spent), money(state.budget)] if state.budget > 0.0 else "%s spent" % money(state.spent)
+	if furnishing_spent > 0.0:
+		_spent.text += "\nand %s on furniture" % money(furnishing_spent)
 	for c in _ledger.get_children():
 		c.queue_free()
 	var n := state.ledger.size()
@@ -445,6 +458,10 @@ func _visit_card() -> void:
 	_visit_box = VBoxContainer.new()
 	_visit_box.add_theme_constant_override("separation", 8)
 	_visit.add_child(_visit_box)
+	_visit.visible = false
+
+
+func hide_visit() -> void:
 	_visit.visible = false
 
 

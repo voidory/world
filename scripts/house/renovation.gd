@@ -20,6 +20,10 @@ var state: RenovationState
 var tools: RenovationTools
 var ui: RenovationUI
 var client: Dictionary
+var cat: Catalogue
+## Rooms being furnished, by storey and grid bounds: {spec, state, view, placer}.
+var furnished := {}
+var active_room := ""
 var purse := 0.0
 var reputation := 0.0
 var storey := 0
@@ -56,7 +60,9 @@ func _ready() -> void:
 
 	tools = RenovationTools.new(state, cam)
 	add_child(tools)
+	cat = Catalogue.load_file("res://data/catalogue_1660.json")
 	ui = RenovationUI.new(state, client)
+	ui.cat = cat
 	add_child(ui)
 	state.changed.connect(_on_changed)
 	tools.hint.connect(ui.set_hint)
@@ -78,6 +84,9 @@ func _ready() -> void:
 func set_mode(m: String) -> void:
 	ui.set_mode(m)
 	tools.set_mode(m)
+	tools.enabled = m != "furnish" and not ui.visit_shown()
+	if m != "furnish":
+		_activate("")
 	if m == "facade" and not exterior:
 		set_exterior(true)
 	elif m != "facade" and exterior:
@@ -85,6 +94,14 @@ func set_mode(m: String) -> void:
 
 
 func _on_picked(id: String, key: String) -> void:
+	if key == "piece":
+		if active_room == "":
+			ui.set_hint("Click a room to furnish it first.")
+		elif id != "":
+			(furnished[active_room]["placer"] as Placer).pick(id)
+		else:
+			(furnished[active_room]["placer"] as Placer).cancel()
+		return
 	if key == "gable" or key == "decor":
 		if id != "":
 			ui.set_hint(state.set_facade(key, id))
@@ -117,12 +134,105 @@ func finish() -> void:
 
 
 func keep_working() -> void:
-	tools.enabled = true
+	ui.hide_visit()
+	tools.enabled = tools.mode != "furnish"
 
 
 func _on_changed() -> void:
 	rebuild()
 	tools.refresh()
+	_refit_rooms()
+
+
+# -- furnishing ---------------------------------------------------------------------------
+
+## Start furnishing the room under a floor point of the current storey.
+## Returns why not, or "".
+func furnish_at(p: Vector3) -> String:
+	var rooms := house.rooms(storey)
+	var i := HouseData.room_of(rooms, tools.cell_of(p))
+	if i < 0:
+		return ""
+	var rm: Dictionary = rooms[i]
+	var key := _room_key(rm)
+	if not furnished.has(key):
+		var spec := RoomSpec.from_house(house, rm)
+		if spec == null:
+			ui.set_hint("Only rectangular rooms can be furnished for now.")
+			return "not rectangular"
+		var rs := RoomState.new(spec, cat, maxf(state.remaining(), 0.0))
+		var fv := FurnitureView.new(rs, mats, HouseView.props)
+		fv.position = spec.origin
+		add_child(fv)
+		var pl := Placer.new(rs, fv, mats, cam)
+		pl.origin = spec.origin
+		pl.position = spec.origin
+		pl.enabled = false
+		pl.pass_empty_clicks = true
+		add_child(pl)
+		rs.changed.connect(_on_furniture_changed)
+		furnished[key] = {"spec": spec, "state": rs, "view": fv, "placer": pl, "s": storey}
+	_activate(key)
+	var use: String = kit.get("uses", {}).get(rm["use"], {}).get("en", "room")
+	ui.set_hint("Furnishing the %s. Pick a piece below." % use.to_lower())
+	return ""
+
+
+func _room_key(rm: Dictionary) -> String:
+	var b: Rect2i = rm["bounds"]
+	return "%d:%d,%d,%d,%d" % [int(rm["s"]), b.position.x, b.position.y, b.size.x, b.size.y]
+
+
+func _activate(key: String) -> void:
+	for k in furnished:
+		var pl: Placer = furnished[k]["placer"]
+		if k != key:
+			pl.cancel()
+			pl.select(-1)
+		pl.enabled = k == key
+	active_room = key
+
+
+## After building works: rooms whose walls moved lose their furniture
+## (it goes back unsold, for now); the rest take the new openings.
+func _refit_rooms() -> void:
+	var live := {}
+	for s in house.storey_count():
+		for rm in house.rooms(s):
+			if rm["rect"]:
+				live[_room_key(rm)] = rm
+	for k in furnished.keys():
+		var f: Dictionary = furnished[k]
+		if not live.has(k):
+			(f["view"] as Node).queue_free()
+			(f["placer"] as Node).queue_free()
+			furnished.erase(k)
+			if active_room == k:
+				active_room = ""
+			continue
+		var spec := RoomSpec.from_house(house, live[k])
+		(f["state"] as RoomState).spec = spec
+		f["spec"] = spec
+	_on_furniture_changed()
+
+
+func furnishing_spent() -> float:
+	var total := 0.0
+	for k in furnished:
+		total += (furnished[k]["state"] as RoomState).spent()
+	return total
+
+
+func _on_furniture_changed() -> void:
+	ui.furnishing_spent = furnishing_spent()
+	ui.refresh()
+	_rebake_at = Time.get_ticks_msec() / 1000.0 + 0.25
+
+
+func _show_furniture() -> void:
+	for k in furnished:
+		var vis: bool = exterior or int(furnished[k]["s"]) <= storey
+		(furnished[k]["view"] as Node3D).visible = vis
 
 
 func _diorama_light() -> void:
@@ -163,6 +273,7 @@ func set_exterior(on: bool) -> void:
 
 
 func rebuild() -> void:
+	_show_furniture()
 	_facing = facing_walls(cam.view_dir())
 	view.storey = storey
 	view.exterior = exterior
@@ -196,6 +307,16 @@ func _process(_dt: float) -> void:
 	if _rebake_at > 0.0 and now >= _rebake_at:
 		_rebake_at = -1.0
 		rig.bake()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	# In the furnish tab a click that no piece took chooses the room.
+	var b := e as InputEventMouseButton
+	if b and b.pressed and b.button_index == MOUSE_BUTTON_LEFT and tools.mode == "furnish" and not exterior and not ui.visit_shown():
+		var p = tools.floor_point(b.position)
+		if p != null:
+			furnish_at(p)
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_key_input(e: InputEvent) -> void:

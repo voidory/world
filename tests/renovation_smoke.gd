@@ -93,6 +93,26 @@ func _run() -> void:
 	expect(not t.show_plan and guide.get_child_count() == 0, "and P / the Plan button hides it")
 	reno.toggle_plan()
 
+	# Furnish the new side room: choose it, then place a chair from the catalogue.
+	reno.set_storey(0)
+	reno.set_mode("furnish")
+	expect(not t.enabled, "the renovation tools rest while furnishing")
+	expect(reno.furnish_at(Vector3(1.5, 0, 2.0)) == "" and reno.active_room != "", "clicking the side room starts furnishing it")
+	var room: RoomState = reno.furnished[reno.active_room]["state"]
+	var pl: Placer = reno.furnished[reno.active_room]["placer"]
+	expect(absf(room.spec.width - 2.95) < 0.01, "to the face of the new partition (%.2f m wide)" % room.spec.width)
+	reno.ui.picked.emit("spaanse_stoel", "piece")
+	expect(pl.held_id == "spaanse_stoel", "a chair picked from the strip is in hand")
+	var uid := room.add("spaanse_stoel", Vector3(1.2, 0, 2.5), 0.0)
+	expect(uid > 0 and reno.furnishing_spent() > 0.0, "and stands in the room (%s)" % RenovationState.money(reno.furnishing_spent()))
+	var fv: FurnitureView = reno.furnished[reno.active_room]["view"]
+	await process_frame
+	expect(fv.get_child_count() == 1 and fv.get_child(0).global_position.distance_to(room.spec.origin + Vector3(1.2, 0, 2.5)) < 0.3,
+		"drawn where the room is in the house")
+	pl.cancel()
+	reno.set_mode("walls")
+	expect(t.enabled and not pl.enabled, "back to building, the placer rests")
+
 	var spent: float = reno.state.spent
 	expect(spent > 100.0, "it all cost something (%s)" % RenovationState.money(spent))
 	while reno.state.can_undo():
