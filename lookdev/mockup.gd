@@ -569,7 +569,9 @@ func _fireplace() -> void:
 	var embers := _mi(MeshKit.blob(Vector3(0.24, 0.05, 0.38), 0.7, 1.0, 18), Vector3(xw - 0.3, 0.05, zc), mats.get_mat("ember"), g)
 	night_only.append(embers)
 	for k in 5:
-		var f := _mi(MeshKit.blob(Vector3(0.05, 0.16 - k * 0.015, 0.05)), Vector3(xw - 0.3 - (k % 2) * 0.08, 0.32, zc - 0.25 + k * 0.12), mats.flame(), g)
+		var fq := QuadMesh.new()
+		fq.size = Vector2(0.26, 0.36 - absf(k - 2.0) * 0.05)
+		var f := _mi(fq, Vector3(xw - 0.32 - (k % 2) * 0.06, 0.2 + fq.size.y * 0.5, zc - 0.24 + k * 0.12), _fire_mat(k), g)
 		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		night_only.append(f)
 	var fl := OmniLight3D.new()
@@ -784,6 +786,40 @@ func _table() -> void:
 	_bx(sp + Vector3(-0.0015, 0.385, -0.0015), sp + Vector3(0.0015, 0.398, 0.0015), "dark", g)
 	_mi(MeshKit.blob(Vector3(0.006, 0.02, 0.004)), sp + Vector3(0.011, 0.36, 0.0), mats.get_mat("wax"), g)
 	_flame(g, sp + Vector3(0, 0.4, 0), 0.9, 4.5)
+
+
+## Hearth flames: additive billboards with a tongue shape cut from noise,
+## yellow at the root, orange to red at the tips.
+func _fire_mat(seed: int) -> Material:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform float seed = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 13.1) * 43758.5); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	float y = 1.0 - UV.y;
+	float w = n(vec2(UV.x * 3.0, y * 3.0)) * 0.5 + n(vec2(UV.x * 7.0, y * 6.0)) * 0.25;
+	float x = (UV.x - 0.5) * 2.0 + (w - 0.35) * 0.9 * y;
+	float width = pow(max(1.0 - y, 0.0), 0.65) * (0.6 + 0.5 * w) * smoothstep(-0.1, 0.25, y) + 0.002;
+	float shape = 1.0 - smoothstep(width * 0.45, width, abs(x));
+	shape *= smoothstep(0.0, 0.1, y) * (1.0 - smoothstep(0.8, 0.98, y));
+	float core = 1.0 - smoothstep(width * 0.1, width * 0.5, abs(x));
+	vec3 col = mix(vec3(0.9, 0.18, 0.02), vec3(1.0, 0.55, 0.12), shape);
+	col = mix(col, vec3(1.0, 0.85, 0.5), core * (1.0 - y));
+	ALBEDO = col * 1.15;
+	ALPHA = clamp(shape * 1.3, 0.0, 1.0);
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("seed", float(seed) * 1.37)
+	return sm
 
 
 func _flame(parent: Node3D, p: Vector3, energy: float, rng: float) -> void:
@@ -1252,7 +1288,7 @@ func _set_time(t: String) -> void:
 		sky.ground_horizon_color = Color(0.04, 0.04, 0.05)
 		sky.sky_energy_multiplier = 0.5
 		env.ambient_light_energy = 0.1
-		env.tonemap_exposure = 0.92
+		env.tonemap_exposure = 0.82
 	else:
 		sky.sky_top_color = Color(0.36, 0.52, 0.78)
 		sky.sky_horizon_color = Color(0.78, 0.82, 0.86)
@@ -1716,17 +1752,20 @@ func _run() -> void:
 			if l is SpotLight3D:
 				l.visible = false
 		env.tonemap_exposure = 0.72
+		env.volumetric_fog_enabled = false
+		env.glow_enabled = false
+		sun.light_energy = 1.9
 		env.glow_hdr_threshold = 2.0
 		await process_frame
 		_bake()
 		var dio_from := Vector3(-3.8, 12.5, -10.5)
 		var dio_at := Vector3(2.9, 0.4, 4.2)
 		if "diorama" in shots:
-			_look(dio_from, dio_at, 30.0, Vector4(12.0, 4.0, 21.0, 8.0))
+			_look(dio_from, dio_at, 26.0, Vector4(12.0, 4.0, 21.0, 8.0))
 			await _shot("%s/mockup_diorama.png" % _out)
 		if "ui" in shots:
 			_ghost(Vector3(1.25, 0.0, 4.15), PI * 0.5)
-			_look(dio_from + Vector3(0.6, 0.4, 0.0), dio_at + Vector3(0.6, -0.8, 0.0), 32.0, Vector4(12.0, 4.0, 21.0, 8.0))
+			_look(dio_from + Vector3(0.6, 0.4, 0.0), dio_at + Vector3(0.6, -0.8, 0.0), 29.0, Vector4(12.0, 4.0, 21.0, 8.0))
 			_build_ui(_out)
 			await _shot("%s/mockup_ui.png" % _out)
 	quit()

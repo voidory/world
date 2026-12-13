@@ -568,9 +568,12 @@ const BODIES := {
 	ROUGHNESS = 0.4;
 """,
 	"ember": """
+	// Glowing coals: cracks of orange between darker grey-crusted lumps.
 	float n = fbm(wuv() * 14.0);
-	ALBEDO = vec3(0.05, 0.03, 0.02);
-	EMISSION = vec3(1.0, 0.35, 0.08) * smoothstep(0.45, 0.7, n) * 4.0;
+	float m = fbm(wuv() * 40.0 + 2.0);
+	float glow = mix(0.25, 1.0, smoothstep(0.35, 0.65, n)) * (0.6 + 0.6 * m);
+	ALBEDO = mix(vec3(0.12, 0.1, 0.09), vec3(0.06, 0.03, 0.02), glow);
+	EMISSION = mix(vec3(0.7, 0.12, 0.02), vec3(1.0, 0.45, 0.1), glow) * glow * 2.2;
 	ROUGHNESS = 1.0;
 """,
 	"paper": """
