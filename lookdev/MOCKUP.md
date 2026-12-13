@@ -58,9 +58,10 @@ All of it is procedural: no textures, no imported meshes.
 - **Small things.** A goldfinch in a cage by the window, red slippers by the
   doorway with a broom against the wall, a green serge curtain on an iron rod.
 - **Back room.** A box bed (bedstee) behind doors, a plate rack, a bucket, a
-  rush chair.
-- **Outside.** Cobbled quay, stone bollards, the canal, and the neighbouring
-  houses, shown as cut shells in build mode.
+  rush chair, and a maid with a jug, framed by the doorway.
+- **Outside.** Cobbled quay, stone bollards, the canal; across it a quay with
+  lindens and gabled house fronts in haze. The neighbouring houses appear as
+  cut shells in build mode, furnished as a family room and a merchant's store.
 
 Modelling rules followed: no bare boxes on furniture (bevelled edges, worn
 lighter where hands and feet rub); turned parts are lathed from real profiles;
@@ -229,24 +230,87 @@ light that comes from nowhere, readability of the interface, anachronisms.
   the sun is lower.
 - Tighter framing, so the empty neighbouring houses take less of the screen.
 
+**Iteration 6 (external review).** Hero, side and detail failed review;
+UI and evening passed. Changes:
+- *Carpet.* Rewritten as a knotted pile, not a print:
+  - knots 3 mm, each jittered in position and colour;
+  - soft, slightly ragged motif edges;
+  - Lotto field, a yellow lattice outlined dark on brick red, with a border
+    of yellow cartouches and ivory rosettes on indigo between guard stripes;
+  - abrash bands;
+  - worn back to the warp where it rolls over the table edge (found from
+    the surface normal), plus faded patches;
+  - stronger velvet sheen;
+  - a knotted warp fringe on both short ends.
+- *Drape.* Heavier: bigger roll over the edge, irregular folds deepening
+  into cones at the corners, an uneven hem, buckled pooling on the floor.
+- *Fireplace.*
+  - Brick back sooted from the top down, with an arched cast-iron fireback
+    in relief (border, shield, crown, date).
+  - Soot on the tiled cheeks.
+  - Ash bed with a few coals glowing by day.
+  - Charred logs on the andirons and a split one fallen in the ash.
+  - Andirons 15% smaller and set back.
+  - Evening flames are eleven noise-torn billboards in two layers.
+- *Kussenkast.* The black slots are gone. Bulging walnut cushions on doors,
+  stiles, drawers and frieze, each in an ebony ripple moulding; a deep coved
+  cornice under a projecting top.
+- *Daylight.*
+  - Exposure 0.85 → 0.74, sky ambient halved, window fill weaker, GI bounce
+    stronger.
+  - Warmer limewash, grime at the skirting, soot under the ceiling.
+  - Walls now fall off away from the windows; the sun patches are the
+    brightest thing in frame.
+- *Paintings.*
+  - Portrait: dark ground lit behind the head, a three-quarter face
+    modelled from the left, long hair, a flat white collar.
+  - Marine: low horizon, a heaped sky, whitecaps, three ships.
+  - Tonal river landscape, a breakfast still life.
+  - All with yellowed varnish, craquelure and a sheen.
+- *Windows.* The far side of the canal: quay, lindens, gabled brick
+  houses with white frames and stone bands, in distance haze. Leaded glass
+  darkens towards the cames and has seeds (bubbles).
+- *Corbels.* Now 0.22 m out and 0.33 m tall, an S-curve on a short post;
+  they were 0.36 × 0.8 m quarter-circles.
+- *Hero.* Reframed from beside the fireplace: the hood and valance as a
+  repoussoir on the left, the table and a chair in the middle, the doorway
+  with a maid against the lit back room. The camera is tilted up so the
+  chandelier is whole in frame (two renders to get there).
+- *Neighbours' sacks* first rendered as white snowballs (linen); they are now
+  hessian, sack-shaped.
+- *Detail.*
+  - The roemer's highlights are small and sharp (lower specular).
+  - The loaf has crust, flour, pores, a slashed top showing crumb, and a
+    torn-off piece.
+  - The letter is off-white with a fold shadow.
+  - Contact shadows under the plates, jug, glass, dish and candlestick.
+- *Figure.* A maid in the toy style: turned body, red wool skirt with fold
+  ridges, white apron, black jak, collar and cap, holding a pewter jug,
+  1.62 m tall. She works because the dolls'-house look excuses the turned
+  forms; up close her face is blank.
+- *Neighbours.* The left plot is a family room: table, benches, box bed,
+  cupboard, hearth, cradle. The right is a merchant's store: casks, sacks,
+  crates, a counter with scales.
+
 ## Known weaknesses
 
-- **The carpet is too crisp and too even.** It reads as a printed tablecloth,
-  not a knotted carpet: there is no pile depth, no wear along the table edge,
-  and no fringe on the short ends.
-- **The day walls are still a cool white.** The sky ambient tints them; a
-  painter's voorhuis would be warmer and darker away from the windows.
-- **No people.** De Hooch's and Vermeer's rooms are never empty, and the room
-  lacks a figure for scale.
-- **The neighbouring houses in build mode are empty boxes.** They read as
-  "not your commission", but they are bland.
-- **The chandelier is cropped in the hero shot.** I kept it as a framing
-  choice; it can be argued.
-- **Bread, napkin and the kast's cornice** are simpler than the pewter, the
-  roemer and the chairs.
+- **Carpet pile.** The pile reads up close but goes flat at a distance; the
+  border motif is drawn, not knotted.
+- **The maid** is a turned doll. Her face is blank and she has no hands
+  worth the name. Fine in the hero shot; she would fail a close-up.
+- **The neighbouring houses' furniture** is blocky, deliberately less
+  detailed than the commission.
+- **Hero shot:** a sliver of a picture frame shows at the far left edge,
+  and the ceiling takes more of the frame than de Hooch would give it.
+- **A render hang:** one icon run hung once on lavapipe (a deadlock,
+  idle CPU); the rerun went through. Run shots under `timeout`.
+- **Fireplace.** The soot on the brick back is a gradient, not deposits,
+  and the fireback relief is painted shading, not geometry.
+- **The far canal houses** repeat one window scheme, and their gables are
+  simple.
 - **The section cut is approximate.** Rotated meshes crossing the cut are
-  hidden rather than sliced, so a tall rotated object vanishes whole.
-- **The interface is a static mockup.** Fonts are Caladea with a DejaVu
-  fallback; the parchment is a flat colour, not a texture.
-- **Lavapipe only.** Not checked on a real GPU, where speed and some effects
-  (SSR, volumetric fog) will differ.
+  hidden rather than sliced.
+- **The interface is a static mockup.**
+- **Lavapipe only.** Not checked on a real GPU.
+- **Facts to check.** The Rembrandt inventory details are from memory;
+  check before quoting.

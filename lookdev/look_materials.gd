@@ -106,7 +106,7 @@ const TOY := {
 	"delft": [1.0, 0.0, Color(0, 0, 0), 0.2], "marble": [0.6, 0.0, Color(0, 0, 0), 0.1],
 	"wood": [0.35, 0.0, Color(0, 0, 0), 0.12], "ebony": [0.45, 0.0, Color(0, 0, 0), 0.0],
 	"green_paint": [0.6, 0.0, Color(0, 0, 0), 0.4], "cream": [0.4, 0.0, Color(0, 0, 0), 0.5],
-	"wool_red": [0.0, 0.8, Color(0, 0, 0), 0.6], "wool_black": [0.0, 0.6, Color(0, 0, 0), 0.5], "skin": [0.15, 0.1, Color(0.5, 0.15, 0.08), 0.0], "carpet": [0.0, 1.5, Color(0, 0, 0), 1.2], "crumb": [0.0, 0.2, Color(0.3, 0.25, 0.1), 0.8], "ash": [0.0, 0.0, Color(0, 0, 0), 0.6], "firebrick": [0.0, 0.0, Color(0, 0, 0), 0.8], "leaves": [0.0, 0.4, Color(0.25, 0.4, 0.08), 0.8],
+	"wool_red": [0.0, 0.8, Color(0, 0, 0), 0.6], "wool_black": [0.0, 0.6, Color(0, 0, 0), 0.5], "skin": [0.15, 0.1, Color(0.5, 0.15, 0.08), 0.0], "hessian": [0.0, 0.3, Color(0, 0, 0), 1.0], "carpet": [0.0, 1.5, Color(0, 0, 0), 1.2], "crumb": [0.0, 0.2, Color(0.3, 0.25, 0.1), 0.8], "ash": [0.0, 0.0, Color(0, 0, 0), 0.6], "firebrick": [0.0, 0.0, Color(0, 0, 0), 0.8], "leaves": [0.0, 0.4, Color(0.25, 0.4, 0.08), 0.8],
 	"wax": [0.3, 0.2, Color(0.9, 0.55, 0.25), 0.2], "plaster": [0.0, 0.0, Color(0, 0, 0), 1.2],
 	"brick": [0.0, 0.0, Color(0, 0, 0), 1.0], "brick_buff": [0.0, 0.0, Color(0, 0, 0), 1.0],
 	"stone": [0.0, 0.0, Color(0, 0, 0), 0.8], "cobbles": [0.2, 0.0, Color(0, 0, 0), 0.8],
@@ -140,6 +140,12 @@ const BUMP := """
 
 ## Fragment bodies: set ALBEDO, ROUGHNESS, METALLIC (and maybe EMISSION/ALPHA).
 const BODIES := {
+	"hessian": """
+	vec2 hp = wuv() * 320.0;
+	float weave = 0.5 + 0.5 * sin(hp.x) * sin(hp.y);
+	ALBEDO = vec3(0.52, 0.42, 0.28) * (0.8 + 0.25 * fbm(wuv() * 8.0)) * mix(0.85 + 0.15 * weave, 1.0, pfade(fwidth(hp) / 6.28));
+	ROUGHNESS = 1.0;
+""",
 	"wool_red": """
 	ALBEDO = vec3(0.46, 0.1, 0.07) * (0.85 + 0.2 * fbm(wuv() * 10.0));
 	ROUGHNESS = 1.0;
@@ -832,6 +838,7 @@ const BODIES := {
 
 ## Plain colours for the "flat" style (one colour per material).
 const FLAT := {
+	"hessian": Color(0.52, 0.42, 0.28),
 	"wool_red": Color(0.46, 0.1, 0.07), "wool_black": Color(0.05, 0.04, 0.05), "skin": Color(0.84, 0.62, 0.5),
 	"crumb": Color(0.88, 0.8, 0.62), "ash": Color(0.5, 0.48, 0.46), "firebrick": Color(0.2, 0.16, 0.13),
 	"plaster": Color(0.9, 0.88, 0.82), "delft": Color(0.8, 0.82, 0.88), "marble": Color(0.6, 0.6, 0.6),

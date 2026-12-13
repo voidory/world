@@ -397,7 +397,7 @@ func _neighbour_props(x0: float, x1: float, be: float, store := false) -> void:
 			_lathe(cask, p, "oak", g, 18, Vector3(PI * 0.5, 0, 0))
 		for k in 6:
 			var sp := Vector3(cx + 0.7 + (k % 3) * 0.48, 0.24, 1.5 + (k / 3) * 0.55)
-			_mi(MeshKit.blob(Vector3(0.22, 0.26, 0.2), 0.8, 0.9, 14), sp, mats.get_mat("linen"), g, Vector3(0, k * 0.7, 0.1 * (k % 2)))
+			_mi(MeshKit.blob(Vector3(0.24, 0.3, 0.19), 0.45, 0.8, 16, 0.15), sp + Vector3(0, 0.05, 0), mats.get_mat("hessian"), g, Vector3(0, k * 0.7, 0.1 * (k % 2)))
 		for k in 3:
 			var c0 := Vector3(cx - 1.9, 0.0 + k * 0.42, 1.0)
 			if k == 2:
@@ -2024,7 +2024,7 @@ func _run() -> void:
 		# Layers: the fireplace as a dark repoussoir on the left, the table
 		# and chairs in the middle ground, the doorway with the maid in the
 		# lit back room, and its window beyond.
-		_look(Vector3(4.55, 1.28, 0.25), Vector3(4.1, 1.2, 7.6), 50.0)
+		_look(Vector3(4.5, 1.25, 0.25), Vector3(3.95, 1.52, 7.6), 56.0)
 		await _shot("%s/mockup_hero.png" % _out)
 	if "detail" in shots:
 		_look(Vector3(1.78, 1.1, 2.28), Vector3(2.3, 0.8, 3.15), 34.0, Vector4(0.0, 0.0, 1.35, 0.8))
