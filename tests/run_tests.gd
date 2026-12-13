@@ -766,8 +766,9 @@ func test_judge() -> void:
 		good.add("spaanse_stoel", Vector3(0.25, 0, z), RoomSpec.facing_from_wall("left"))
 	good.add("spaanse_stoel", Vector3(4.25, 0, 3.6), RoomSpec.facing_from_wall("right"))
 	good.add("stoof", Vector3(4.1, 0, 3.0), 0.0)
-	var k := good.add("kussenkast", Vector3(1.6, 0, 6.6), PI)
-	good.add("kastgarnituur", Vector3(1.6, 2.0, 6.6), PI, k)
+	var back := RoomSpec.facing_from_wall("back")
+	var k := good.add("kussenkast", Vector3(1.6, 0, 6.6), back)
+	good.add("kastgarnituur", Vector3(1.6, 2.0, 6.6), back, k)
 	good.add("schilderij_landschap", Vector3(5.6, 1.9, 1.4), 0.0, -1, "right")
 	good.add("schilderij_portret", Vector3(5.6, 1.8, 5.6), 0.0, -1, "right")
 	good.add("schilderij_zeegezicht", Vector3(5.1, 2.7, 3.5), 0.0, -1, "hood")
@@ -780,6 +781,19 @@ func test_judge() -> void:
 	check("carpet_on_table" in ids and "garniture" in ids and "table_light" in ids, "the widow notices carpet, porcelain and window light (%s)" % str(ids))
 	check("chairs_orderly" in ids and "passage" in ids, "orderly chairs and a clear way through are noticed")
 	check(g["satisfaction"] > 0.7, "a well-furnished voorhuis pleases her (%.2f)" % g["satisfaction"])
+	check(_said(g, "learning").contains("map") and not _said(g, "learning").contains("music"), "the learning remark names the map and nothing that isn't there (%s)" % _said(g, "learning"))
+
+	# Reactions name what is really in the room.
+	good.add("luit", Vector3(2.0, 0.775, 1.6), 0.0, t)
+	good.add("spiegel", Vector3(0.0, 1.9, 1.2), 0.0, -1, "left")
+	good.add("koperen_kroon", Vector3(2.4, 0, 3.4), 0.0)
+	var showy := Judge.judge(good, client)
+	check(_said(showy, "learning").contains("music"), "a lute counts as music (%s)" % _said(showy, "learning"))
+	var complaint := _said(showy, "too_showy").to_lower()
+	check(complaint.contains("mirror") and complaint.contains("chandelier"), "too much display names the mirror and the crown (%s)" % complaint)
+	check(not complaint.contains("cupboard") and not complaint.contains("carpet"), "she doesn't call showy what she asked for")
+	for x in showy["reactions"]:
+		check(not String(x["text"]).contains("{"), "no reaction is left with a placeholder (%s)" % x["id"])
 
 	var adrift := proto_room()
 	for x in [0.7, 1.75, 2.8, 3.85, 4.9]:
@@ -792,6 +806,14 @@ func test_judge() -> void:
 	check("passage_blocked" in aids, "a row of chairs across the room blocks the way through")
 	check(a["satisfaction"] < g["satisfaction"] - 0.2, "a careless room earns less than a careful one")
 	check(g["fee"] > a["fee"], "a better room earns a bigger fee (%d > %d)" % [g["fee"], a["fee"]])
+
+
+## The text of a reaction by id, or "" if the judge didn't make it.
+func _said(j: Dictionary, id: String) -> String:
+	for x in j["reactions"]:
+		if x["id"] == id:
+			return x["text"]
+	return ""
 
 
 func test_placer() -> void:

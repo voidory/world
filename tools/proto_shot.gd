@@ -15,6 +15,7 @@ func _run() -> void:
 		quit(1))
 	var args := OS.get_cmdline_user_args()
 	var out := args[0] if args.size() > 0 else "."
+	DirAccess.make_dir_recursive_absolute(out)
 	var mode := args[1] if args.size() > 1 else ""
 	var demo := mode in ["demo", "ui"]
 	var yaws: PackedStringArray = (args[2] if args.size() > 2 else "-24.5").split(",")
@@ -39,14 +40,18 @@ func _run() -> void:
 		proto.rig.bake()
 		for i in 30:
 			await process_frame
-		var path := "%s/proto_%s.png" % [out, y]
-		root.get_viewport().get_texture().get_image().save_png(path)
-		print("saved ", path)
+		_save("%s/proto_%s.png" % [out, y])
 	if mode == "ui":
 		proto.invite()
 		for i in 10:
 			await process_frame
-		var vpath := "%s/proto_visit.png" % out
-		root.get_viewport().get_texture().get_image().save_png(vpath)
-		print("saved ", vpath)
+		_save("%s/proto_visit.png" % out)
 	quit()
+
+
+func _save(path: String) -> void:
+	var err := root.get_viewport().get_texture().get_image().save_png(path)
+	if err == OK:
+		print("saved ", path)
+	else:
+		push_error("proto_shot: could not save %s (error %d)" % [path, err])

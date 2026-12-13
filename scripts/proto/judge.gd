@@ -22,13 +22,13 @@ const GENERIC := {
 	"stoof": "A foot warmer by the chair: the tiles are cold in winter.",
 	"pictures_many": "Pictures on the walls: a Dutch house without paintings looks poor.",
 	"no_pictures": "Bare walls. Even a baker's house has a picture or two.",
-	"learning": "The map and the music speak of a cultivated household.",
+	"learning": "{what}: the marks of a cultivated household.",
 	"passage": "Callers can walk from the street door to the back room without squeezing past anything.",
 	"passage_blocked": "There's no clear way from the street door to the back room.",
 	"rush_chairs": "Rush chairs belong in the kitchen, not the front room.",
 	"chest_old": "A chest in the front room is old-fashioned now; people expect a cupboard.",
 	"too_few_seats": "Where will callers sit?",
-	"too_showy": "Too much display: it smells of new money.",
+	"too_showy": "Too much display ({what}): it smells of new money.",
 	"too_plain": "It is clean, but bare. People will think the family has come down in the world.",
 	"cluttered": "So many things: a front room should have space to breathe.",
 	"chandelier": "A brass crown: it will be lit when there are guests.",
@@ -146,8 +146,14 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 		r.append(["pictures_many", "good"])
 	elif room.pieces.size() >= 4 and n_pictures == 0:
 		r.append(["no_pictures", "bad"])
-	if kinds.has("map") or kinds.has("instrument"):
-		r.append(["learning", "good"])
+	var learned := []
+	if kinds.has("map"):
+		learned.append("the map")
+	if kinds.has("instrument") or kinds.has("instrument_small"):
+		learned.append("the music")
+	if not learned.is_empty():
+		var w := _join(learned)
+		r.append(["learning", "good", {"what": _sentence_start(w), "What": _sentence_start(w)}])
 	var clutter := clampf((coverage - 0.3) / 0.2, 0.0, 1.0)
 	if clutter > 0.3:
 		r.append(["cluttered", "bad"])
@@ -167,7 +173,8 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 	if prefs.has("show") and room.pieces.size() >= 4:
 		var d: float = levels["show"] - prefs["show"]["target"]
 		if d > 0.22:
-			r.append(["too_showy", "bad"])
+			var showy := _showiest(room, client)
+			r.append(["too_showy", "bad", {"what": showy, "What": _sentence_start(showy)}])
 		elif d < -0.25:
 			r.append(["too_plain", "bad"])
 
@@ -207,7 +214,10 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 	for x in r:
 		if x.is_empty():
 			continue
-		reactions.append({"id": x[0], "tone": x[1], "text": lines.get(x[0], GENERIC[x[0]]), "voice": lines.has(x[0])})
+		var text: String = lines.get(x[0], GENERIC[x[0]])
+		if x.size() > 2:
+			text = text.format(x[2])
+		reactions.append({"id": x[0], "tone": x[1], "text": text, "voice": lines.has(x[0])})
 	return {
 		"propriety": propriety, "comfort": comfort, "light": light,
 		"levels": levels, "fit": fit, "satisfaction": sat,
@@ -309,3 +319,45 @@ static func path_clear(room: RoomState) -> bool:
 				seen[k] = 1
 				queue.append(n)
 	return false
+
+
+## Kinds each goal asks for: a client doesn't call showy what she asked for.
+const GOAL_KINDS := {"cupboard": ["cupboard"], "carpet_on_table": ["carpet"], "pictures": ["picture"], "seats": ["chair", "bench"]}
+
+
+## The two showiest pieces the client did not ask for, as words: "a brass
+## chandelier and a porcelain garniture". Falls back to all pieces.
+static func _showiest(room: RoomState, client: Dictionary) -> String:
+	var asked := []
+	for g in client.get("goals", []):
+		asked.append_array(GOAL_KINDS.get(g["id"], []))
+	var best := {}
+	for strict in [true, false]:
+		for p in room.pieces:
+			var it := room.item_of(p)
+			var show: float = it.get("tags", {}).get("show", 0.0)
+			if show < 0.3 or (strict and it["kind"] in asked):
+				continue
+			best[it["en"]] = maxf(best.get(it["en"], 0.0), show)
+		if not best.is_empty():
+			break
+	var names := best.keys()
+	names.sort_custom(func(a, b) -> bool: return best[a] > best[b])
+	var words := []
+	for n in names.slice(0, 2):
+		words.append(_article(String(n).to_lower()))
+	return _join(words)
+
+
+static func _article(noun: String) -> String:
+	return ("an " if noun[0] in "aeiou" else "a ") + noun
+
+
+static func _join(words: Array) -> String:
+	if words.size() <= 1:
+		return "".join(words)
+	return ", ".join(words.slice(0, -1)) + " and " + words[-1]
+
+
+static func _sentence_start(s: String) -> String:
+	return s.left(1).to_upper() + s.substr(1)

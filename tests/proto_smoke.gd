@@ -23,6 +23,7 @@ func _run() -> void:
 	ok = ok and proto.placer.commit() > 0
 	proto.furnish_demo()
 	await process_frame
+	ok = _faces_room(proto.room) and ok
 	var j: Dictionary = proto.invite()
 	ok = ok and j["satisfaction"] > 0.0
 	proto.finish()
@@ -32,3 +33,25 @@ func _run() -> void:
 	proto.queue_free()
 	await process_frame
 	quit(0 if ok else 1)
+
+
+## Floor pieces standing against a wall must face into the room: a piece
+## turned the wrong way shows its plain back, which no rule catches.
+func _faces_room(room: RoomState) -> bool:
+	var spec: RoomSpec = room.spec
+	var good := true
+	for p in room.pieces:
+		if room.item_of(p)["placement"] != "floor":
+			continue
+		var pos: Vector3 = p["pos"]
+		var gaps := {"left": pos.x, "right": spec.width - pos.x, "street": pos.z, "back": spec.depth - pos.z}
+		for wall in gaps:
+			if gaps[wall] > 0.6:
+				continue
+			var n := RoomSpec.wall_normal(wall)
+			var r: float = p["rot"]
+			var front := Vector2(-sin(r), -cos(r))
+			if front.dot(n) < 0.5:
+				push_error("proto smoke: %s at %s faces away from the room" % [p["id"], pos])
+				good = false
+	return good
