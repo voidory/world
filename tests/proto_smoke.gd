@@ -8,6 +8,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	create_timer(120.0).timeout.connect(func() -> void:
+		push_error("proto smoke: timed out")
+		quit(1))
 	var proto: Node3D = load("res://scenes/prototype.tscn").instantiate()
 	root.add_child(proto)
 	for i in 3:
@@ -25,7 +28,7 @@ func _run() -> void:
 	proto.finish()
 	ok = ok and proto.purse > 0.0
 	await process_frame
+	print("proto smoke: %s (sat %.2f, purse %d, %d pieces)" % ["ok" if ok else "FAILED", j["satisfaction"], proto.purse, proto.room.pieces.size()])
 	proto.queue_free()
 	await process_frame
-	print("proto smoke: %s (sat %.2f, purse %d, %d pieces)" % ["ok" if ok else "FAILED", j["satisfaction"], proto.purse, proto.room.pieces.size()])
 	quit(0 if ok else 1)

@@ -441,7 +441,8 @@ func show_visit(j: Dictionary) -> void:
 	label("THE VISIT", 12, OXBLOOD, _visit_box, true)
 	var sat: float = j["satisfaction"]
 	var verdict := "She is delighted." if sat > 0.8 else ("She is pleased." if sat > 0.6 else ("She is polite, no more." if sat > 0.4 else "She is not pleased."))
-	label("%s  %s" % [client["name"], verdict], 19, INK, _visit_box, true, false, 488)
+	label(client["name"], 19, INK, _visit_box, true)
+	label(verdict, 15, Color(INK, 0.8), _visit_box, false, true)
 	rule(_visit_box)
 	for r: Dictionary in j["reactions"]:
 		var row := HBoxContainer.new()
@@ -452,6 +453,13 @@ func show_visit(j: Dictionary) -> void:
 		# Her own words in italics and quotes; the narrator's plain.
 		var voice: bool = r.get("voice", false)
 		label("“%s”" % r["text"] if voice else r["text"], 14, INK, row, false, voice, 460)
+	var missing: Array[String] = []
+	for g: Dictionary in j["goals"]:
+		if not g["done"]:
+			missing.append(String(g["label"]).to_lower() + ("  (%d of %d)" % [g["have"], g["need"]] if g["need"] > 0 else ""))
+	if not missing.is_empty():
+		rule(_visit_box)
+		label("She still misses: " + "; ".join(missing) + ".", 14, OXBLOOD, _visit_box, false, true, 488)
 	rule(_visit_box)
 	var money_row := HBoxContainer.new()
 	_visit_box.add_child(money_row)

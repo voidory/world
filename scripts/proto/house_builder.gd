@@ -941,7 +941,7 @@ static func facing_walls(view: Vector3) -> Array[String]:
 	var out: Array[String] = []
 	var normals := {"street": Vector2(0, -1), "back": Vector2(0, 1), "left": Vector2(-1, 0), "right": Vector2(1, 0)}
 	for w in normals:
-		if v.dot(normals[w]) > 0.45:
+		if v.dot(normals[w]) > 0.3:
 			out.append(w)
 	return out
 
