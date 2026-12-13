@@ -18,7 +18,7 @@ extends RefCounted
 ## drained lake.
 
 enum Cover { SEA, INLAND_SEA, BEACH, DUNE, DUNE_VALLEY, GEEST, PEAT, LAKE, DRAINED, RIVER,
-	CANAL, FLOODPLAIN, LEVEE, BASIN, HEATH, WOOD, ES, TOWN, VILLAGE, MARSH }
+	CANAL, FLOODPLAIN, LEVEE, BASIN, HEATH, WOOD, ES, TOWN, VILLAGE, MARSH, CLAY }
 
 const WATER_COVERS := [Cover.SEA, Cover.INLAND_SEA, Cover.LAKE, Cover.RIVER, Cover.CANAL]
 
@@ -61,6 +61,14 @@ var _wijde_poly := PackedVector2Array()
 var _grootmeer := PackedVector2Array()
 var _lecht_x := PackedFloat32Array()  ## the Lecht's x per cell row
 var _amel := PackedVector2Array()
+var _breede_y := PackedFloat32Array()  ## the great river's centre per cell column
+## Where the Dutch side's own land stops: south of this the great river's
+## band takes over (the leeway where the two sides' terrain meets).
+var north_h := 7200.0
+## Half width of the great river's land (floodplain, levees, basins).
+const BAND := 1300.0
+## The 1648 border between the Republic and the Spanish Netherlands.
+var border := PackedVector2Array()
 
 
 static func load_file(path := "res://data/region_holland.json") -> RegionLayout:
@@ -100,10 +108,12 @@ func generate() -> void:
 	settlements.clear()
 	town_canals.clear()
 	mills.clear()
+	_breede_line()
 	_lecht_line()
 	_base_cover()
 	_lakes()
 	_rivers()
+	_south()
 	_towns()
 	_cope_strips()
 	_drained_grid()
@@ -162,7 +172,25 @@ func sand_start(y: float) -> float:
 	return lecht_x(y) + 950.0 + 300.0 * _n1(6, y, 1700.0)
 
 
-## The Lecht winds north from the south edge to the Binnenzee: a meander on
+## The great river (the Breede), west to the sea across the middle of the
+## map: the leeway between the Dutch side and Brabant and Flanders.
+func _breede_line() -> void:
+	_breede_y.resize(w)
+	for c in w:
+		var x := (c + 0.5) * cell
+		_breede_y[c] = 9450.0 + 300.0 * _n1(8, x, 3200.0) + 150.0 * sin(x / 760.0 + 0.4)
+
+
+func breede_y(x: float) -> float:
+	return _breede_y[clampi(int(x / cell), 0, w - 1)]
+
+
+## Half width of the great river: wider towards its mouth.
+func breede_half(x: float) -> float:
+	return 120.0 + 160.0 * (1.0 - smoothstep(600.0, 5000.0, x))
+
+
+## The Lecht leaves the great river and winds north to the Binnenzee: a meander on
 ## top of a slow drift, sampled once per row so the bands can follow it.
 func _lecht_line() -> void:
 	_lecht_x.resize(h)
@@ -206,12 +234,24 @@ func _base_cover() -> void:
 			var p := Vector2(x, y)
 			var c := Cover.PEAT
 			var sy := shore_y(x)
+			var dy := y - breede_y(x)
 			if x < cx0:
 				c = Cover.SEA
+			elif absf(dy) < breede_half(x):
+				c = Cover.RIVER
+			elif absf(dy) < 560.0:
+				c = Cover.FLOODPLAIN
 			elif x < cx0 + 110.0:
 				c = Cover.BEACH
 			elif x < de:
 				c = Cover.DUNE_VALLEY if _n2(9, p, 260.0) < -0.35 and x > cx0 + 450.0 else Cover.DUNE
+			elif absf(dy) < 820.0 + 120.0 * _n2(10, p, 900.0):
+				c = Cover.LEVEE
+			elif absf(dy) < BAND:
+				c = Cover.BASIN
+			elif dy > 0.0:
+				# The south: sea clay polders by the estuary, sand inland.
+				c = Cover.CLAY if x < 5600.0 + 600.0 * _n1(9, y, 2000.0) else Cover.HEATH
 			elif y < sy:
 				c = Cover.INLAND_SEA
 			elif y < sy + 70.0 and x > ge:
@@ -265,7 +305,7 @@ func _lakes() -> void:
 	var tries := 0
 	while made < 3 and tries < 60:
 		tries += 1
-		var p := Vector2(_rng.randf_range(geest_end(6500) + 500, peat_end(6500) - 600), _rng.randf_range(5600, 7600))
+		var p := Vector2(_rng.randf_range(geest_end(6200) + 500, peat_end(6200) - 600), _rng.randf_range(5400, north_h - 500.0))
 		if p.distance_to(gc) < 2400.0 or absf(p.x - 7900.0) < 900.0:
 			continue
 		var r := Vector2(_rng.randf_range(260, 520), _rng.randf_range(220, 420))
@@ -332,14 +372,16 @@ func _rivers() -> void:
 	# The Amel: from the south edge to its dam at the Binnenzee.
 	var mouth_x := 7650.0
 	var mouth := Vector2(mouth_x, shore_y(mouth_x) - 40.0)
-	_amel = _meander(Vector2(7950, size.y + 20), mouth, 380.0, 1100.0, 0)
+	# It rises in the peat, north of the great river's basins.
+	_amel = _meander(Vector2(7950, north_h - 150.0), mouth, 380.0, 1100.0, 0)
 	waters.append({"id": "amel", "name": W["amel"]["name"], "kind": "river", "points": _amel, "width": 48.0})
 	_stamp_line(_amel, 48.0, Cover.RIVER, [Cover.INLAND_SEA])
 	# The Lecht, from the south edge to the Binnenzee, through its own band.
 	var lp := PackedVector2Array()
 	var top := shore_y(lecht_x(1500)) - 40.0
 	var r0 := int(maxf(top, 0.0) / cell)
-	for r in range(h - 1, r0 - 1, -1):
+	var r1 := int((breede_y(lecht_x(north_h)) - 560.0) / cell)
+	for r in range(r1, r0 - 1, -1):
 		lp.append(Vector2(_lecht_x[r], (r + 0.5) * cell))
 	lp = _simplify(lp, 6.0)
 	waters.append({"id": "lecht", "name": W["lecht"]["name"], "kind": "river", "points": lp, "width": 42.0})
@@ -408,6 +450,46 @@ func _simplify(pts: PackedVector2Array, tol: float) -> PackedVector2Array:
 	return out
 
 
+# -- the south (sketched, to be built later) -----------------------------------------------
+
+func _south() -> void:
+	var W: Dictionary = data["waters"]
+	# The great river itself, for the map and the routes.
+	var br := PackedVector2Array()
+	var x := 0.0
+	while x <= size.x:
+		br.append(Vector2(x, breede_y(x)))
+		x += 64.0
+	waters.append({"id": "breede", "name": W["breede"]["name"], "kind": "great_river", "points": br, "width": 240.0})
+	# Its dikes, both banks.
+	for side in [-1.0, 1.0]:
+		var dk := PackedVector2Array()
+		x = coast_x(breede_y(0.0)) + 200.0
+		while x <= size.x:
+			dk.append(Vector2(x, breede_y(x) + side * 580.0))
+			x += 64.0
+		roads.append({"kind": "dike", "points": dk})
+	# The estuary in the south-west, widening to the sea, and the city at its head.
+	var head := Vector2(5300, 13400)
+	var mouth := Vector2(coast_x(13900) - 200.0, 13900)
+	var est := _meander(mouth, head, 380.0, 1600.0, 5, 32.0)
+	for i in est.size():
+		var t := float(i) / (est.size() - 1)
+		_stamp_line(PackedVector2Array([est[i]]) + PackedVector2Array([est[i] + Vector2(1, 0)]), lerpf(1500.0, 320.0, t), Cover.SEA)
+	waters.append({"id": "scheer", "name": W["scheer"]["name"], "kind": "estuary", "points": est, "width": 600.0})
+	# The 1648 border, south of the river's land: the States' Brabant to the
+	# north of it, the Spanish Netherlands beyond.
+	border.clear()
+	x = coast_x(12000.0)
+	while x <= size.x:
+		border.append(Vector2(x, breede_y(x) + 2300.0 + 450.0 * _n1(6, x, 2600.0)))
+		x += 64.0
+	# A ferry over the great river, where the geest road meets it.
+	var fx := (dune_end(north_h) + geest_end(north_h)) * 0.5 + 120.0
+	roads.append({"kind": "ferry", "points": PackedVector2Array([Vector2(fx, breede_y(fx) - 600.0), Vector2(fx, breede_y(fx) + 600.0)])})
+	roads.append({"kind": "track", "points": _meander(Vector2(fx, breede_y(fx) + 600.0), head + Vector2(380, -250), 350.0, 1200.0, 4)})
+
+
 # -- towns --------------------------------------------------------------------------------
 
 ## Zijlmonde: behind the Amel's dam on the Binnenzee.
@@ -453,6 +535,12 @@ func _towns() -> void:
 	smoat.append(smoat[0])
 	waters.append({"id": "spaarnhem_singel", "name": "", "kind": "moat", "points": smoat, "width": 24.0})
 	_stamp_line(smoat, 24.0, Cover.CANAL, [Cover.TOWN])
+	# The southern city at the head of the estuary (sketched).
+	if T.has("werpen"):
+		var wc := Vector2(5300, 13400) + Vector2(560, -60)
+		var wpoly := _bastioned(wc, Vector2(780, 640), 9, 0.2, false)
+		settlements.append({"id": "werpen", "name": T["werpen"]["name"], "kind": "town", "pos": wc, "poly": wpoly, "sketch": true})
+		_fill_poly(wpoly, Cover.TOWN, [Cover.CLAY, Cover.HEATH, Cover.BASIN])
 	# Rivers run through the towns: stamp them again over the town cover.
 	for wt in waters:
 		if wt["id"] in ["amel", "spaar"]:
@@ -684,16 +772,16 @@ func _villages() -> void:
 							c += q
 						pos = c / (l["poly"] as PackedVector2Array).size()
 			"geest":
-				var y := t * size.y
+				var y := t * north_h
 				pos = Vector2((dune_end(y) + geest_end(y)) * 0.5, y)
 			"coast":
-				var y2 := t * size.y
+				var y2 := t * north_h
 				pos = Vector2(coast_x(y2) + 330.0, y2)
 			"lecht":
-				var y3 := lerpf(shore_y(lecht_x(1500)), size.y, t)
+				var y3 := lerpf(shore_y(lecht_x(1500)), north_h, t)
 				pos = Vector2(lecht_x(y3) + 90.0, y3)
 			"sand":
-				var y4 := t * size.y
+				var y4 := t * north_h
 				pos = Vector2(sand_start(y4) + 1300.0 + 300.0 * _n1(10, y4, 900.0), y4)
 		var r := 170.0 if kind in ["lint", "river"] else 210.0
 		var poly := _blob(pos, Vector2(r * (1.6 if kind == "lint" else 1.0), r * (0.7 if kind == "lint" else 1.0)), 10, 0.25, 24)
@@ -744,7 +832,7 @@ func _roads() -> void:
 	roads.append({"kind": "dike", "points": ring})
 	# Along the geest, north to south through Heemwijk and Spaarnhem.
 	var gx := func(y: float) -> float: return (dune_end(y) + geest_end(y)) * 0.5 + 120.0
-	var geest_road := PackedVector2Array([Vector2(gx.call(0.0), 0), settlement("heemwijk")["pos"], spaarnhem_site() + Vector2(-200, 0), Vector2(gx.call(5500.0), 5500), Vector2(gx.call(size.y), size.y)])
+	var geest_road := PackedVector2Array([Vector2(gx.call(0.0), 0), settlement("heemwijk")["pos"], spaarnhem_site() + Vector2(-200, 0), Vector2(gx.call(5500.0), 5500), Vector2(gx.call(north_h), breede_y(gx.call(north_h)) - 600.0)])
 	roads.append({"kind": "road", "points": _wiggle(geest_road, 50.0)})
 	# Through the dunes from Spaarnhem to the coast village.
 	roads.append({"kind": "track", "points": _meander(spaarnhem_site() + Vector2(-300, 0), settlement("duinmonde")["pos"], 220.0, 600.0, 4)})
@@ -846,7 +934,7 @@ func _farms() -> void:
 				var p2: Vector2 = c2 + Vector2(_rng.randf_range(-90, 90), _rng.randf_range(-200, 200))
 				farms.append({"pos": p2, "dir": Vector2.LEFT, "type": "cottage"})
 	for i in 40:
-		var p := Vector2(_rng.randf_range(0, size.x), _rng.randf_range(0, size.y))
+		var p := Vector2(_rng.randf_range(0, size.x), _rng.randf_range(0, north_h))
 		var c := cover_at(p)
 		if c == Cover.HEATH or c == Cover.ES:
 			if not _near_settlement(p, 400.0):
@@ -930,6 +1018,8 @@ func _heights() -> void:
 					e = 2.0 + 34.0 * east * east + 5.0 * _n2(3, p, 900.0) * east + 1.5 * _n2(4, p, 300.0)
 				Cover.TOWN, Cover.VILLAGE:
 					e = 0.6
+				Cover.CLAY:
+					e = -0.4 + 0.3 * _n2(2, p, 500.0)
 			height[k] = e
 
 
@@ -949,6 +1039,7 @@ func _zones() -> void:
 	var z_coast := zone_index("coast")
 	var z_lecht := zone_index("lecht")
 	var z_sand := zone_index("sand")
+	var z_south := zone_index("south")
 	var ring := _offset_poly(_wijde_poly, 120.0)
 	# The start zone reaches west to between the Grootmeer and the Amel.
 	var lake_east := 0.0
@@ -965,7 +1056,9 @@ func _zones() -> void:
 		for cx in w:
 			var x := (cx + 0.5) * cell
 			var z := z_start
-			if x < de:
+			if y - breede_y(x) > -BAND and z_south >= 0:
+				z = z_south
+			elif x < de:
 				z = z_coast
 			elif x < ge or x < split:
 				z = z_sp

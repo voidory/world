@@ -14,7 +14,7 @@ func run() -> void:
 	var t0 := Time.get_ticks_msec()
 	L.generate()
 	var ms := Time.get_ticks_msec() - t0
-	r.check(L.w == 1000 and L.h == 500, "16 x 8 km at 16 m cells (%d x %d), generated in %d ms" % [L.w, L.h, ms])
+	r.check(L.w == 1000 and L.h == 1000, "16 x 16 km at 16 m cells (%d x %d), generated in %d ms" % [L.w, L.h, ms])
 	# The same seed gives the same region.
 	var L2 := RegionLayout.load_file()
 	L2.generate()
@@ -34,7 +34,22 @@ func run() -> void:
 	r.check(L.cover_at(Vector2(z["pos"].x, L.shore_y(z["pos"].x) - 80.0)) == RegionLayout.Cover.INLAND_SEA, "Zijlmonde fronts the Binnenzee")
 	# Every water reaches where it should.
 	var amel: PackedVector2Array = _water(L, "amel")["points"]
-	r.check(amel[0].y >= L.size.y and L.cover_at(amel[-1] + Vector2(0, -60)) == RegionLayout.Cover.INLAND_SEA, "the Amel runs from the south edge into the Binnenzee")
+	r.check(amel[0].y > 6500.0 and L.cover_at(amel[0] + Vector2(0, 60)) == RegionLayout.Cover.PEAT and L.cover_at(amel[-1] + Vector2(0, -60)) == RegionLayout.Cover.INLAND_SEA,
+		"the Amel rises in the peat and runs into the Binnenzee")
+	# The great river across the middle: from the east edge to the sea, the Lecht leaving it.
+	r.check(L.cover_at(Vector2(15900, L.breede_y(15900.0))) == RegionLayout.Cover.RIVER and L.cover_at(Vector2(L.coast_x(L.breede_y(800.0)) + 300.0, L.breede_y(800.0))) == RegionLayout.Cover.RIVER,
+		"the Breede crosses the map to the sea")
+	var lecht: PackedVector2Array = _water(L, "lecht")["points"]
+	r.check(absf(lecht[0].y - L.breede_y(lecht[0].x)) < 700.0, "the Lecht branches off the Breede")
+	# The south: sketched, its own zone, the border beyond the river.
+	var wp := L.settlement("werpen")
+	var zsouth := L.zone_index("south")
+	r.check(not wp.is_empty() and L.cover_at(wp["pos"]) == RegionLayout.Cover.TOWN and wp["zone"] == zsouth and bool(L.zones[zsouth].get("sketch", false)),
+		"Werpen at the head of the estuary, in the sketched southern zone")
+	var bok := L.border.size() > 10
+	for q in L.border:
+		bok = bok and q.y > L.breede_y(q.x) + 1500.0
+	r.check(bok, "the 1648 border runs south of the great river")
 	var tv: PackedVector2Array = _water(L, "trekvaart")["points"]
 	r.check(tv[0].distance_to(s["pos"]) < 400.0 and Geometry2D.is_point_in_polygon(tv[-1], z["poly"]), "the trekvaart joins Spaarnhem and Zijlmonde")
 	# Field patterns follow the sources.

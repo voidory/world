@@ -24,6 +24,7 @@ const COVER_COLORS := {
 	RegionLayout.Cover.TOWN: Color(0.79, 0.56, 0.47),
 	RegionLayout.Cover.VILLAGE: Color(0.80, 0.63, 0.53),
 	RegionLayout.Cover.MARSH: Color(0.64, 0.75, 0.63),
+	RegionLayout.Cover.CLAY: Color(0.70, 0.78, 0.58),
 }
 
 const FARM_COLORS := {
@@ -37,8 +38,8 @@ const FARM_COLORS := {
 }
 
 var layout: RegionLayout
-var scale_px := 0.2  ## pixels per metre
-var legend_h := 250.0
+var scale_px := 0.16  ## pixels per metre
+var legend_h := 300.0
 var _tex: ImageTexture
 var _ink := Color(0.16, 0.16, 0.18)
 
@@ -101,6 +102,8 @@ func _draw() -> void:
 	# Waters.
 	var water := Color(0.36, 0.55, 0.74)
 	for wt: Dictionary in L.waters:
+		if wt["kind"] in ["estuary", "great_river"]:
+			continue  # drawn by the land raster
 		_line(wt["points"], water, maxf(float(wt["width"]) * scale_px, 1.6))
 	for tc: Dictionary in L.town_canals:
 		_line(tc["points"], water, 3.0)
@@ -115,6 +118,12 @@ func _draw() -> void:
 				_line(r["points"], Color(0.52, 0.42, 0.28), 1.4, true)
 			"track":
 				_line(r["points"], Color(0.48, 0.36, 0.24), 1.5, true)
+			"ferry":
+				_line(r["points"], Color(0.15, 0.25, 0.45), 2.0, true)
+	# The 1648 border.
+	var bd := L.border
+	for i in range(0, bd.size() - 1, 3):
+		draw_line(_p(bd[i]), _p(bd[mini(i + 1, bd.size() - 1)]), Color(0.62, 0.10, 0.12), 3.0, true)
 	# Towns: walls.
 	for s: Dictionary in L.settlements:
 		if s["kind"] == "town":
@@ -207,8 +216,14 @@ func _names() -> void:
 	var W: Dictionary = L.data["waters"]
 	_label(String(W["north_sea"]["name"]), _p(Vector2(330, 4200)), 20, wcol, false, true)
 	_label(String(W["binnenzee"]["name"]), _p(Vector2(10200, 420)), 24, wcol, false, true)
-	_label("dunes", _p(Vector2(1400, 6800)), 16, Color(0.45, 0.40, 0.25), false, true)
-	_label("heath and woods", _p(Vector2(15100, 4300)), 16, Color(0.35, 0.25, 0.25), false, true)
+	_label("dunes", _p(Vector2(1400, 6200)), 16, Color(0.45, 0.40, 0.25), false, true)
+	_label(String(W["breede"]["name"]), _p(Vector2(9000, L.breede_y(9000.0) + 40.0)), 24, Color(0.92, 0.95, 1.0), false, true, false)
+	_label("BRABANT AND FLANDERS", _p(Vector2(10500, 12600)), 34, Color(0.30, 0.22, 0.20), true)
+	_label("sketched: built in a later milestone", _p(Vector2(10500, 13050)), 18, Color(0.30, 0.22, 0.20), false, true)
+	var bmid := L.border[int(L.border.size() * 0.72)]
+	_label("the Republic", _p(bmid) + Vector2(0, -22), 16, Color(0.62, 0.10, 0.12), false, true)
+	_label("the Spanish Netherlands", _p(bmid) + Vector2(0, 24), 16, Color(0.62, 0.10, 0.12), false, true)
+	_label("heath and woods", _p(Vector2(15100, 4100)), 16, Color(0.35, 0.25, 0.25), false, true)
 
 
 func _legend(map_size: Vector2) -> void:
@@ -217,22 +232,22 @@ func _legend(map_size: Vector2) -> void:
 	draw_rect(Rect2(0, y0, map_size.x, legend_h), Color(0.975, 0.97, 0.955))
 	draw_line(Vector2(0, y0), Vector2(map_size.x, y0), _ink, 2.0)
 	var f := GameUI.font(20, true)
-	draw_string(f, Vector2(30, y0 + 40), "Region map  ·  a fictional slice of Holland, c. 1660  ·  16 × 8 km  ·  seed %d" % L.seed_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, _ink)
+	draw_string(f, Vector2(30, y0 + 40), "World map  ·  the Dutch side (north) and Brabant and Flanders (south, sketched), c. 1660  ·  16 × 16 km  ·  seed %d" % L.seed_value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, _ink)
 	# Unlock zones.
 	var x := 30.0
 	var y := y0 + 80.0
 	for zd: Dictionary in L.zones:
-		var text := "%d  %s  ·  rep. %d  ·  %s" % [int(zd["order"]) + 1, zd["name"], int(zd["reputation"]), zd["reached_by"]]
+		var text := "%d  %s  ·  rep. %d  ·  %s%s" % [int(zd["order"]) + 1, zd["name"], int(zd["reputation"]), zd["reached_by"], "  (later)" if zd.get("sketch", false) else ""]
 		draw_string(GameUI.font(16), Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, _ink)
 		y += 26.0
 	# Land.
-	x = 1150.0
+	x = 900.0
 	y = y0 + 80.0
 	var items := [["Dunes", RegionLayout.Cover.DUNE], ["Old dune ridges", RegionLayout.Cover.GEEST], ["Peat meadows", RegionLayout.Cover.PEAT],
 		["Drained lake", RegionLayout.Cover.DRAINED], ["River levee", RegionLayout.Cover.LEVEE], ["River basin", RegionLayout.Cover.BASIN],
 		["Heath", RegionLayout.Cover.HEATH], ["Woods", RegionLayout.Cover.WOOD], ["Open fields (es)", RegionLayout.Cover.ES], ["Town / village", RegionLayout.Cover.TOWN]]
 	for i in items.size():
-		var col := 1150.0 + (i / 5) * 230.0
+		var col := 880.0 + (i / 5) * 200.0
 		var row := y0 + 70.0 + (i % 5) * 30.0
 		draw_rect(Rect2(col, row - 14, 26, 18), COVER_COLORS[items[i][1]])
 		draw_string(GameUI.font(15), Vector2(col + 36, row), items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, _ink)
@@ -245,13 +260,13 @@ func _legend(map_size: Vector2) -> void:
 		counts[fm["type"]] = counts.get(fm["type"], 0) + 1
 	var i2 := 0
 	for k in FARM_COLORS:
-		var col2 := 1650.0 + (i2 / 4) * 330.0
+		var col2 := 1300.0 + (i2 / 4) * 330.0
 		var row2 := y0 + 70.0 + (i2 % 4) * 30.0
 		draw_rect(Rect2(col2, row2 - 12, 20, 12), FARM_COLORS[k])
 		draw_string(GameUI.font(15), Vector2(col2 + 30, row2), "%s (%d)" % [farm_names.get(k, k), counts.get(k, 0)], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, _ink)
 		i2 += 1
 	# Lines.
-	var lx := 2350.0
+	var lx := 1980.0
 	var ly := y0 + 70.0
 	for item in [["Dike", Color(0.38, 0.33, 0.22), 2.4, false], ["Road", Color(0.52, 0.42, 0.28), 1.8, false], ["Track / towpath", Color(0.48, 0.36, 0.24), 1.5, true], ["Ditch", Color(0.30, 0.48, 0.66, 0.8), 1.2, false], ["Zone border", Color(0.12, 0.10, 0.10), 2.0, false]]:
 		if item[3]:
@@ -262,13 +277,13 @@ func _legend(map_size: Vector2) -> void:
 		draw_string(GameUI.font(15), Vector2(lx + 56, ly), item[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, _ink)
 		ly += 30.0
 	# Scale bar and north.
-	var sb := Vector2(2700, y0 + 200)
+	var sb := Vector2(2230, y0 + 250)
 	var km := 1000.0 * scale_px
 	for j in 4:
 		draw_rect(Rect2(sb + Vector2(j * km * 0.5, -8), Vector2(km * 0.5, 8)), _ink if j % 2 == 0 else Color.WHITE)
 	draw_rect(Rect2(sb + Vector2(0, -8), Vector2(km * 2, 8)), _ink, false, 1.5)
 	draw_string(GameUI.font(15), sb + Vector2(0, 24), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, _ink)
 	draw_string(GameUI.font(15), sb + Vector2(km * 2 - 20, 24), "2 km", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, _ink)
-	var na := Vector2(3100, y0 + 120)
+	var na := Vector2(2480, y0 + 120)
 	draw_colored_polygon(PackedVector2Array([na + Vector2(0, -40), na + Vector2(14, 10), na + Vector2(0, 0), na + Vector2(-14, 10)]), _ink)
 	draw_string(GameUI.font(18, true), na + Vector2(-7, 40), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, _ink)
