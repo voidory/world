@@ -2,9 +2,12 @@ class_name TerrainWorld
 extends Node3D
 ## Chunked, editable heightmap terrain.
 ##
-## Heights are stored on one global vertex grid, split into two layers:
-##   - _base:  the authored world (world_data, or noise for tests). Read-only at runtime.
-##   - _delta: the player's edits on top of it. Saves store only chunks whose delta changed.
+## Heights live on one global vertex grid (1 m), split into two layers:
+##   - base:  from the `source` (a TerrainSource), made per chunk when first
+##            needed and dropped again when far away; read-only at runtime.
+##   - delta: the player's edits on top of it, kept per chunk only where
+##            something was edited. Saves store only those chunks.
+## So the grid can be far bigger than memory: the 16 km region is fine.
 ##
 ## Every edit goes through _commit(), which does the soil accounting: cutting
 ## ground yields soil, filling ground costs soil (1 m of height on one cell = 1 m³).
@@ -41,6 +44,12 @@ const CELL_SIZE := 1.0
 ## Raises the middle and sinks the edges below sea level: an island.
 @export var island_falloff := true
 @export var island_dome := 14.0
+## Set in code before the node enters the tree (or before generate()) to use
+## another source, e.g. RegionGround. Without one, world_data or noise is used.
+var source: TerrainSource
+var _auto_source := false
+## Base chunks kept in memory while streaming; the farthest go first.
+@export var max_cached_bases := 3000
 
 @export_group("Editing limits")
 @export var max_dig_depth := 6.0
@@ -67,8 +76,22 @@ const CELL_SIZE := 1.0
 
 var verts_x := 0
 var verts_z := 0
-var _base := PackedFloat32Array()
-var _delta := PackedFloat32Array()
+## Storage chunk -> its own chunk_cells² vertices (vertex (ix, iz) lives in
+## chunk (ix / n, iz / n); the last row and column of the map get a chunk of
+## their own past the edge).
+var _bases := {}  # Vector2i -> _Base
+var _deltas := {}  # Vector2i -> _Delta
+
+
+class _Base:
+	var h := PackedFloat32Array()
+	var g := PackedByteArray()
+	var w := PackedFloat32Array()  # empty when the chunk has no water
+
+
+class _Delta:
+	var d := PackedFloat32Array()
+
 var _chunks := {}  # Vector2i -> TerrainChunk
 var _edited_chunks := {}  # Vector2i -> true
 var _protected_zones: Array[Vector3] = []  # (x, z, radius)
@@ -90,17 +113,24 @@ func _ensure_generated() -> void:
 ## Builds the base heights and (optionally) the chunk meshes and collision.
 func generate() -> void:
 	_generated = true
-	if world_data:
-		assert((world_data.size - 1) % chunk_cells == 0, "world size - 1 must be a multiple of chunk_cells")
-		chunks_x = (world_data.size - 1) / chunk_cells
-		chunks_z = chunks_x
+	if _auto_source:
+		source = null  # remade from the current settings
+	if source == null:
+		_auto_source = true
+		if world_data:
+			source = WorldDataSource.new(world_data)
+		else:
+			var s := Vector2(chunks_x, chunks_z) * chunk_cells * CELL_SIZE
+			source = NoiseSource.new(s, noise_seed, noise_height, base_offset, island_falloff, island_dome)
+	var size := source.size_m() / CELL_SIZE
+	assert(int(size.x) % chunk_cells == 0 and int(size.y) % chunk_cells == 0, "the source's size must be a multiple of chunk_cells")
+	chunks_x = int(size.x) / chunk_cells
+	chunks_z = int(size.y) / chunk_cells
 	verts_x = chunks_x * chunk_cells + 1
 	verts_z = chunks_z * chunk_cells + 1
-	_base.resize(verts_x * verts_z)
-	_delta.resize(verts_x * verts_z)
-	_delta.fill(0.0)
+	_bases.clear()
+	_deltas.clear()
 	_edited_chunks.clear()
-	_generate_base()
 	if build_visuals and stream_target == null:
 		_build_chunks()
 	generated.emit()
@@ -119,38 +149,78 @@ func world_center() -> Vector3:
 	return Vector3(s.x * 0.5, 0.0, s.y * 0.5)
 
 
-# --- Base terrain -----------------------------------------------------------
+# --- Storage --------------------------------------------------------------
 
-func _generate_base() -> void:
-	if world_data:
-		_base = world_data.heights.duplicate()
-		return
-	var noise := FastNoiseLite.new()
-	noise.seed = noise_seed
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	noise.fractal_octaves = 5
-	noise.frequency = 0.006
-	var size := world_size()
-	for iz in verts_z:
-		for ix in verts_x:
-			var x := ix * CELL_SIZE
-			var z := iz * CELL_SIZE
-			var h := noise.get_noise_2d(x, z) * noise_height + base_offset
-			if island_falloff:
-				var d := Vector2(x / size.x - 0.5, z / size.y - 0.5).length() * 2.0
-				h += island_dome * (1.0 - smoothstep(0.0, 0.85, d))
-				h -= smoothstep(0.7, 1.0, d) * 20.0
-			_base[_idx(ix, iz)] = h
+func _base_chunk(sc: Vector2i) -> _Base:
+	var b: _Base = _bases.get(sc)
+	if b == null:
+		b = _Base.new()
+		var n := chunk_cells
+		b.h.resize(n * n)
+		b.g.resize(n * n)
+		b.w.resize(n * n)
+		if not source.fill(sc.x * n, sc.y * n, n, b.h, b.g, b.w):
+			b.w = PackedFloat32Array()
+		_bases[sc] = b
+	return b
+
+
+## Number of base chunks in memory (streaming drops the far ones).
+func cached_bases() -> int:
+	return _bases.size()
+
+
+func _sc(ix: int, iz: int) -> Vector2i:
+	return Vector2i(ix / chunk_cells, iz / chunk_cells)
+
+
+func _local(ix: int, iz: int) -> int:
+	return (iz % chunk_cells) * chunk_cells + ix % chunk_cells
+
+
+func _base_i(i: int) -> float:
+	var ix := i % verts_x
+	var iz := i / verts_x
+	return _base_chunk(_sc(ix, iz)).h[_local(ix, iz)]
+
+
+func _delta_i(i: int) -> float:
+	var ix := i % verts_x
+	var iz := i / verts_x
+	var d: _Delta = _deltas.get(_sc(ix, iz))
+	return d.d[_local(ix, iz)] if d else 0.0
+
+
+func _height_i(i: int) -> float:
+	return _base_i(i) + _delta_i(i)
+
+
+func _set_delta(ix: int, iz: int, v: float) -> void:
+	var sc := _sc(ix, iz)
+	var d: _Delta = _deltas.get(sc)
+	if d == null:
+		if v == 0.0:
+			return
+		d = _Delta.new()
+		d.d.resize(chunk_cells * chunk_cells)
+		d.d.fill(0.0)
+		_deltas[sc] = d
+	d.d[_local(ix, iz)] = v
 
 
 # --- Queries ----------------------------------------------------------------
 
-## Biome id at a vertex (WorldData.Biome), or -1 without world data.
+## Ground kind at a vertex (the source's own ids: WorldData.Biome on the
+## island, RegionGround's kinds in the region), or -1 if the source has none.
 func vertex_biome(ix: int, iz: int) -> int:
-	if world_data == null:
-		return -1
-	return world_data.biomes[_idx(clampi(ix, 0, verts_x - 1), clampi(iz, 0, verts_z - 1))]
+	ix = clampi(ix, 0, verts_x - 1)
+	iz = clampi(iz, 0, verts_z - 1)
+	var g := _base_chunk(_sc(ix, iz)).g[_local(ix, iz)]
+	return -1 if g == TerrainSource.NO_GROUND else g
+
+
+func ground_name(id: int) -> String:
+	return source.ground_name(id) if source and id >= 0 else ""
 
 
 func biome_at(x: float, z: float) -> int:
@@ -160,9 +230,10 @@ func biome_at(x: float, z: float) -> int:
 ## Lake or river surface height at a vertex, or WorldData.NO_WATER. Water doesn't react
 ## to edits yet: dig beside one and the water stays put.
 func vertex_water(ix: int, iz: int) -> float:
-	if world_data == null or world_data.water.is_empty():
-		return WorldData.NO_WATER
-	return world_data.water[_idx(clampi(ix, 0, verts_x - 1), clampi(iz, 0, verts_z - 1))]
+	ix = clampi(ix, 0, verts_x - 1)
+	iz = clampi(iz, 0, verts_z - 1)
+	var b := _base_chunk(_sc(ix, iz))
+	return WorldData.NO_WATER if b.w.is_empty() else b.w[_local(ix, iz)]
 
 
 ## True below sea level or under a lake.
@@ -178,19 +249,50 @@ func _idx(ix: int, iz: int) -> int:
 func vertex_height(ix: int, iz: int) -> float:
 	ix = clampi(ix, 0, verts_x - 1)
 	iz = clampi(iz, 0, verts_z - 1)
-	var i := _idx(ix, iz)
-	return _base[i] + _delta[i]
+	var sc := _sc(ix, iz)
+	var l := _local(ix, iz)
+	var h := _base_chunk(sc).h[l]
+	var d: _Delta = _deltas.get(sc)
+	return h + d.d[l] if d else h
 
 
 func vertex_delta(ix: int, iz: int) -> float:
-	return _delta[_idx(clampi(ix, 0, verts_x - 1), clampi(iz, 0, verts_z - 1))]
+	ix = clampi(ix, 0, verts_x - 1)
+	iz = clampi(iz, 0, verts_z - 1)
+	var d: _Delta = _deltas.get(_sc(ix, iz))
+	return d.d[_local(ix, iz)] if d else 0.0
+
+
+## Heights (with edits) of a w * h block of vertices from (x0, z0), clamped
+## at the map edge, row by row. Cheaper than calling vertex_height per vertex.
+func height_block(x0: int, z0: int, w: int, h: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(w * h)
+	var n := chunk_cells
+	for j in h:
+		var iz := clampi(z0 + j, 0, verts_z - 1)
+		var row := (iz % n) * n
+		var sc_z := iz / n
+		var last_sc := Vector2i(-1, -1)
+		var b: _Base
+		var d: _Delta
+		for i in w:
+			var ix := clampi(x0 + i, 0, verts_x - 1)
+			var sc := Vector2i(ix / n, sc_z)
+			if sc != last_sc:
+				last_sc = sc
+				b = _base_chunk(sc)
+				d = _deltas.get(sc)
+			var l := row + ix % n
+			out[j * w + i] = b.h[l] + (d.d[l] if d else 0.0)
+	return out
 
 
 func base_height(x: float, z: float) -> float:
 	_ensure_generated()
 	var ix := clampi(roundi(x / CELL_SIZE), 0, verts_x - 1)
 	var iz := clampi(roundi(z / CELL_SIZE), 0, verts_z - 1)
-	return _base[_idx(ix, iz)]
+	return _base_chunk(_sc(ix, iz)).h[_local(ix, iz)]
 
 
 ## Bilinear height at a world-space x/z position.
@@ -309,7 +411,7 @@ func apply_brush(op: Op, center: Vector3, radius: float, amount: float, soil_ava
 					change = amount * w
 				Op.FLATTEN:
 					var step := amount * w
-					change = clampf(target_height - (_base[i] + _delta[i]), -step, step)
+					change = clampf(target_height - _height_i(i), -step, step)
 			changes[i] = change
 	return _commit(changes, soil_available, true)
 
@@ -321,7 +423,7 @@ func flatten_rect(rect: Rect2, target: float, soil_available: float) -> float:
 	var changes := {}
 	for v in _rect_vertices(rect):
 		var i := _idx(v.x, v.y)
-		changes[i] = target - (_base[i] + _delta[i])
+		changes[i] = target - _height_i(i)
 	return _commit(changes, soil_available, false)
 
 
@@ -330,8 +432,8 @@ func flatten_rect_cost(rect: Rect2, target: float) -> float:
 	var net := 0.0
 	for v in _rect_vertices(rect):
 		var i := _idx(v.x, v.y)
-		var nd := clampf(target - _base[i], -max_dig_depth, max_raise_height)
-		net += nd - _delta[i]
+		var nd := clampf(target - _base_i(i), -max_dig_depth, max_raise_height)
+		net += nd - _delta_i(i)
 	return net * CELL_SIZE * CELL_SIZE
 
 
@@ -354,7 +456,7 @@ func _commit(changes: Dictionary, soil_available: float, limit_slope: bool) -> f
 	var cut := 0.0
 	var fill := 0.0
 	for i in changes:
-		var d: float = _delta[i]
+		var d: float = _delta_i(i)
 		var nd := clampf(d + changes[i], -max_dig_depth, max_raise_height)
 		changes[i] = nd - d
 	last_edit_slope_limited = false
@@ -376,9 +478,9 @@ func _commit(changes: Dictionary, soil_available: float, limit_slope: bool) -> f
 			c *= fill_scale
 		if absf(c) < 1e-6:
 			continue
-		_delta[i] += c
 		var iz := i / verts_x
 		var ix := i % verts_x
+		_set_delta(ix, iz, _delta_i(i) + c)
 		for coord in _chunks_touching(ix, iz):
 			dirty[coord] = true
 	for coord in dirty:
@@ -401,14 +503,14 @@ func _limit_slopes(changes: Dictionary) -> void:
 	var step := tan(deg_to_rad(max_edit_slope)) * CELL_SIZE
 	var now := {}  # vertex -> proposed height
 	for i: int in changes:
-		now[i] = _base[i] + _delta[i] + changes[i]
+		now[i] = _height_i(i) + changes[i]
 	for _iteration in 12:
 		var moved := false
 		for i: int in changes:
 			var c: float = changes[i]
 			if c == 0.0:
 				continue
-			var orig := _base[i] + _delta[i]
+			var orig := _height_i(i)
 			var h: float = now[i]
 			var ix := i % verts_x
 			var iz := i / verts_x
@@ -418,7 +520,7 @@ func _limit_slopes(changes: Dictionary) -> void:
 				if jx < 0 or jz < 0 or jx >= verts_x or jz >= verts_z:
 					continue
 				var j := _idx(jx, jz)
-				var orig_j := _base[j] + _delta[j]
+				var orig_j := _height_i(j)
 				var hj: float = now.get(j, orig_j)
 				var lim := step * (1.4142136 if n.x != 0 and n.y != 0 else 1.0)
 				lim = maxf(lim, absf(orig - orig_j))  # never forbid a slope that was already there
@@ -433,7 +535,7 @@ func _limit_slopes(changes: Dictionary) -> void:
 		if not moved:
 			break
 	for i: int in changes:
-		var limited: float = now[i] - (_base[i] + _delta[i])
+		var limited: float = now[i] - _height_i(i)
 		if absf(limited) < absf(changes[i]) * 0.5:
 			last_edit_slope_limited = true
 		changes[i] = limited
@@ -520,6 +622,8 @@ func _process(_delta: float) -> void:
 	if stream_target == null or not build_visuals or not _generated:
 		return
 	var pos := stream_target.global_position
+	if _bases.size() > max_cached_bases:
+		_evict_bases(pos)
 	# Free chunks well outside the view (a chunk of slack avoids churn at the edge).
 	for coord: Vector2i in _chunks.keys():
 		if chunk_distance(coord, pos) > view_distance + chunk_cells * CELL_SIZE:
@@ -542,6 +646,15 @@ func _process(_delta: float) -> void:
 			break
 		_load_chunk(coord)
 		budget -= 1
+
+
+## Drops base chunks far from pos (they are remade from the source when
+## needed again; edits are kept apart and never dropped).
+func _evict_bases(pos: Vector3) -> void:
+	var keep := view_distance + 4.0 * chunk_cells * CELL_SIZE
+	for sc: Vector2i in _bases.keys():
+		if chunk_distance(sc, pos) > keep:
+			_bases.erase(sc)
 
 
 func _rebuild_chunk(coord: Vector2i) -> void:
@@ -617,7 +730,7 @@ func export_edits() -> Dictionary:
 		var any := false
 		for z in n:
 			for x in n:
-				var d := _delta[_idx(coord.x * chunk_cells + x, coord.y * chunk_cells + z)]
+				var d := vertex_delta(coord.x * chunk_cells + x, coord.y * chunk_cells + z)
 				arr[z * n + x] = d
 				any = any or d != 0.0
 		if any:
@@ -627,7 +740,7 @@ func export_edits() -> Dictionary:
 
 func import_edits(data: Dictionary) -> void:
 	_ensure_generated()
-	_delta.fill(0.0)
+	_deltas.clear()
 	_edited_chunks.clear()
 	var n := chunk_cells + 1
 	for key: String in data:
@@ -636,6 +749,6 @@ func import_edits(data: Dictionary) -> void:
 		var arr: PackedFloat32Array = data[key]
 		for z in n:
 			for x in n:
-				_delta[_idx(coord.x * chunk_cells + x, coord.y * chunk_cells + z)] = arr[z * n + x]
+				_set_delta(coord.x * chunk_cells + x, coord.y * chunk_cells + z, arr[z * n + x])
 		_edited_chunks[coord] = true
 	rebuild_all()

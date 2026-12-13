@@ -59,15 +59,24 @@ func rebuild() -> void:
 	colors.resize(count)
 	heights.resize(count)
 
+	# One block with a one-vertex margin, for the normals.
+	var bw := n + 3
+	var block := world.height_block(ox - 1, oz - 1, bw, bw)
+	var src := world.source
+	var steep := src.steep_colour()
 	for z in n + 1:
 		for x in n + 1:
 			var i := z * (n + 1) + x
-			var h := world.vertex_height(ox + x, oz + z)
-			var nrm := world.vertex_normal(ox + x, oz + z)
+			var b := (z + 1) * bw + x + 1
+			var h := block[b]
+			var nrm := Vector3(block[b - 1] - block[b + 1], 2.0 * TerrainWorld.CELL_SIZE, block[b - bw] - block[b + bw]).normalized()
 			heights[i] = h
 			verts[i] = Vector3(x, h, z) * TerrainWorld.CELL_SIZE
 			normals[i] = nrm
-			colors[i] = _color_for(h, nrm, world.vertex_delta(ox + x, oz + z), world.vertex_biome(ox + x, oz + z))
+			var c := src.ground_colour(world.vertex_biome(ox + x, oz + z), h)
+			# Steep ground shows the steep colour; edited ground shows bare dirt.
+			c = c.lerp(steep, smoothstep(0.75, 0.6, nrm.y))
+			colors[i] = c.lerp(DIRT, clampf(absf(world.vertex_delta(ox + x, oz + z)) / 0.25, 0.0, 1.0))
 
 	var indices := PackedInt32Array()
 	indices.resize(n * n * 6)
@@ -147,17 +156,3 @@ func _build_water(n: int, ox: int, oz: int) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_water.mesh = mesh
-
-
-func _color_for(h: float, nrm: Vector3, delta: float, biome: int) -> Color:
-	var c := GRASS.lerp(DRY_GRASS, clampf((h - 12.0) / 14.0, 0.0, 1.0))
-	if biome == WorldData.Biome.LAKE or biome == WorldData.Biome.RIVER:
-		c = MUD
-	elif biome >= 0:
-		c = WorldData.BIOME_COLOURS[biome]
-	elif h < 1.2:
-		c = SAND
-	# Steep ground shows rock; edited ground shows bare dirt.
-	c = c.lerp(ROCK, smoothstep(0.75, 0.6, nrm.y))
-	c = c.lerp(DIRT, clampf(absf(delta) / 0.25, 0.0, 1.0))
-	return c
