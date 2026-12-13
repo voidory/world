@@ -564,7 +564,7 @@ func _opening(o: Dictionary) -> void:
 			_box(Vector3(b0, ya, a0), Vector3(b1, yb, a1), m, clip)
 	if o["type"] == "doorgang":
 		return
-	if o["type"] in DOOR_MODELS and o["wall"] in ["front", "back"] and props.has(o["type"]):
+	if o["type"] in DOOR_MODELS and o["wall"] in ["front", "back"] and props.has(o["type"]) and clip > y1 + 0.4:
 		var size: Vector2 = DOOR_MODELS[o["type"]]
 		var dn := props.instance(o["type"])
 		dn.scale = Vector3((r.y - r.x) / size.x, (y1 - y0) / size.y, 1.0)
