@@ -3,10 +3,11 @@
 A calm 3D construction game prototype in **Godot 4.6**, about interior and
 exterior design. You travel between towns on one continuous island, find
 clients, take commissions and trade. It starts in the Dutch Republic, c.
-1650–1680, and teaches real design history as you play. So far the world, the
-terrain editing and the art direction exist (`lookdev/`, with a mockup of one
-commission in `lookdev/mockup/`); the building and commission systems come
-next.
+1650–1680, and teaches real design history as you play. So far: the island
+and its terrain editing, the art direction (`lookdev/`), furnishing a room
+(phase 1), renovating a whole house (phase 2), and a short career of
+commissions and spec houses with taste that moves year by year (phase 3).
+Towns on the island come next.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the design decisions so far.
 
@@ -97,8 +98,9 @@ xvfb-run -a godot --path . -s tools/proto_shot.gd -- /tmp/out ui -24.5
 ## Renovation (phase 2)
 
 `scenes/renovation.tscn` is the next step of the loop: Hendrick Jansz Mol, a
-(fictional) grain merchant, has bought a house of c. 1600 on the
-Warmoesstraat and wants it brought up to 1663. The whole house is worked on,
+(fictional) grain merchant, has bought a house of c. 1600 on the Oude Kade
+in Zijlmonde (a fictional port modelled on Amsterdam) and wants it brought
+up to 1663. The whole house is worked on,
 storey by storey, cut open as a diorama, or seen whole from the street.
 
 | Input | Action |
@@ -143,6 +145,47 @@ xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5 facade     #
 xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5 furnish    # a renovated room furnished
 ```
 
+## Career (phase 3)
+
+`scenes/town_board.tscn` ties the jobs into a short career. The board shows
+the year, the purse and reputation, what is talked of in each district,
+the commissions on offer, houses for sale, and the book of past work.
+Choosing a job opens its scene; finishing it comes back to the board.
+
+- **Places** are fictional, modelled on real ones: Zijlmonde on Amsterdam
+  (the Herenwal on the Herengracht, the Oude Kade on the old centre, De
+  Tuinen on the Jordaan) and Spaarnhem on Haarlem. `data/taste_1660.json`
+  says what each is modelled on.
+- **Taste** follows the documented timeline of 1660–1680: each gable,
+  window, fireplace, finish and decoration has a curve of how fashionable
+  it was, year by year, with its source. Districts lag the leading edge
+  (the Herenwal none, De Tuinen about six years). Selling a house ahead of
+  a district's taste nudges it a little along the curve, capped, and never
+  past what the sources support. Each finished job moves the year on two.
+- **Spec houses** are bought on credit (4% a year from a fictional lender;
+  the rate is flagged to check), renovated within the lender's allowance,
+  and sold unfurnished: staging is a modern practice. Buyers of the
+  district walk through, react in their own words and offer what their
+  means and the house's appeal allow. Sell, or wait a season for other
+  buyers while the interest runs. Prices are game-scaled, not historical.
+- **Commissions** pay into the same purse and reputation; the better
+  districts want a reputation before they will deal.
+
+The scenes still run on their own (`prototype.tscn`, `renovation.tscn`) as
+single commissions. The career saves to `user://career.json`.
+
+```
+scripts/career/  Taste (the timeline, districts, nudges), Market (listings,
+                 buyers, offers), Career (state, jobs, saving), TownBoard
+data/            taste_1660.json, market_1660.json,
+                 houses/huisje_1620.json (a craftsman's house, with its own
+                 usual plan)
+```
+
+```bash
+xvfb-run -a godot --path . -s tools/career_shot.gd -- /tmp/out    # a viewing and the board
+```
+
 ## Tests
 
 ```bash
@@ -166,7 +209,12 @@ rooms), the builder (every storey, the cut, gable outlines, fixture models),
 costs and undo, the judge (the old house leaves the merchant cold, a
 period renovation within budget delights him) and turning a house room into
 a room to furnish; `tests/renovation_smoke.gd` drives the renovation scene
-through the tools, the visit and furnishing. CI runs all three on every push.
+through the tools, the visit and furnishing. For the career they check the
+taste curves, district lag and nudges, the judges reading the timeline,
+listings, buyers and offers, credit and interest, selling, commissions and
+saving; `tests/career_smoke.gd` plays the loop through the board and the
+renovation scene (buy, work, view, wait, sell, then a commission). CI runs
+all four on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 

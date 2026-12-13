@@ -61,6 +61,9 @@ interface. Its tone is approved; polish continues in the milestones below.
 | Facade | Researched choices: gable type, decoration, window and door types, each dated and noted | Keeps the facade in period and teachable |
 | Renovation client | A newly rich merchant buys an old house of c. 1600 and wants it brought up to the 1660s | The renovation then *is* the history lesson (the voorhuis shrinking for a side room, the best room moving upstairs, stepped gables giving way to neck gables, leaded cross windows to casements) |
 | Judging | No pass/fail checklist: goals plus a taste fit, read as reactions in the client's voice; fee and reputation scale with satisfaction | A soft system that later carries taste drift |
+| Taste drift | Taste follows the documented timeline of 1660–1680 (a curve per feature, sourced), with each district lagging the leading edge; sales nudge a district a little along the curve, capped, never off what the sources support. The year moves on two per job | The user's answer: history first, player nudges second |
+| Places | Fictional towns and districts modelled on real ones (Zijlmonde on Amsterdam, Spaarnhem on Haarlem), each saying what it is modelled on | The user's answer; keeps the history honest without claiming real addresses |
+| Spec houses | Bought on credit, renovated within a lender's allowance, sold unfurnished to the district's buyers, who offer by their means and the house's appeal; wait a season for other buyers while interest runs | Staging is modern, so furnishing stays with commissions. Credit at 4% from a fictional lender is an estimate to check; prices are game-scaled |
 | World size | Today 1 km (1025² heights at 1 m), streamed in 32 m chunks. Several towns need about 2–3 km (proposal) | Generation and streaming scale; distant buildings will need simplified versions |
 | Player changes | Heightmap terraforming (dig trenches, level, fill) plus building. **No tunnels.** | Heightmap is enough; voxels would be a much heavier system |
 | Limits | Commissions: you change only the plot or rooms you're hired for, within the client's budget. Soil is still conserved within a plot | Protected zones and footprint locks become "everything outside the commission" |
@@ -91,7 +94,7 @@ Done:
 
 Next, in the order proposed:
 
-1. **Core loop, phase 2 (done on branch `renovation`, not merged)**: the whole
+1. **Core loop, phase 2 (done, merged)**: the whole
    house as data (`scripts/house/`, `data/building_1660.json`,
    `data/houses/`), in steps: (a) house data and builder; (b) build mode
    across storeys and outside; (c) tools for walls, openings, finishes,
@@ -112,10 +115,17 @@ Next, in the order proposed:
    the merchant's judge ignores the furniture; undo covers the building
    works only; fixture proportions are estimated from paintings, not
    measured.
-   **Phase 3**: a spec house to fit out and sell,
-   reputation, and taste that drifts within the period by town and
-   district (sped up for a short loop). Then decide whether the loop is
-   fun before towns.
+   **Phase 3 (done on branch `spec-house`, not merged)**: (a) the taste
+   timeline, fictional towns and districts, judges reading taste by
+   district and year; (b) the market (listings, buyers, offers, credit)
+   and the career state; (c) the town board; (d) spec houses in the
+   renovation scene. Known limits of phase 3: the economy is untuned
+   (fixing a cheap fault, like the craftsman's missing hearth, can make
+   60% on the price); two commissions only, and they don't come back;
+   no new listings appear as the years pass; the board is a page of
+   cards, not a place; the furnishing judge (the widow) ignores the
+   timeline; the career has one save slot. Next: play the loop and
+   decide whether it is fun before towns.
 2. **Towns and roads**: grow the island, choose town sites from the terrain
    (river mouths, lake shores, confluences, hills), lay out roads with bridges
    between them, and mark each town's area and plots.
@@ -151,9 +161,10 @@ Alongside, as an art track:
 - **Research accuracy**: facts the game states (inventories, dates, prices)
   need checking against sources before they ship; some mockup details are
   from memory and flagged in `MOCKUP.md`.
-- **Taste drift** (phase 3): what moves a district's taste towards the
-  player's designs, how fast, and how far it may move from the period's
-  documented taste before it stops teaching history.
+- **Taste curves**: the yearly values in `data/taste_1660.json` are the
+  game's reading of the sources, not measurements. Dates of first
+  appearance are the firmest part; the shapes between them are estimates
+  to check against dated house surveys.
 - **Scope**: one town done properly plus two or three villages to start, and
   more only when the generator and kits make them cheap.
 - **Travel**: how the player gets around (on foot, cart, boat) and whether

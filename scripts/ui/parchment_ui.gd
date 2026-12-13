@@ -93,6 +93,7 @@ func button(text: String, parent: Control, primary := false) -> Button:
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
 	b.add_theme_color_override("font_pressed_color", fc)
+	b.add_theme_color_override("font_disabled_color", Color(INK, 0.45))
 	parent.add_child(b)
 	return b
 

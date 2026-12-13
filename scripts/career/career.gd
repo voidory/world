@@ -167,12 +167,16 @@ func sell(offer: float, appeal: float, house: HouseData) -> Dictionary:
 	purse += gain
 	reputation += rep
 	var l := market.listing(job["listing"])
-	history.append({"year": sold_year, "what": "Sold %s" % String(l.get("title", "a house")).to_lower(), "money": gain, "reputation": rep})
+	history.append({"year": sold_year, "what": "Sold %s" % _lower_first(String(l.get("title", "a house"))), "money": gain, "reputation": rep})
 	var out := {"offer": offer, "owed": owed, "gain": gain, "reputation": rep, "nudge": float(nudges[d]) - before, "district": d}
 	job = {}
 	year = sold_year
 	save()
 	return out
+
+
+static func _lower_first(t: String) -> String:
+	return t.substr(0, 1).to_lower() + t.substr(1)
 
 
 # -- saving --------------------------------------------------------------------------------

@@ -86,6 +86,18 @@ func standing(group: String, id: String, year: float) -> String:
 	return "going out" if later < v - 0.1 else "accepted"
 
 
+## The most fashionable choice of a kind (gable, window, ...) at a year.
+func best(group: String, year: float) -> String:
+	var top := ""
+	var top_v := -1.0
+	for k in data["features"].get(group, {}):
+		var v := value(group, k, year)
+		if v > top_v:
+			top = k
+			top_v = v
+	return top
+
+
 ## The fashion of a house at a year, 0..1: its gable, the front's windows,
 ## the fireplaces in lived rooms, wall and floor finishes, the front's
 ## decoration. Also returns the parts, for remarks.
