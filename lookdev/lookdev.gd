@@ -401,6 +401,9 @@ func _setup_lighting() -> void:
 	# the defaults, window-jamb shadows at a grazing angle stair-step into
 	# stripes across the floor.
 	RenderingServer.directional_shadow_atlas_set_size(8192, true)
+	# Script-mode runs leave the root viewport without a positional shadow
+	# atlas, so omni and spot lights would cast no shadows at all.
+	get_root().positional_shadow_atlas_size = 4096
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	# Window shafts in the indoor fog band into stripes across the floor with
 	# the default 64 depth slices; more slices and the blur filter fix it.
