@@ -135,3 +135,75 @@ func run_view(tree: SceneTree) -> void:
 		var poly := v.gable_outline(g)
 		r.check(Geometry2D.triangulate_polygon(poly).size() > 0, "the %s outline is a simple polygon" % g)
 	v.queue_free()
+
+
+func run_renovation() -> void:
+	print("renovation")
+	var h := old_house()
+	var bad := []
+	for f in h.fixtures:
+		var p := h.fixture_problem(f)
+		if p != "":
+			bad.append("%s: %s" % [f["type"], p])
+	r.check(bad.is_empty(), "every fixture of the old house stands where it may (%s)" % str(bad))
+
+	var rs := RenovationState.new(h, 600.0)
+	# A side room off the voorhuis: a timber wall and a door.
+	r.check(rs.build_wall(0, Vector2i(12, 0), Vector2i(12, 22), "timber") == "", "build a partition across the voorhuis")
+	r.check(absf(rs.spent - 5.5 * 3.0) < 0.01, "5.5 m of timber wall costs ƒ16.5 (%.1f)" % rs.spent)
+	var door := {"s": 0, "type": "binnendeur", "wall": "p", "axis": "z", "line": 3.0, "at": 4.0}
+	r.check(rs.place_opening(door) == "", "and a door in it")
+	r.check(h.rooms(0).size() == 4, "the voorhuis is now two rooms")
+	var before := rs.spent
+	r.check(rs.place_opening({"s": 0, "type": "kruisvenster_lood", "wall": "left", "axis": "z", "line": 0.0, "at": 3.0}) != "", "a window in the party wall is refused")
+	r.check(rs.spent == before, "a refused change costs nothing")
+
+	# New windows in the old frames' places.
+	var win := -1
+	for i in h.openings.size():
+		if h.openings[i]["type"] == "kruisvenster_lood" and h.openings[i]["wall"] == "front" and int(h.openings[i]["s"]) == 0:
+			win = i
+			break
+	r.check(rs.swap_opening(win, "kruisvenster_draairaam") == "" and h.openings[win]["type"] == "kruisvenster_draairaam", "swap a leaded window for casements")
+	r.check(rs.swap_opening(win, "binnendeur") != "", "an inside door can't replace a street window")
+
+	# Finishes and uses by room.
+	var spent0 := rs.spent
+	r.check(rs.finish_room(0, Vector2i(2, 2), "floor", "marmer") == "", "lay marble in the new front room")
+	r.check(absf(rs.spent - spent0 - 3.0 * 5.5 * 6.0) < 0.01, "marble at ƒ6/m² for 16.5 m² (%.1f)" % (rs.spent - spent0))
+	r.check(h.cell_info(0, Vector2i(2, 2))["floor"] == "marmer" and h.cell_info(0, Vector2i(20, 2))["floor"] == "plavuizen", "only that room gets the floor")
+	r.check(rs.set_use(0, Vector2i(2, 2), "zijkamer") == "" and rs.room_at(0, Vector2i(2, 2))["use"] == "zijkamer", "it becomes the side room")
+
+	# Fixtures by the rules.
+	var fire_on_timber := {"s": 0, "type": "schoorsteen_klassiek", "cell": Vector2i(12, 8), "rot": 3}
+	r.check(rs.place_fixture(fire_on_timber).contains("brick"), "a fireplace against a timber wall is refused")
+	var fire := {"s": 0, "type": "schoorsteen_klassiek", "cell": Vector2i(0, 6), "rot": 3}
+	r.check(rs.place_fixture(fire) == "", "a classical chimneypiece on the party wall: %s" % rs.house.fixture_problem(fire))
+	var floating := {"s": 0, "type": "bedstede", "cell": Vector2i(4, 30), "rot": 0}
+	r.check(rs.place_fixture(floating).contains("wall"), "a box bed needs a wall behind it")
+	var on_fire := {"s": 0, "type": "bedstede", "cell": Vector2i(0, 7), "rot": 3}
+	r.check(rs.place_fixture(on_fire).contains("runs into"), "fixtures don't overlap")
+	var under_window := {"s": 0, "type": "keukenschouw", "cell": Vector2i(4, 40), "rot": 2}
+	r.check(rs.place_fixture(under_window).contains("block"), "a hearth can't block the back window")
+	rs.build_wall(1, Vector2i(0, 12), Vector2i(24, 12), "timber")
+	var stair_into_wall := {"s": 0, "type": "steektrap", "cell": Vector2i(14, 6), "rot": 0}
+	r.check(rs.place_fixture(stair_into_wall).contains("upstairs"), "a stair can't come up into a wall upstairs")
+
+	# The facade.
+	var s2 := rs.spent
+	r.check(rs.set_facade("gable", "halsgevel") == "" and h.facade["gable"] == "halsgevel", "a neck gable replaces the stepped one")
+	r.check(absf(rs.spent - s2 - 115.0) < 0.01, "a new gable costs its price plus taking the old one down (%.0f)" % (rs.spent - s2))
+
+	# Undo walks it all back.
+	var n := 0
+	while rs.can_undo():
+		rs.undo()
+		n += 1
+	var fresh := old_house()
+	r.check(rs.spent == 0.0 and rs.ledger.is_empty(), "undo returns every guilder (%d steps)" % n)
+	r.check(h.walls.size() == fresh.walls.size() and h.openings.size() == fresh.openings.size() and h.facade["gable"] == "trapgevel"
+		and h.cell_info(0, Vector2i(2, 2))["floor"] == "plavuizen", "and the house is as it was")
+
+	# The budget holds.
+	var poor := RenovationState.new(old_house(), 20.0)
+	r.check(poor.set_facade("gable", "halsgevel").contains("left"), "no neck gable on ƒ20")

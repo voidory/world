@@ -1,7 +1,8 @@
 extends SceneTree
 ## Renders the renovation scene: the house from outside and each storey cut
 ## open, for review.
-## godot --path . -s tools/house_shot.gd -- <out_dir> [yaw_deg]
+## godot --path . -s tools/house_shot.gd -- <out_dir> [yaw_deg] [ui]
+## With "ui", one shot of the ground floor mid-renovation with the interface.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -19,6 +20,11 @@ func _run() -> void:
 	root.add_child(reno)
 	for i in 3:
 		await process_frame
+	if args.size() > 2 and args[2] == "ui":
+		await _ui_shot(reno, out, yaw)
+		quit()
+		return
+	reno.ui.visible = false
 	reno.cam.yaw = deg_to_rad(yaw)
 	reno.set_exterior(true)
 	await _shoot(reno, "%s/house_outside.png" % out)
@@ -27,6 +33,35 @@ func _run() -> void:
 		reno.set_storey(s)
 		await _shoot(reno, "%s/house_storey_%d.png" % [out, s])
 	quit()
+
+
+## The ground floor part-way through: a side room partitioned off the
+## voorhuis with marble and a chimneypiece, a window being placed.
+func _ui_shot(reno: Node3D, out: String, yaw: float) -> void:
+	var t: RenovationTools = reno.tools
+	reno.cam.yaw = deg_to_rad(yaw)
+	reno.set_storey(0)
+	reno.set_mode("walls")
+	t.press(Vector3(3.0, 0, 0.1))
+	t.release(Vector3(3.0, 0, 5.4))
+	reno.set_mode("openings")
+	t.set_pick("binnendeur")
+	t.click(Vector3(3.15, 0, 4.0))
+	reno.set_mode("finishes")
+	t.set_pick("marmer", "floor")
+	t.click(Vector3(1.5, 0, 2.0))
+	reno.set_mode("rooms")
+	t.set_pick("zijkamer")
+	t.click(Vector3(1.5, 0, 2.0))
+	reno.set_mode("fixtures")
+	t.set_pick("schoorsteen_klassiek")
+	t.click(Vector3(0.6, 0, 2.0))
+	reno.set_mode("openings")
+	t.set_pick("kruisvenster_draairaam")
+	reno.ui.show_note({"kind": "opening", "id": "kruisvenster_draairaam"})
+	t._last_floor = Vector3(3.6, 0, 10.85)
+	t.refresh()
+	await _shoot(reno, "%s/reno_ui.png" % out)
 
 
 func _shoot(reno: Node3D, path: String) -> void:

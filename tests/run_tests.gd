@@ -36,6 +36,7 @@ func _run() -> void:
 	var ht = load("res://tests/house_tests.gd").new(self)
 	ht.run()
 	ht.run_view(self)
+	ht.run_renovation()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

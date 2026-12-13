@@ -377,6 +377,104 @@ func fixture_rect(f: Dictionary) -> Rect2i:
 	return Rect2i(f["cell"], size)
 
 
+## The back edge of a fixture: [axis of the wall line, line index, first and
+## last along index (exclusive)] in grid units.
+func fixture_back(f: Dictionary) -> Array:
+	var r := fixture_rect(f)
+	match int(f.get("rot", 0)) % 4:
+		1: return ["z", r.end.x, r.position.y, r.end.y]
+		2: return ["x", r.end.y, r.position.x, r.end.x]
+		3: return ["z", r.position.x, r.position.y, r.end.y]
+	return ["x", r.position.y, r.position.x, r.end.x]
+
+
+## What the wall behind a fixture is made of along its whole back: "brick"
+## (outer walls and brick partitions), "timber", or "" if there's a gap.
+func wall_behind(f: Dictionary) -> String:
+	var b := fixture_back(f)
+	var axis: String = b[0]
+	var line: int = b[1]
+	var outer := (axis == "x" and (line == 0 or line == nz())) or (axis == "z" and (line == 0 or line == nx()))
+	if outer:
+		return "brick"
+	var kind := "brick"
+	for k in range(int(b[2]), int(b[3])):
+		var here := ""
+		for w in walls_on(int(f["s"])):
+			if wall_axis(w) != axis:
+				continue
+			var a: Vector2i = w["a"]
+			var e: Vector2i = w["b"]
+			if axis == "x" and a.y == line and k >= a.x and k < e.x:
+				here = w["kind"]
+			elif axis == "z" and a.x == line and k >= a.y and k < e.y:
+				here = w["kind"]
+		if here == "":
+			return ""
+		if here == "timber":
+			kind = "timber"
+	return kind
+
+
+## Why a fixture can't stand where it is, or "".
+func fixture_problem(f: Dictionary, ignore := -1) -> String:
+	var t := fixture_type(f)
+	if t.is_empty():
+		return "Unknown fixture."
+	var s := int(f["s"])
+	var r := fixture_rect(f)
+	if r.position.x < 0 or r.position.y < 0 or r.end.x > nx() or r.end.y > nz():
+		return "It doesn't fit inside the house."
+	if t.get("stair", false) and s >= attic():
+		return "There's no floor above the attic to climb to."
+	var holes := floor_holes(s)
+	for i in range(r.position.x, r.end.x):
+		for j in range(r.position.y, r.end.y):
+			if holes.has(Vector2i(i, j)):
+				return "A stair comes up through the floor here."
+	for k in fixtures.size():
+		var o: Dictionary = fixtures[k]
+		if k == ignore or is_same(o, f) or int(o["s"]) != s:
+			continue
+		if fixture_rect(o).intersects(r):
+			return "It runs into the %s." % fixture_type(o).get("en", "fixture").to_lower()
+	var blocked := blocked_edges(s)
+	for i in range(r.position.x, r.end.x):
+		for j in range(r.position.y, r.end.y):
+			if i > r.position.x and blocked.has(Vector3i(i, j, 0)):
+				return "A wall runs through it."
+			if j > r.position.y and blocked.has(Vector3i(i, j, 1)):
+				return "A wall runs through it."
+	var needs: String = t.get("needs", "")
+	if needs != "":
+		var behind := wall_behind(f)
+		if behind == "":
+			return "It must stand with its back to a wall."
+		if needs == "brick" and behind != "brick":
+			return "A fire needs a brick wall behind it, not timber."
+	# Nothing in front of a window or door in the wall behind it.
+	var b := fixture_back(f)
+	var line := int(b[1]) * CELL
+	for o in openings_on(s):
+		if o["axis"] != b[0] or absf(float(o["line"]) - line) > 0.01:
+			continue
+		var q := opening_range(o)
+		if q.x < int(b[3]) * CELL and int(b[2]) * CELL < q.y:
+			return "It would block the %s behind it." % opening_type(o).get("en", "opening").to_lower()
+	if t.get("stair", false):
+		# The stair arrives in a room above, not inside a wall or a fixture.
+		var up := s + 1
+		var above := blocked_edges(up)
+		for i in range(r.position.x, r.end.x):
+			for j in range(r.position.y, r.end.y):
+				if (i > r.position.x and above.has(Vector3i(i, j, 0))) or (j > r.position.y and above.has(Vector3i(i, j, 1))):
+					return "A wall upstairs stands where the stair comes up."
+		for o in fixtures:
+			if int(o["s"]) == up and fixture_rect(o).intersects(r):
+				return "The %s upstairs stands where the stair comes up." % fixture_type(o).get("en", "fixture").to_lower()
+	return ""
+
+
 ## Cells on storey s with no floor because a stair rises through them.
 func floor_holes(s: int) -> Dictionary:
 	var out := {}
@@ -530,6 +628,19 @@ func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary, kit_data: Dictionary) -> HouseData:
 	var h := HouseData.new()
 	h.kit = kit_data
+	h.apply_dict(d)
+	return h
+
+
+## Replace this house's contents with a saved one (keeps the object, so
+## views holding it stay valid: undo uses this).
+func apply_dict(d: Dictionary) -> void:
+	var h := self
+	h.storeys.clear()
+	h.walls.clear()
+	h.openings.clear()
+	h.fixtures.clear()
+	h.cells.clear()
 	h.width = float(d.get("width", 6.0))
 	h.depth = float(d.get("depth", 11.0))
 	h.roof_pitch = float(d.get("roof_pitch", 55.0))
@@ -561,7 +672,6 @@ static func from_dict(d: Dictionary, kit_data: Dictionary) -> HouseData:
 				for k in ["floor", "wall", "use"]:
 					if p.has(k):
 						h.set_cell(int(p["s"]), Vector2i(i, j), k, p[k])
-	return h
 
 
 static func load_file(path: String, kit_data: Dictionary) -> HouseData:

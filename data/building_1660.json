@@ -178,7 +178,7 @@
     },
     "steektrap": {
       "name": "Steektrap", "en": "Straight stair",
-      "cells": [4, 12], "needs": "wall", "price": 20, "fashion": "plain", "stair": true,
+      "cells": [4, 12], "needs": "", "price": 20, "fashion": "plain", "stair": true,
       "date": "17th century",
       "note": "A steep straight stair along a wall, closer to a ladder than to a staircase by modern standards.",
       "source": "'Steep 17th-century stairs' in Our Lord in the Attic (Getty case study). Fairly confident."

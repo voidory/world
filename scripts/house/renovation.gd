@@ -15,6 +15,9 @@ var house: HouseData
 var view: HouseView
 var rig: LookRig
 var cam: DioramaCamera
+var state: RenovationState
+var tools: RenovationTools
+var ui: RenovationUI
 var storey := 0
 var exterior := false
 var _facing: Array = []
@@ -27,6 +30,7 @@ func _ready() -> void:
 	LookRig.setup_viewport(get_viewport())
 	kit = JSON.parse_string(FileAccess.get_file_as_string(KIT))
 	house = HouseData.load_file(START, kit)
+	state = RenovationState.new(house, 0.0)
 	view = HouseView.new(house, mats)
 	add_child(view)
 
@@ -44,7 +48,45 @@ func _ready() -> void:
 	cam.make_current()
 	rig.ink(cam)
 	cam.moved.connect(_on_camera_moved)
+
+	tools = RenovationTools.new(state, cam)
+	add_child(tools)
+	ui = RenovationUI.new(state)
+	add_child(ui)
+	state.changed.connect(_on_changed)
+	tools.hint.connect(ui.set_hint)
+	tools.focus.connect(ui.show_note)
+	tools.selected.connect(ui.show_selection)
+	ui.storey_step.connect(func(d: int): set_storey(storey + d))
+	ui.outside_toggled.connect(func(): set_exterior(not exterior))
+	ui.mode_changed.connect(set_mode)
+	ui.picked.connect(_on_picked)
+	ui.undo_pressed.connect(state.undo)
 	set_storey(0)
+
+
+func set_mode(m: String) -> void:
+	ui.set_mode(m)
+	tools.set_mode(m)
+	if m == "facade" and not exterior:
+		set_exterior(true)
+	elif m != "facade" and exterior:
+		set_storey(storey)
+
+
+func _on_picked(id: String, key: String) -> void:
+	if key == "gable" or key == "decor":
+		if id != "":
+			ui.set_hint(state.set_facade(key, id))
+		return
+	tools.set_pick(id, key if key in ["floor", "wall"] else "")
+	if tools.mode == "walls" and id != "":
+		tools.wall_kind = id
+
+
+func _on_changed() -> void:
+	rebuild()
+	tools.refresh()
 
 
 func _diorama_light() -> void:
@@ -63,6 +105,10 @@ func set_storey(s: int) -> void:
 	cam.distance = 26.0
 	cam.apply()
 	rebuild()
+	if tools:
+		tools.set_storey(storey)
+		tools.visible = true
+		ui.set_storey(storey, false)
 	storey_changed.emit(storey, exterior)
 
 
@@ -74,6 +120,9 @@ func set_exterior(on: bool) -> void:
 		cam.distance = 30.0
 		cam.apply()
 	rebuild()
+	if tools:
+		tools.visible = not on
+		ui.set_storey(storey, on)
 	storey_changed.emit(storey, exterior)
 
 
