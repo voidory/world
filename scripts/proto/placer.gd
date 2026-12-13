@@ -12,6 +12,7 @@ extends Node3D
 ## so the rules can be tested without a screen.
 
 signal hint(text: String)            # why a placement is refused, or ""
+signal verdict(state: String)        # good, warn (allowed, unusual), bad (refused), or ""
 signal picked(id: String)            # the piece in hand changed ("" = none)
 signal selected(uid: int)            # a placed piece was selected (-1 = none)
 
@@ -417,6 +418,7 @@ func show_target() -> void:
 		_ghost.visible = false
 		valid = false
 		hint.emit("")
+		verdict.emit("")
 		return
 	_ghost.visible = true
 	var why := room.can_place(held_id, target["pos"], target["rot"], target["host"], target["wall"], moving_uid)
@@ -436,6 +438,7 @@ func show_target() -> void:
 	_ghost_mat.albedo_color = col
 	_foot_mat.set_shader_parameter("tint", tint)
 	hint.emit(why if not valid else ("Allowed, but: " + advice if advice != "" else ""))
+	verdict.emit("bad" if not valid else ("warn" if advice != "" else "good"))
 
 
 func _make_ghost() -> void:

@@ -196,6 +196,27 @@ data/            taste_1660.json, market_1660.json,
 xvfb-run -a godot --path . -s tools/career_shot.gd -- /tmp/out    # a viewing and the board
 ```
 
+## Interface
+
+Every screen (furnishing, renovation, the town board, the island HUD) uses
+one panel style, `scripts/ui/game_ui.gd`, the same in every town and period:
+
+- **Type**: Instrument Sans (`assets/fonts/`, SIL Open Font License, see
+  `assets/fonts/OFL.txt`).
+- **Tone**: panels are near-white with dark text, and turn dark with light
+  text when the scene behind them is dark (a 96-pixel render of the scene
+  a few times a second; the town board, with no 3D scene, says its own).
+- **Colour**: one teal accent for headings, prices and the main button;
+  green, amber and red only for states, always with a mark: ✓ fine, !
+  allowed but unusual, ✕ not possible.
+- **Folding**: click a panel's title to fold it down to that title; the
+  game remembers it for the session.
+- **Scale**: laid out for 1280×720 and scaled to the window (1.25× at the
+  default 1600×900, 1.5× at 1080p).
+
+House pictures on the town board come from `tools/house_icons.gd`; catalogue
+pictures from `tools/prop_icons.gd` and `tools/kit_icons.gd`.
+
 ## Tests
 
 ```bash
@@ -276,7 +297,7 @@ tools/             WorldGenerator + generate_world.gd (offline world generation)
 world/             generated world_data.res and preview.png
 scripts/world/     WorldData (the generated world), main, ProtectedZone, InputSetup (default key bindings),
                    Vegetation (grass/trees per chunk), TerrainNavigation (navmesh per chunk)
-scripts/ui/        HUD
+scripts/ui/        GameUI (shared panel style, folding cards, tone that follows the scene), HUD
 tests/             headless test suite, screenshot tool
 ```
 

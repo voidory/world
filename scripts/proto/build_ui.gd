@@ -1,7 +1,6 @@
 class_name BuildUI
-extends ParchmentUI
-## The build-mode interface over the diorama, in the mockup's parchment
-## style: the commission card (goals and budget), a style note that teaches
+extends GameUI
+## The furnishing interface over the diorama: the commission card (goals and budget), a style note that teaches
 ## one true thing about the piece in hand, the catalogue strip, the room's
 ## readout, and the visit: invite the client and hear what she says.
 
@@ -19,12 +18,12 @@ var client: Dictionary
 var _ui: Control
 var _goals: VBoxContainer
 var _spent: Label
-var _note_card: PanelContainer
 var _note_title: Label
 var _note_meta: Label
 var _note_text: Label
 var _note_source: Label
 var _note_hint: Label
+var _hint_mark: Label
 var _bars := {}
 var _cat_row: HBoxContainer
 var _tabs: HBoxContainer
@@ -36,6 +35,8 @@ var _visit: PanelContainer
 ## Offer a way back to the town board when the job ends.
 var to_town := false
 var _visit_box: VBoxContainer
+var _strip_box: Control
+var _right_box: VBoxContainer
 
 
 func _init(state: RoomState, place: Placer, who: Dictionary) -> void:
@@ -51,15 +52,15 @@ func _ready() -> void:
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ui)
 	_top_bar()
-	_commission()
-	_note()
-	_readout()
 	_strip()
+	_left()
+	_note()
 	_selection()
 	_visit_card()
 	room.changed.connect(refresh)
 	placer.picked.connect(_on_picked)
 	placer.hint.connect(_on_hint)
+	placer.verdict.connect(_on_verdict)
 	placer.selected.connect(_on_selected)
 	_show_category(room.cat.categories()[0])
 	refresh()
@@ -72,14 +73,33 @@ func _top_bar() -> void:
 	var top := card(_ui)
 	top.position = Vector2(18, 14)
 	var tb := HBoxContainer.new()
-	tb.add_theme_constant_override("separation", 18)
+	tb.add_theme_constant_override("separation", 14)
 	top.add_child(tb)
-	label(String(client.get("room", "Voorhuis")).to_upper(), 15, INK, tb, true)
-	label("%s  ·  %d" % [client.get("address", ""), int(client.get("year", 1663))], 15, Color(INK, 0.75), tb, false, true)
-	label("◆ Furnish", 15, OXBLOOD, tb, true)
-	for m in ["Walls", "Floors", "Light"]:
-		label(m, 15, Color(INK, 0.35), tb).tooltip_text = "Coming with the renovation tools"
+	label("FURNISHING", 12, ACCENT, tb, true)
+	label(String(client.get("room", "Voorhuis")), 15, TEXT, tb, true)
+	label("%s  ·  %d" % [client.get("address", ""), int(client.get("year", 1663))], 15, Color(TEXT, 0.7), tb)
 	_mode_btn = button("", tb)
+	# How the room stands, always in view.
+	for m in [["propriety", "Propriety"], ["comfort", "Comfort"], ["light", "Light"]]:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 6)
+		tb.add_child(hb)
+		label(m[1], 12, Color(TEXT, 0.7), hb).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(56, 7)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		# Mid grey track and the accent fill read on light and dark panels alike.
+		var bgs := StyleBoxFlat.new()
+		bgs.bg_color = Color(0.5, 0.52, 0.55, 0.28)
+		bgs.set_corner_radius_all(4)
+		var fgs := StyleBoxFlat.new()
+		fgs.bg_color = ACCENT.lightened(0.1)
+		fgs.set_corner_radius_all(4)
+		bar.add_theme_stylebox_override("background", bgs)
+		bar.add_theme_stylebox_override("fill", fgs)
+		hb.add_child(bar)
+		_bars[m[0]] = bar
 	_mode_btn.pressed.connect(func() -> void:
 		placer.grid = not placer.grid
 		_update_mode())
@@ -91,98 +111,76 @@ func _update_mode() -> void:
 	_mode_btn.tooltip_text = "Grid: 25 cm steps and quarter turns. Free: follow the mouse, 15° turns, back up to walls."
 
 
-func _commission() -> void:
-	var brief := card(_ui, 300)
-	brief.position = Vector2(18, 70)
-	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 6)
-	brief.add_child(bv)
-	label("COMMISSION", 12, OXBLOOD, bv, true)
-	label(client["name"], 20, INK, bv, true)
-	label(client.get("about", ""), 13, Color(INK, 0.75), bv, false, true, 268)
+func _left() -> void:
+	var col := side_column(_ui, Vector2(18, 74), _strip_box)
+	var bv := fold_card(col, "Commission", 300, "build_commission")
+	label(client["name"], 19, TEXT, bv, true)
+	label(client.get("about", ""), 12, Color(TEXT, 0.75), bv, false, true, 268)
 	rule(bv)
-	label("“%s”" % client["quote"], 14, INK, bv, false, true, 268)
+	label("“%s”" % client["quote"], 13, TEXT, bv, false, true, 268)
 	rule(bv)
 	_goals = VBoxContainer.new()
-	_goals.add_theme_constant_override("separation", 3)
+	_goals.add_theme_constant_override("separation", 2)
 	bv.add_child(_goals)
 	rule(bv)
 	var budget := HBoxContainer.new()
 	bv.add_child(budget)
-	label("Spent", 13, Color(INK, 0.7), budget, false, true)
+	label("Spent", 13, Color(TEXT, 0.7), budget)
 	_spacer(budget)
-	_spent = label("", 14, INK, budget, true)
-	var inv := button("Invite the widow to see it", bv, true)
-	inv.pressed.connect(func() -> void: invite_pressed.emit())
+	_spent = label("", 14, TEXT, budget, true)
+	button("Invite %s to see it" % String(client.get("short", String(client["name"]).split(" ")[0])), bv, true).pressed.connect(
+		func() -> void: invite_pressed.emit())
 
 
 func _note() -> void:
-	_note_card = card(_ui, 312)
-	_note_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_note_card.position = Vector2(get_viewport().get_visible_rect().size.x - 330, 70)
-	var nv := VBoxContainer.new()
-	nv.add_theme_constant_override("separation", 6)
-	_note_card.add_child(nv)
-	label("STYLE NOTE", 12, DELFT, nv, true)
-	_note_title = label("", 19, INK, nv, true)
-	_note_meta = label("", 12, Color(INK, 0.7), nv, false, true, 280)
-	_note_text = label("", 14, INK, nv, false, false, 280)
-	_note_source = label("", 11, Color(INK, 0.6), nv, false, true, 280)
-	rule(nv)
-	_note_hint = label("", 13, OXBLOOD, nv, false, true, 280)
-
-
-func _readout() -> void:
-	var rd := card(_ui, 232)
-	var vs := get_viewport().get_visible_rect().size
-	rd.position = Vector2(vs.x - 250, vs.y - 262)
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 4)
-	rd.add_child(rv)
-	for m in [["propriety", "Propriety", DELFT], ["comfort", "Comfort", OXBLOOD], ["light", "Light", OCHRE]]:
-		var hb := HBoxContainer.new()
-		rv.add_child(hb)
-		label(m[1], 13, INK, hb).custom_minimum_size = Vector2(78, 0)
-		var bar := ProgressBar.new()
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(130, 8)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var bgs := StyleBoxFlat.new()
-		bgs.bg_color = Color(0.42, 0.32, 0.22, 0.18)
-		bgs.set_corner_radius_all(4)
-		var fgs := StyleBoxFlat.new()
-		fgs.bg_color = m[2]
-		fgs.set_corner_radius_all(4)
-		bar.add_theme_stylebox_override("background", bgs)
-		bar.add_theme_stylebox_override("fill", fgs)
-		hb.add_child(bar)
-		_bars[m[0]] = bar
+	var box := side_column(_ui, Vector2(-348, 74), _strip_box, true)
+	box.custom_minimum_size = Vector2(330, 0)
+	_right_box = box
+	var hc := card(box, 330)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", 8)
+	hc.add_child(hrow)
+	_hint_mark = mark("", hrow)
+	_note_hint = label("", 13, TEXT, hrow, false, false, 280)
+	var nv := fold_card(box, "Style note", 330, "build_note")
+	_note_title = label("", 19, TEXT, nv, true, false, 296)
+	_note_meta = label("", 12, Color(TEXT, 0.7), nv, false, false, 296)
+	_note_text = label("", 14, TEXT, nv, false, false, 296)
+	_note_source = label("", 11, Color(TEXT, 0.6), nv, false, true, 296)
 
 
 func _strip() -> void:
-	var vs := get_viewport().get_visible_rect().size
-	var strip := card(_ui, vs.x - 36)
-	strip.position = Vector2(18, vs.y - 162)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 6)
-	strip.add_child(sv)
+	var holder := Control.new()
+	holder.anchor_top = 1.0
+	holder.anchor_bottom = 1.0
+	holder.anchor_right = 1.0
+	holder.offset_left = 18
+	holder.offset_right = -18
+	holder.offset_top = -14
+	holder.offset_bottom = -14
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(holder)
+	var box := VBoxContainer.new()
+	box.anchor_top = 1.0
+	box.anchor_bottom = 1.0
+	box.anchor_right = 1.0
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.alignment = BoxContainer.ALIGNMENT_END
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(box)
+	_strip_box = box
+	var sv := fold_card(box, "Catalogue", 0, "build_strip")
 	_tabs = HBoxContainer.new()
-	_tabs.add_theme_constant_override("separation", 14)
+	_tabs.add_theme_constant_override("separation", 6)
 	sv.add_child(_tabs)
-	label("CATALOGUE", 12, OXBLOOD, _tabs, true)
 	for c in room.cat.categories():
-		var b := LinkButton.new()
-		b.text = c
-		b.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_override("font", font(12))
-		b.add_theme_font_size_override("font_size", 12)
-		b.pressed.connect(_show_category.bind(c))
+		var b := button(c, _tabs)
+		b.toggle_mode = true
 		b.set_meta("category", c)
-		_tabs.add_child(b)
+		b.pressed.connect(_show_category.bind(c))
 	var scroll := ScrollContainer.new()
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(vs.x - 72, 92)
+	scroll.custom_minimum_size = Vector2(0, 92)
 	sv.add_child(scroll)
 	_cat_row = HBoxContainer.new()
 	_cat_row.add_theme_constant_override("separation", 10)
@@ -192,28 +190,21 @@ func _strip() -> void:
 func _show_category(c: String) -> void:
 	_category = c
 	for t in _tabs.get_children():
-		if t is LinkButton:
-			var on: bool = t.get_meta("category") == c
-			t.add_theme_color_override("font_color", OXBLOOD if on else Color(INK, 0.6))
-			t.add_theme_color_override("font_hover_color", OXBLOOD)
+		if t is Button:
+			(t as Button).set_pressed_no_signal(t.get_meta("category") == c)
 	for ch in _cat_row.get_children():
 		ch.queue_free()
 	for it in room.cat.in_category(c):
-		_cat_row.add_child(_item_cell(it))
+		_item_cell(it)
 
 
-func _item_cell(it: Dictionary) -> Control:
-	var held: bool = placer.held_id == it["id"] and placer.moving_uid < 0
+func _item_cell(it: Dictionary) -> void:
 	var cell := Button.new()
-	cell.focus_mode = Control.FOCUS_NONE
+	cell.toggle_mode = true
 	cell.custom_minimum_size = Vector2(228, 84)
-	for st in ["normal", "hover", "pressed"]:
-		var cs := StyleBoxFlat.new()
-		cs.bg_color = Color(0.9, 0.93, 0.98, 0.95) if held else (Color(1.0, 1.0, 0.97) if st == "hover" else Color(1.0, 0.98, 0.93, 0.9))
-		cs.border_color = DELFT if held else Color(0.42, 0.32, 0.22, 0.35)
-		cs.set_border_width_all(2 if held else 1)
-		cs.set_corner_radius_all(4)
-		cell.add_theme_stylebox_override(st, cs)
+	_cat_row.add_child(cell)
+	tile(cell)
+	cell.set_pressed_no_signal(placer.held_id == it["id"] and placer.moving_uid < 0)
 	cell.pressed.connect(func() -> void:
 		if placer.held_id == it["id"] and placer.moving_uid < 0:
 			placer.cancel()
@@ -237,20 +228,19 @@ func _item_cell(it: Dictionary) -> Control:
 	tv.add_theme_constant_override("separation", 0)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(tv)
-	for l in [label(it["name"], 14, INK, tv, true), label(it["en"], 11, Color(INK, 0.7), tv, false, true),
-			label(String(it["date"]), 11, Color(INK, 0.6), tv), label(money(it["price"]), 13, OXBLOOD, tv)]:
+	for l in [label(it["name"], 14, TEXT, tv, true), label(it["en"], 11, Color(TEXT, 0.7), tv, false, true),
+			label(String(it["date"]), 11, Color(TEXT, 0.6), tv), label(money(it["price"]), 13, ACCENT, tv, true)]:
 		(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return cell
 
 
 func _selection() -> void:
-	_sel_card = card(_ui)
-	var vs := get_viewport().get_visible_rect().size
-	_sel_card.position = Vector2(vs.x * 0.5 - 170, vs.y - 230)
+	# Under the hint, in the right column.
+	_sel_card = card(_right_box, 330)
+	_right_box.move_child(_sel_card, 1)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	_sel_card.add_child(hb)
-	_sel_label = label("", 14, INK, hb, true)
+	_sel_label = label("", 14, TEXT, hb, true)
 	button("Move  ·  M", hb).pressed.connect(func() -> void:
 		var uid := placer.selected_uid
 		placer.select(-1)
@@ -260,13 +250,8 @@ func _selection() -> void:
 
 
 func _visit_card() -> void:
-	_visit = card(_ui, 520)
-	var vs := get_viewport().get_visible_rect().size
-	_visit.position = Vector2(vs.x * 0.5 - 260, 90)
-	_visit_box = VBoxContainer.new()
-	_visit_box.add_theme_constant_override("separation", 8)
-	_visit.add_child(_visit_box)
-	_visit.visible = false
+	_visit = modal_card(_ui, 540)
+	_visit_box = _visit.get_meta("body")
 
 
 # -- live updates -------------------------------------------------------------------------
@@ -281,13 +266,13 @@ func refresh() -> void:
 		row.add_theme_constant_override("separation", 6)
 		_goals.add_child(row)
 		var done: bool = g["done"]
-		label("◆" if done else "◇", 13, DELFT if done else Color(INK, 0.5), row)
+		mark("good" if done else "", row)
 		var text: String = g["label"]
 		if g["need"] > 0:
 			text += "  (%d of %d)" % [mini(g["have"], g["need"]), g["need"]]
-		label(text, 14, INK if done else Color(INK, 0.7), row)
+		label(text, 14, TEXT if done else Color(TEXT, 0.7), row)
 	_spent.text = "%s of %s" % [money(room.spent()), money(room.budget)]
-	_spent.add_theme_color_override("font_color", OXBLOOD if room.spent() > room.budget * 0.9 else INK)
+	_spent.add_theme_color_override("font_color", ACCENT if room.spent() > room.budget * 0.9 else TEXT)
 	for k in _bars:
 		(_bars[k] as ProgressBar).value = float(j[k]) * 100.0
 	if _category != "":
@@ -323,6 +308,11 @@ func _on_hint(text: String) -> void:
 	_update_mode()
 
 
+func _on_verdict(state: String) -> void:
+	_hint_mark.text = MARK.get(state, "·")
+	recolor(_hint_mark, {"good": GOOD, "warn": WARN, "bad": BAD}.get(state, Color(TEXT, 0.4)))
+
+
 func _on_selected(uid: int) -> void:
 	_sel_card.visible = uid >= 0
 	if uid >= 0:
@@ -334,32 +324,31 @@ func _on_selected(uid: int) -> void:
 func show_visit(j: Dictionary) -> void:
 	for c in _visit_box.get_children():
 		c.queue_free()
-	label("THE VISIT", 12, OXBLOOD, _visit_box, true)
+	label("THE VISIT", 12, ACCENT, _visit_box, true)
 	var sat: float = j["satisfaction"]
 	var verdict := "She is delighted." if sat > 0.8 else ("She is pleased." if sat > 0.6 else ("She is polite, no more." if sat > 0.4 else "She is not pleased."))
-	label(client["name"], 19, INK, _visit_box, true)
-	label(verdict, 15, Color(INK, 0.8), _visit_box, false, true)
+	label(client["name"], 19, TEXT, _visit_box, true)
+	label(verdict, 15, Color(TEXT, 0.8), _visit_box, false, true)
 	rule(_visit_box)
 	for r: Dictionary in j["reactions"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		_visit_box.add_child(row)
-		var tone: String = r["tone"]
-		label("+" if tone == "good" else ("−" if tone == "bad" else "·"), 15, DELFT if tone == "good" else (OXBLOOD if tone == "bad" else Color(INK, 0.6)), row, true)
+		reaction_mark(r, row)
 		# Her own words in italics and quotes; the narrator's plain.
 		var voice: bool = r.get("voice", false)
-		label("“%s”" % r["text"] if voice else r["text"], 14, INK, row, false, voice, 460)
+		label("“%s”" % r["text"] if voice else r["text"], 14, TEXT, row, false, voice, 460)
 	var missing: Array[String] = []
 	for g: Dictionary in j["goals"]:
 		if not g["done"]:
 			missing.append(String(g["label"]).to_lower() + ("  (%d of %d)" % [g["have"], g["need"]] if g["need"] > 0 else ""))
 	if not missing.is_empty():
 		rule(_visit_box)
-		label("She still misses: " + "; ".join(missing) + ".", 14, OXBLOOD, _visit_box, false, true, 488)
+		label("She still misses: " + "; ".join(missing) + ".", 14, WARN, _visit_box, false, true, 488)
 	rule(_visit_box)
 	var money_row := HBoxContainer.new()
 	_visit_box.add_child(money_row)
-	label("Fee  %s     Reputation  %+d" % [money(j["fee"]), int(round(j["reputation"]))], 15, INK, money_row, true)
+	label("Fee  %s     Reputation  %+d" % [money(j["fee"]), int(round(j["reputation"]))], 15, TEXT, money_row, true)
 	_spacer(money_row)
 	button("Keep working", money_row).pressed.connect(func() -> void:
 		_visit.visible = false
@@ -376,16 +365,16 @@ func hide_visit() -> void:
 func show_done(fee: float, rep: float, purse: float, reputation: float) -> void:
 	for c in _visit_box.get_children():
 		c.queue_free()
-	label("COMMISSION COMPLETE", 12, OXBLOOD, _visit_box, true)
-	label("The widow Corsten's voorhuis", 19, INK, _visit_box, true)
-	label("She paid %s. Word of the work goes round the Herenwal (reputation %+d)." % [money(fee), int(round(rep))], 14, INK, _visit_box, false, false, 488)
+	label("COMMISSION COMPLETE", 12, ACCENT, _visit_box, true)
+	label("The widow Corsten's voorhuis", 19, TEXT, _visit_box, true)
+	label("She paid %s. Word of the work goes round the Herenwal (reputation %+d)." % [money(fee), int(round(rep))], 14, TEXT, _visit_box, false, false, 488)
 	rule(_visit_box)
-	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, INK, _visit_box, true)
+	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, TEXT, _visit_box, true)
 	if to_town:
 		var row := HBoxContainer.new()
 		_visit_box.add_child(row)
 		_spacer(row)
 		button("Back to the town", row, true).pressed.connect(func() -> void: town_pressed.emit())
 	else:
-		label("Run the town board (scenes/town_board.tscn) for the whole game: commissions, houses to buy and sell, and taste that moves year by year.", 13, Color(INK, 0.7), _visit_box, false, true, 488)
+		label("Run the town board (scenes/town_board.tscn) for the whole game: commissions, houses to buy and sell, and taste that moves year by year.", 13, Color(TEXT, 0.7), _visit_box, false, true, 488)
 	_visit.visible = true

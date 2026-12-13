@@ -1,6 +1,7 @@
 {
   "weduwe_corsten": {
     "name": "Weduwe Aeltje Corsten",
+    "short": "the widow",
     "about": "A merchant's widow, keeping her late husband's house",
     "room": "Voorhuis",
     "address": "Herenwal, Zijlmonde",
@@ -36,6 +37,7 @@
   },
   "koopman_mol": {
     "name": "Hendrick Jansz Mol",
+    "short": "Mol",
     "about": "A grain merchant risen in the Baltic trade, new to the street. A fictional client.",
     "house": "res://data/houses/oude_huis_1600.json",
     "address": "Oude Kade, Zijlmonde",

@@ -11,6 +11,8 @@ extends Node3D
 
 signal plan_shown(on: bool)
 signal hint(text: String)
+## What the thing in hand would be: good, warn (allowed, unusual), bad (refused), or "".
+signal verdict(state: String)
 ## What the pointer is over or what is picked, for the style note:
 ## {"kind": "opening"|"fixture"|"finish"|"use"|..., "id": String, ...}.
 signal focus(info: Dictionary)
@@ -288,6 +290,7 @@ func take_out() -> void:
 
 
 func _update(p: Vector3) -> void:
+	verdict.emit("")
 	_ghost.visible = false
 	if _model_ghost:
 		_model_ghost.visible = false
@@ -315,6 +318,11 @@ func _show(lo: Vector3, hi: Vector3, ok: bool, col := Color(0, 0, 0, 0)) -> void
 	_ghost.position = (lo + hi) * 0.5
 	_ghost_mat.albedo_color = col if col.a > 0.0 else (Color(0.3, 0.7, 0.35, 0.45) if ok else Color(0.85, 0.2, 0.15, 0.45))
 	_ghost.visible = true
+	if col.a > 0.0:
+		if col.is_equal_approx(ADVICE):
+			verdict.emit("warn")
+	else:
+		verdict.emit("good" if ok else "bad")
 
 
 func _wall_ghost(p: Vector3) -> void:

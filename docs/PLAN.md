@@ -52,7 +52,7 @@ interface. Its tone is approved; polish continues in the milestones below.
 | Art direction | "Toy toon", like a high-end dolls' house: toon colour and banded direct light, tactile materials (clearcoat glints, velvet sheen, light through wax and leaves, clay micro-texture), bevelled furniture edges, silhouette-only ink lines, procedural surface detail | Detailed but not realistic; 17th-c. Dutch dolls' houses (Oortman, Brandt) make it fit the period |
 | Lighting | Physically motivated light in a cartoon world: sun through windows, candles and fires with shadows; bounced light from runtime VoxelGI per house, re-baked when a build is committed (about 0.5 s on a software renderer) | "Realistic in the cartoon sense when you stand in it". SDFGI was too dark indoors; at most a few VoxelGI volumes are visible at once, which suits one house at a time |
 | Build-mode view | Diorama: cut away everything above the room, high narrow lens (about 32°), depth of field, dark section caps on cut walls | Reads like a dolls' house; it's also where the materials show best |
-| Interface | Parchment and ink panels: client brief with a checklist and budget, a catalogue of dated period pieces with prices in guilders, a "style note" that teaches one true thing | Set by the mockup; keeps the teaching inside the play |
+| Interface | One neutral panel style for every town and period (`GameUI`): Instrument Sans, near-white panels that turn dark over a dark scene, one teal accent plus state colours that always carry a mark (✓ fine, ! allowed but unusual, ✕ not possible). Panels fold to their title; the interface scales with the window from a 1280×720 base. English for the interface, period terms only in the content (piece names, room names, notes) | The user's answers in the UI polish round: panels stay constant and readable whatever the setting; the teaching sits in the content, not the chrome. (Replaced the mockup's parchment-and-ink panels) |
 | Props | Modelled in Blender from Python (`tools/props/`), one documented function per researched piece; exported as glTF and re-shaded with the toy materials at load | No modelling experience needed to add or change a piece; bevels, turnings and mouldings beat the code-built mockup props |
 | Commissions | Full renovation in stages: furnish first (phase 1), then walls, doors, windows, finishes and fixtures (phase 2), then spec houses to sell (phase 3) | Answers to the pre-build questions |
 | Placement | Grid (25 cm, quarter turns) or free (15° turns, backs up to walls), toggled with G | Both, by toggle |
@@ -88,7 +88,7 @@ Done:
 - **Core loop, phase 1 (furnishing)**: `scenes/prototype.tscn`. The
   widow's voorhuis as a diorama with a camera-following section cut;
   a 25-piece researched catalogue modelled in Blender; grid/free
-  placement with wall, chimney-breast and host rules; the parchment
+  placement with wall, chimney-breast and host rules; the build-mode
   interface; the widow's visit with reactions in her voice, fee and
   reputation.
 

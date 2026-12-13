@@ -43,8 +43,21 @@ func _run() -> void:
 	ct.run_taste()
 	ct.run_market()
 	ct.run_advice()
+	test_ui_scripts_load()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+## Every interface script compiles: the smoke runs build the screens, but
+## the island HUD has no smoke run, and a parse error in the shared base
+## would otherwise surface only as "class not found" further on.
+func test_ui_scripts_load() -> void:
+	for p in ["res://scripts/ui/game_ui.gd", "res://scripts/proto/build_ui.gd", "res://scripts/house/renovation_ui.gd",
+			"res://scripts/career/town_board.gd", "res://scripts/ui/hud.gd"]:
+		var s: Script = load(p)
+		check(s != null and s.can_instantiate(), "interface script loads: %s" % p.get_file())
+	check(TownBoard.initials("Pieter Mol") == "PM" and TownBoard.initials("the widow Corsten") == "C"
+		and TownBoard.initials("Jacob van Ruysdonck") == "JR", "client initials skip lowercase words")
 
 
 func check(cond: bool, what: String) -> void:

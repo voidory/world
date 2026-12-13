@@ -99,6 +99,7 @@ func _ready() -> void:
 	add_child(ui)
 	state.changed.connect(_on_changed)
 	tools.hint.connect(ui.set_hint)
+	tools.verdict.connect(ui.set_verdict)
 	tools.focus.connect(ui.show_note)
 	tools.selected.connect(ui.show_selection)
 	ui.storey_step.connect(func(d: int): set_storey(storey + d))
@@ -267,6 +268,8 @@ func furnish_at(p: Vector3) -> String:
 		pl.enabled = false
 		pl.pass_empty_clicks = true
 		add_child(pl)
+		pl.hint.connect(ui.set_hint)
+		pl.verdict.connect(ui.set_verdict)
 		rs.changed.connect(_on_furniture_changed)
 		furnished[key] = {"spec": spec, "state": rs, "view": fv, "placer": pl, "s": storey}
 		_share_purse()
