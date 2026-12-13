@@ -126,7 +126,9 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 	var fp: Dictionary = spec.fixture("fireplace")
 	if not fp.is_empty():
 		var rect: Rect2 = fp["rect"]
-		var front := Vector2(rect.end.x, rect.get_center().y)
+		var n := RoomSpec.wall_normal(fp.get("wall", "left"))
+		var rc := rect.get_center()
+		var front := rc + n * (absf(n.x) * rect.size.x + absf(n.y) * rect.size.y) * 0.5
 		for c in chairs:
 			if Vector2(c["pos"].x, c["pos"].z).distance_to(front) < 1.7:
 				hearth = true
@@ -205,7 +207,7 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 	for x in r:
 		if x.is_empty():
 			continue
-		reactions.append({"id": x[0], "tone": x[1], "text": lines.get(x[0], GENERIC[x[0]])})
+		reactions.append({"id": x[0], "tone": x[1], "text": lines.get(x[0], GENERIC[x[0]]), "voice": lines.has(x[0])})
 	return {
 		"propriety": propriety, "comfort": comfort, "light": light,
 		"levels": levels, "fit": fit, "satisfaction": sat,

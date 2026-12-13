@@ -32,6 +32,7 @@ func _run() -> void:
 	test_catalogue()
 	test_placement_rules()
 	test_judge()
+	test_placer()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -731,13 +732,15 @@ func test_placement_rules() -> void:
 	check(t > 0, "a table stands by the window")
 	check(room.add("turks_tapijt", Vector3(2.2, 0.76, 1.4), 0.0, t) > 0, "the carpet goes on the table")
 	check(room.add("turks_tapijt", Vector3(2.2, 0.76, 1.4), 0.0, t) < 0, "only one carpet per table")
-	var k := room.add("kussenkast", Vector3(4.4, 0, 6.6), PI)
+	var k := room.add("kussenkast", Vector3(1.6, 0, 6.6), PI)
 	check(k > 0, "the cupboard stands against the back wall")
-	check(room.add("kastgarnituur", Vector3(4.4, 2.0, 6.6), PI, k) > 0, "porcelain goes on top of the cupboard")
+	check(room.add("kussenkast", Vector3(4.2, 0, 6.6), PI) < 0 and room.last_error.contains("door"), "the back doorway must stay clear")
+	check(room.add("kastgarnituur", Vector3(1.6, 2.0, 6.6), PI, k) > 0, "porcelain goes on top of the cupboard")
 	check(room.add("schilderij_landschap", Vector3(1.25, 2.0, 0.0), 0.0, -1, "street") < 0, "no picture over a window")
-	check(room.add("schilderij_landschap", Vector3(5.6, 1.9, 3.0), 0.0, -1, "right") > 0, "a picture hangs on the side wall")
-	check(room.add("wandkaart", Vector3(0.0, 1.9, 3.8), 0.0, -1, "left") < 0, "nothing hangs behind the chimney breast")
-	check(room.add("schilderij_zeegezicht", Vector3(0.62, 2.7, 3.85), 0.0, -1, "hood") > 0, "a seascape hangs on the chimney breast")
+	check(room.add("schilderij_landschap", Vector3(0.0, 1.9, 3.0), 0.0, -1, "left") > 0, "a picture hangs on the side wall")
+	check(room.add("wandkaart", Vector3(5.6, 1.9, 3.5), 0.0, -1, "right") < 0, "nothing hangs behind the chimney breast")
+	check(room.add("schilderij_zeegezicht", Vector3(5.1, 2.7, 3.5), 0.0, -1, "hood") > 0, "a seascape hangs on the chimney breast")
+	check(room.add("spaanse_stoel", Vector3(5.0, 0, 3.5), 0.0) < 0, "nothing stands in the hearth")
 	var before := room.spent()
 	var refund := room.remove(k)
 	check(is_equal_approx(refund, 90 + 35) and is_equal_approx(room.spent(), before - 125), "removing the cupboard refunds it and its porcelain")
@@ -757,15 +760,16 @@ func test_judge() -> void:
 	for x in [1.7, 2.7]:
 		good.add("spaanse_stoel", Vector3(x, 0, 2.45), 0.0)  # drawn up to the table, facing it
 	for z in [4.2, 5.0]:
-		good.add("spaanse_stoel", Vector3(5.35, 0, z), RoomSpec.facing_from_wall("right"))
-	good.add("spaanse_stoel", Vector3(0.95, 0, 3.6), RoomSpec.facing_from_wall("left"))
-	good.add("stoof", Vector3(1.1, 0, 3.0), 0.0)
-	var k := good.add("kussenkast", Vector3(4.2, 0, 6.6), PI)
-	good.add("kastgarnituur", Vector3(4.2, 2.0, 6.6), PI, k)
-	good.add("schilderij_landschap", Vector3(5.6, 1.9, 2.0), 0.0, -1, "right")
-	good.add("schilderij_portret", Vector3(5.6, 1.8, 3.2), 0.0, -1, "right")
-	good.add("schilderij_zeegezicht", Vector3(0.62, 2.7, 3.85), 0.0, -1, "hood")
-	good.add("wandkaart", Vector3(3.0, 2.0, 7.0), 0.0, -1, "back")
+		good.add("spaanse_stoel", Vector3(0.25, 0, z), RoomSpec.facing_from_wall("left"))
+	good.add("spaanse_stoel", Vector3(4.25, 0, 3.6), RoomSpec.facing_from_wall("right"))
+	good.add("stoof", Vector3(4.1, 0, 3.0), 0.0)
+	var k := good.add("kussenkast", Vector3(1.6, 0, 6.6), PI)
+	good.add("kastgarnituur", Vector3(1.6, 2.0, 6.6), PI, k)
+	good.add("schilderij_landschap", Vector3(5.6, 1.9, 1.4), 0.0, -1, "right")
+	good.add("schilderij_portret", Vector3(5.6, 1.8, 5.6), 0.0, -1, "right")
+	good.add("schilderij_zeegezicht", Vector3(5.1, 2.7, 3.5), 0.0, -1, "hood")
+	good.add("wandkaart", Vector3(0.0, 2.0, 2.4), 0.0, -1, "left")
+	check(good.pieces.size() == 14, "every piece of the good room was placed (%d)" % good.pieces.size())
 	var g := Judge.judge(good, client)
 	var ids := []
 	for x in g["reactions"]:
@@ -775,8 +779,8 @@ func test_judge() -> void:
 	check(g["satisfaction"] > 0.7, "a well-furnished voorhuis pleases her (%.2f)" % g["satisfaction"])
 
 	var adrift := proto_room()
-	for x in [1.5, 2.5, 3.5, 4.5]:
-		adrift.add("spaanse_stoel", Vector3(x, 0, 3.6), 0.7)
+	for x in [0.7, 1.75, 2.8, 3.85, 4.9]:
+		adrift.add("spaanse_stoel", Vector3(x, 0, 1.8), 0.7)
 	var a := Judge.judge(adrift, client)
 	var aids := []
 	for x in a["reactions"]:
@@ -785,3 +789,45 @@ func test_judge() -> void:
 	check("passage_blocked" in aids, "a row of chairs across the room blocks the way through")
 	check(a["satisfaction"] < g["satisfaction"] - 0.2, "a careless room earns less than a careful one")
 	check(g["fee"] > a["fee"], "a better room earns a bigger fee (%d > %d)" % [g["fee"], a["fee"]])
+
+
+func test_placer() -> void:
+	print("placer")
+	var room := proto_room()
+	var mats := LookMaterials.new()
+	var view := FurnitureView.new(room, mats, PropLibrary.new(mats))
+	var pl := Placer.new(room, view, mats, null)
+	var down := Vector3.DOWN
+	pl.grid = true
+	var g := pl.target_for("tafel_bolpoten", Vector3(2.13, 10, 3.07), down)
+	check(g["pos"].is_equal_approx(Vector3(2.25, 0, 3.0)), "grid mode snaps to 25 cm (%s)" % g["pos"])
+	pl.grid = false
+	var f := pl.target_for("tafel_bolpoten", Vector3(2.13, 10, 3.07), down)
+	check(f["pos"].is_equal_approx(Vector3(2.13, 0, 3.07)), "free mode follows the mouse")
+	var w := pl.target_for("spaanse_stoel", Vector3(2.0, 10, 6.8), down)
+	check(is_equal_approx(w["rot"], RoomSpec.facing_from_wall("back")) and absf(w["pos"].z - (7.0 - 0.225 - 0.02)) < 0.001, "near a wall a chair backs up against it and faces the room (%s)" % w["pos"])
+	check(room.can_place("spaanse_stoel", w["pos"], w["rot"]) == "", "the snapped chair fits")
+	var hang := pl.target_for("schilderij_landschap", Vector3(2.8, 2.0, 3.5), Vector3.LEFT)
+	check(hang["wall"] == "left" and is_zero_approx(hang["pos"].x), "a picture finds the wall it is pointed at")
+	var hood := pl.target_for("schilderij_zeegezicht", Vector3(2.8, 2.7, 3.5), Vector3.RIGHT)
+	check(hood["wall"] == "hood" and hood["pos"].x > 4.9 and hood["pos"].x < 5.4, "over the fireplace it hangs on the chimney breast (%s)" % hood["pos"])
+	check(room.can_place("schilderij_zeegezicht", hood["pos"], hood["rot"], -1, "hood") == "", "and fits there")
+	var t := room.add("tafel_bolpoten", Vector3(2.2, 0, 1.6), 0.0)
+	var top := pl.target_for("tinnen_kan", Vector3(2.4, 5, 1.5), down)
+	check(top.get("host", -1) == t and is_equal_approx(top["pos"].y, 0.76), "a jug finds the table top under the mouse")
+	var cover := pl.target_for("turks_tapijt", Vector3(2.5, 5, 1.8), down)
+	check(cover.get("host", -1) == t and cover["pos"].is_equal_approx(Vector3(2.2, 0.76, 1.6)), "a carpet lies square on its table")
+	pl.pick("kist")
+	pl.target = {"pos": Vector3(4.0, 0, 5.0), "rot": 0.0, "host": -1, "wall": ""}
+	var k := pl.commit()
+	check(k > 0 and room.get_piece(k)["id"] == "kist", "committing places the piece")
+	check(view.nodes.size() == 2, "the view draws each placed piece (%d)" % view.nodes.size())
+	pl.pick_up(k)
+	pl.target = {"pos": Vector3(4.0, 0, 0.5), "rot": 0.0, "host": -1, "wall": ""}
+	check(pl.commit() < 0 and room.get_piece(k)["pos"].z == 5.0, "a refused move leaves the piece where it was")
+	pl.target = {"pos": Vector3(3.0, 0, 5.0), "rot": 0.0, "host": -1, "wall": ""}
+	check(pl.commit() == k and room.get_piece(k)["pos"].x == 3.0, "moving a piece")
+	var spent := room.spent()
+	check(is_equal_approx(pl.sell(k), 8.0) and is_equal_approx(room.spent(), spent - 8.0), "selling refunds the price")
+	view.free()
+	pl.free()

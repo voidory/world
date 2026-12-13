@@ -16,23 +16,27 @@ var wall_t := 0.35
 ## street/back walls and z for left/right walls.
 var openings: Array[Dictionary] = []
 ## Fixed features standing in the room, as floor rectangles (x0, z0, x1, z1)
-## with a name: the fireplace for now (fixtures become placeable later).
+## with a name and the wall they stand against: the fireplace for now
+## (fixtures become placeable later).
 var fixtures: Array[Dictionary] = []
 
 
 ## The 1663 voorhuis of the mockup: two tall cross windows and the street
-## door on the street wall, a door to the back room, a fireplace on the left
-## wall.
+## door on the street wall, a doorway to the back room, a hooded fireplace
+## on the right party wall.
 static func voorhuis() -> RoomSpec:
 	var r := RoomSpec.new()
 	r.openings = [
-		{"wall": "street", "kind": "window", "a": 0.55, "b": 1.95, "y0": 0.95, "y1": 3.35},
-		{"wall": "street", "kind": "window", "a": 2.45, "b": 3.85, "y0": 0.95, "y1": 3.35},
-		{"wall": "street", "kind": "door", "a": 4.35, "b": 5.3, "y0": 0.0, "y1": 2.35},
-		{"wall": "back", "kind": "door", "a": 1.2, "b": 2.1, "y0": 0.0, "y1": 2.15},
+		{"wall": "street", "kind": "window", "a": 0.6, "b": 2.0, "y0": 0.78, "y1": 3.42},
+		{"wall": "street", "kind": "window", "a": 2.45, "b": 3.85, "y0": 0.78, "y1": 3.42},
+		{"wall": "street", "kind": "door", "a": 4.4, "b": 5.3, "y0": 0.0, "y1": 2.35},
+		{"wall": "back", "kind": "door", "a": 3.7, "b": 4.62, "y0": 0.0, "y1": 2.15},
 	]
 	r.fixtures = [
-		{"name": "fireplace", "rect": Rect2(0.0, 3.0, 0.62, 1.7)},
+		# Hearth slab 0.87 deep, 2.2 along the wall; the hood above it is a
+		# hanging surface from 1.75 m up, 1.5 m wide at the top.
+		{"name": "fireplace", "wall": "right", "rect": Rect2(4.73, 2.4, 0.87, 2.2),
+			"hood": Vector2(2.75, 4.25), "hood_y": 1.75},
 	]
 	return r
 

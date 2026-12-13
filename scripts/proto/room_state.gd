@@ -200,7 +200,7 @@ func _check_wall(it: Dictionary, pos: Vector3, wall: String, ignore: int) -> Str
 			for y in [pos.y - s.y * 0.5, pos.y, pos.y + s.y * 0.5]:
 				if spec.in_opening(wall, a, y):
 					return "There's a window or door there."
-		if wall == "left":
+		if wall == spec.fixture("fireplace").get("wall", ""):
 			var hood := hood_span()
 			if hi > hood.x - 0.02 and lo < hood.y + 0.02:
 				return "The chimney breast is in front of that wall."
@@ -256,15 +256,13 @@ func _along(wall: String, pos: Vector3) -> float:
 
 
 ## The chimney breast (hood) of the fireplace, as a hanging surface: its
-## span along the left wall and its lower edge.
+## span along its wall and its lower edge.
 func hood_span() -> Vector2:
-	var f := spec.fixture("fireplace")
-	var r: Rect2 = f["rect"]
-	return Vector2(r.position.y, r.end.y)
+	return spec.fixture("fireplace").get("hood", Vector2.ZERO)
 
 
 func hood_bottom() -> float:
-	return 1.75
+	return spec.fixture("fireplace").get("hood_y", 1.75)
 
 
 static func _rect_poly(r: Rect2) -> PackedVector2Array:
