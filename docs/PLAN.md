@@ -53,7 +53,10 @@ interface. Its tone is approved; polish continues in the milestones below.
 | Lighting | Physically motivated light in a cartoon world: sun through windows, candles and fires with shadows; bounced light from runtime VoxelGI per house, re-baked when a build is committed (about 0.5 s on a software renderer) | "Realistic in the cartoon sense when you stand in it". SDFGI was too dark indoors; at most a few VoxelGI volumes are visible at once, which suits one house at a time |
 | Build-mode view | Diorama: cut away everything above the room, high narrow lens (about 32°), depth of field, dark section caps on cut walls | Reads like a dolls' house; it's also where the materials show best |
 | Interface | Parchment and ink panels: client brief with a checklist and budget, a catalogue of dated period pieces with prices in guilders, a "style note" that teaches one true thing | Set by the mockup; keeps the teaching inside the play |
-| Props | Proposal: model hero props by hand (Blender) or kitbash from a library in this style, and keep the code-built primitives for blockout | The mockup's code-built props set the tone but won't reach final quality |
+| Props | Modelled in Blender from Python (`tools/props/`), one documented function per researched piece; exported as glTF and re-shaded with the toy materials at load | No modelling experience needed to add or change a piece; bevels, turnings and mouldings beat the code-built mockup props |
+| Commissions | Full renovation in stages: furnish first (phase 1), then walls, doors, windows, finishes and fixtures (phase 2), then spec houses to sell (phase 3) | Answers to the pre-build questions |
+| Placement | Grid (25 cm, quarter turns) or free (15° turns, backs up to walls), toggled with G | Both, by toggle |
+| Judging | No pass/fail checklist: goals plus a taste fit, read as reactions in the client's voice; fee and reputation scale with satisfaction | A soft system that later carries taste drift |
 | World size | Today 1 km (1025² heights at 1 m), streamed in 32 m chunks. Several towns need about 2–3 km (proposal) | Generation and streaming scale; distant buildings will need simplified versions |
 | Player changes | Heightmap terraforming (dig trenches, level, fill) plus building. **No tunnels.** | Heightmap is enough; voxels would be a much heavier system |
 | Limits | Commissions: you change only the plot or rooms you're hired for, within the client's budget. Soil is still conserved within a plot | Protected zones and footprint locks become "everything outside the commission" |
@@ -75,14 +78,21 @@ Done:
 - **Design-tone mockup**: one researched commission, five shots and the
   build-mode interface (`lookdev/mockup/`).
 
+- **Core loop, phase 1 (furnishing)**: `scenes/prototype.tscn`. The
+  widow's voorhuis as a diorama with a camera-following section cut;
+  a 25-piece researched catalogue modelled in Blender; grid/free
+  placement with wall, chimney-breast and host rules; the parchment
+  interface; the widow's visit with reactions in her voice, fee and
+  reputation.
+
 Next, in the order proposed:
 
-1. **Core loop prototype**: one client with a brief and budget, one house,
-   a build mode (snapped walls, floors, doors, windows, a dozen furniture
-   pieces, the diorama camera), and the client checking the result against
-   the brief. The mockup's interface and the widow's commission are the
-   target, so the first brief already teaches the period. This is the biggest unknown: it decides whether
-   the game is fun and what plots and buildings towns must supply.
+1. **Core loop, phases 2 and 3**: (2) renovation in the same room:
+   interior walls and doors, windows and facade, floor and wall finishes,
+   fixtures (fireplace, box bed); (3) a spec house to fit out and sell,
+   reputation, and taste that drifts within the period by town and
+   district (sped up for a short loop). Then decide whether the loop is
+   fun before towns.
 2. **Towns and roads**: grow the island, choose town sites from the terrain
    (river mouths, lake shores, confluences, hills), lay out roads with bridges
    between them, and mark each town's area and plots.
@@ -118,14 +128,9 @@ Alongside, as an art track:
 - **Research accuracy**: facts the game states (inventories, dates, prices)
   need checking against sources before they ship; some mockup details are
   from memory and flagged in `MOCKUP.md`.
-- **New builds or renovation?** Do commissions mostly renovate existing
-  buildings, build new on empty plots, or both?
-- **How players build**: snap pieces to a grid (walls, floors, roofs), or
-  draw outlines that the game turns into walls?
-- **How strict clients are**: a must-have checklist, a taste score that never
-  fails you, or something between. Judging needs to recognise rooms (enclosed
-  space, function from furniture, style), and what it can detect limits
-  what briefs can ask for.
+- **Taste drift** (phase 3): what moves a district's taste towards the
+  player's designs, how fast, and how far it may move from the period's
+  documented taste before it stops teaching history.
 - **Scope**: one town done properly plus two or three villages to start, and
   more only when the generator and kits make them cheap.
 - **Travel**: how the player gets around (on foot, cart, boat) and whether

@@ -15,6 +15,14 @@ jobs:
       - name: Import project
         run: timeout 300 ./godot --headless --path . --import
       - name: Run tests
-        run: timeout 300 ./godot --headless --path . -s tests/run_tests.gd
+        # A script error aborts a test function without failing a check, so
+        # any script error fails the run too.
+        run: |
+          set -o pipefail
+          timeout 300 ./godot --headless --path . -s tests/run_tests.gd 2>&1 | tee tests.log
+          ! grep -q "SCRIPT ERROR" tests.log
       - name: Prototype smoke run
-        run: timeout 300 ./godot --headless --path . -s tests/proto_smoke.gd
+        run: |
+          set -o pipefail
+          timeout 300 ./godot --headless --path . -s tests/proto_smoke.gd 2>&1 | tee smoke.log
+          ! grep -q "SCRIPT ERROR" smoke.log

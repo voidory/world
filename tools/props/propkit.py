@@ -22,6 +22,7 @@ from mathutils import Matrix, Vector
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _mats.clear()
 
 
 _mats = {}

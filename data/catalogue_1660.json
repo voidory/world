@@ -229,7 +229,7 @@
       "id": "delfts_bord", "name": "Delfts bord", "en": "Delft dish",
       "category": "Small things", "kind": "small", "placement": "top",
       "price": 1, "date": "c. 1640-1680", "materials": "Tin-glazed earthenware",
-      "size": [0.3, 0.04, 0.3],
+      "size": [0.3, 0.32, 0.12],
       "tags": {"porcelain": 0.3},
       "note": "Delft's answer to Chinese porcelain: tin-glazed earthenware painted in blue, cheaper and soon everywhere.",
       "source": "Delftware production histories. Confident."

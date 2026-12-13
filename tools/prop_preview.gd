@@ -34,10 +34,19 @@ func _run() -> void:
 	root.add_child(cam)
 	rig.ink(cam)
 	for n in names:
-		var p := lib.instance(n)
+		# "a+b": b set on top of a (a carpet on its table, porcelain on a cupboard).
+		var parts := n.split("+")
+		var p := lib.instance(parts[0])
 		if p == null:
 			continue
 		root.add_child(p)
+		for k in range(1, parts.size()):
+			var top := lib.instance(parts[k])
+			if top:
+				var y := _bounds(p).end.y
+				p.add_child(top)
+				top.position.y = y
+		n = n.replace("+", "_on_")
 		var box := _bounds(p)
 		var c := box.get_center()
 		var r := box.size.length() * 0.5
@@ -79,7 +88,8 @@ func _bounds(n: Node3D) -> AABB:
 
 
 func _shot(path: String) -> void:
-	for i in 30:
+	# Temporal effects (SSIL, SSR) settle in a few frames at review sizes.
+	for i in 12:
 		await process_frame
 	root.get_texture().get_image().save_png(path)
 	print("saved ", path)

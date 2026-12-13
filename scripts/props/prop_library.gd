@@ -14,6 +14,9 @@ var mats: LookMaterials
 var _scenes := {}
 
 
+var _extra := {}
+
+
 func _init(materials: LookMaterials) -> void:
 	mats = materials
 
@@ -45,7 +48,7 @@ func _load(name: String) -> Node3D:
 		for i in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(i)
 			var mat_name := src.resource_name if src else "wood"
-			mi.set_surface_override_material(i, mats.get_mat(mat_name))
+			mi.set_surface_override_material(i, _material(mat_name))
 	return scene
 
 
@@ -59,3 +62,19 @@ static func bounds(node: Node3D) -> AABB:
 		box = b if first else box.merge(b)
 		first = false
 	return box
+
+
+## Shader by name, plus the few prop materials the house shaders lack.
+func _material(mat_name: String) -> Material:
+	if mat_name == "glass_green":
+		if not _extra.has(mat_name):
+			# Forest glass: green, clear, glossy (the toy shaders are opaque).
+			var g := StandardMaterial3D.new()
+			g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			g.albedo_color = Color(0.36, 0.55, 0.22, 0.45)
+			g.roughness = 0.05
+			g.metallic_specular = 0.8
+			g.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_extra[mat_name] = g
+		return _extra[mat_name]
+	return mats.get_mat(mat_name)

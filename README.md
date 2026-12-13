@@ -45,6 +45,55 @@ levels to the height where you started the stroke. Buildings cost **stone** and
 level the ground under them. The obelisk sits in a protected zone on the
 island's most prominent peak, so you can't dig or build there.
 
+## The build-mode prototype
+
+`scenes/prototype.tscn` runs the core loop on its own, apart from the island:
+the widow Corsten's voorhuis on the Herengracht in 1663, cut open as a
+diorama, to furnish from the 1660 catalogue and show to her. Open the scene
+and press **F6**.
+
+| Input | Action |
+| --- | --- |
+| Right mouse drag / Q · E | Orbit (walls facing you drop to the sills) |
+| Middle mouse drag / WASD | Pan |
+| Mouse wheel | Zoom |
+| Click a catalogue card | Take that piece in hand |
+| Left mouse | Place the piece in hand / select a placed piece |
+| R / Shift + wheel | Turn the piece (quarter turns on the grid, 15° free) |
+| G | Grid or free placement |
+| M / X | Move / sell back the selected piece |
+| Esc | Put the piece back / deselect |
+
+Grid mode snaps to 25 cm; free mode follows the mouse, and pieces brought
+near a wall back up against it and face the room. Pictures hang on walls
+or the chimney breast, porcelain and jugs go on tables and cupboards,
+carpets on tables (not floors, and the game says why), cushions on seats.
+A refused placement says why on the style note card, which otherwise
+teaches the history of the piece in hand.
+
+**Invite the widow** to hear what she thinks: she reacts in her own words
+to what she sees (carpet, porcelain, pictures, chairs left adrift, a blocked
+way through), and pays a fee and reputation by how pleased she is. The
+rules are in `scripts/proto/judge.gd`; the taste she judges by is in
+`data/clients_1660.json`, the pieces in `data/catalogue_1660.json`.
+
+```
+scripts/proto/   RoomSpec, RoomState (placement rules), Catalogue, Judge,
+                 HouseBuilder (shell + section cut), DioramaCamera, Placer,
+                 FurnitureView, BuildUI, prototype.gd (wires them together)
+tools/props/     the furniture, modelled in Blender from Python (propkit.py
+                 helpers, pieces.py one documented function per piece)
+assets/props/    the exported .glb files, loaded by scripts/props/prop_library.gd
+```
+
+Rebuild props with Blender 4.x (needs numpy for the glTF exporter):
+
+```bash
+blender -b -P tools/props/build.py -- kussenkast tafel_bolpoten   # or no names for all
+xvfb-run -a godot --path . -s tools/prop_preview.gd -- /tmp/out kussenkast+kastgarnituur
+xvfb-run -a godot --path . -s tools/proto_shot.gd -- /tmp/out ui -24.5
+```
+
 ## Tests
 
 ```bash
@@ -58,7 +107,11 @@ walking out of a pit), vegetation clearing and
 regrowing, the world generator (land, rivers, lakes, biomes, spawn),
 chunk streaming (load/unload, edits surviving it, teleports), navmesh chunks joining up and following edits (trenches cut paths,
 buildings are carved out), building placement and locking, and a full
-save/load round trip. CI runs them on every push.
+save/load round trip. For the build-mode prototype they check the catalogue
+data, the placement rules (walls, doors, windows, the hearth, hosts,
+budget), the judge (a careful room pleases the widow more than a careless
+one) and the placer's snapping. `tests/proto_smoke.gd` runs the whole
+prototype scene headless (place, invite, hand over). CI runs both on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 

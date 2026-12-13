@@ -124,6 +124,8 @@ func can_place(id: String, pos: Vector3, rot: float, host := -1, wall := "", ign
 			var h := get_piece(host)
 			if h.is_empty() or item_of(h)["kind"] != "table":
 				return "Turkish carpets lay on tables in Dutch homes, not on floors: too precious to walk on."
+			if item_of(h)["size_v"].x < it["size_v"].x * 0.75:
+				return "This table is too small for the carpet: it would trail on the floor."
 			for c in children_of(host):
 				if item_of(c)["kind"] == "carpet" and c["uid"] != ignore:
 					return "This table already has its carpet."
