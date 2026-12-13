@@ -2,8 +2,11 @@
 
 A calm 3D construction game prototype in **Godot 4.6**, about interior and
 exterior design. You travel between towns on one continuous island, find
-clients, take commissions and trade. So far the world and the terrain editing
-exist; the building and commission systems come next.
+clients, take commissions and trade. It starts in the Dutch Republic, c.
+1650–1680, and teaches real design history as you play. So far the world, the
+terrain editing and the art direction exist (`lookdev/`, with a mockup of one
+commission in `lookdev/mockup/`); the building and commission systems come
+next.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the design decisions so far.
 

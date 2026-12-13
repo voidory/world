@@ -7,6 +7,14 @@ designer who travels between towns on one continuous island, finds clients,
 takes commissions (rooms, houses, gardens) and trades along the way. Other
 concerns can grow later, but design stays at the centre.
 
+The game is **researched**: it teaches real interior (and some exterior)
+design history through what clients ask for, what the catalogue offers and
+short style notes. It starts in one period, the **Dutch Republic, c.
+1650–1680**, the earliest period where furnishing a home is a rich design
+problem with good sources (probate inventories, dolls' houses, genre
+paintings, surviving houses). Other periods and regions come later, likely as
+towns with their own styles.
+
 - **Exploration** is how you find work: clients, plots, shops, materials and
   styles. That's what justifies a detailed world.
 - **Travel** is frequent and part of the game, so the countryside between
@@ -25,6 +33,13 @@ streaming and editing are theme-neutral and carry over: terrain editing
 becomes garden and plot work, the generator's rivers, coasts and biomes
 choose where towns sit, and the navmesh is ready for clients and passers-by.
 
+Look development came next (`lookdev/`): the same Dutch room rendered flat,
+stylised-realistic, toon and "toy" toon in Godot, with an Unreal 5 version
+scripted for comparison. Toy toon won. Then a full mockup of one commission
+(`lookdev/mockup.gd`, sources and review log in `lookdev/MOCKUP.md`) set the
+design tone: a 1663 Amsterdam front room in five shots plus the build-mode
+interface. Its tone is approved; polish continues in the milestones below.
+
 ## Decisions so far
 
 | Decision | Choice | Why |
@@ -32,8 +47,13 @@ choose where towns sit, and the navmesh is ready for clients and passers-by.
 | Perspective | 3D, third person on foot; a separate build mode with its own camera (proposal) | Exploring on foot; a spring-arm camera doesn't work inside small rooms |
 | World structure | One continuous island with several towns and countryside between | Travel and trade are part of the game |
 | Scope | Solo developer, single player | |
-| Engine | Godot 4.6 | Free, quick to iterate, good enough for a stylised 3D world |
-| Art | Stylised / low-poly | 3D art is the bottleneck for a solo developer; CC0 packs (Kenney, Quaternius) |
+| Setting | Dutch Republic, c. 1650–1680, first; more periods and regions later | Earliest period that's fun to furnish, and well documented |
+| Engine | Godot 4.6, Forward+ renderer | Compared against Unreal 5 in lookdev: for a stylised look Godot gets there, stays free and quick to iterate, and runs headless for tests. Forward+ is needed for VoxelGI, SSIL and volumetric fog, so the game needs a real GPU |
+| Art direction | "Toy toon", like a high-end dolls' house: toon colour and banded direct light, tactile materials (clearcoat glints, velvet sheen, light through wax and leaves, clay micro-texture), bevelled furniture edges, silhouette-only ink lines, procedural surface detail | Detailed but not realistic; 17th-c. Dutch dolls' houses (Oortman, Brandt) make it fit the period |
+| Lighting | Physically motivated light in a cartoon world: sun through windows, candles and fires with shadows; bounced light from runtime VoxelGI per house, re-baked when a build is committed (about 0.5 s on a software renderer) | "Realistic in the cartoon sense when you stand in it". SDFGI was too dark indoors; at most a few VoxelGI volumes are visible at once, which suits one house at a time |
+| Build-mode view | Diorama: cut away everything above the room, high narrow lens (about 32°), depth of field, dark section caps on cut walls | Reads like a dolls' house; it's also where the materials show best |
+| Interface | Parchment and ink panels: client brief with a checklist and budget, a catalogue of dated period pieces with prices in guilders, a "style note" that teaches one true thing | Set by the mockup; keeps the teaching inside the play |
+| Props | Proposal: model hero props by hand (Blender) or kitbash from a library in this style, and keep the code-built primitives for blockout | The mockup's code-built props set the tone but won't reach final quality |
 | World size | Today 1 km (1025² heights at 1 m), streamed in 32 m chunks. Several towns need about 2–3 km (proposal) | Generation and streaming scale; distant buildings will need simplified versions |
 | Player changes | Heightmap terraforming (dig trenches, level, fill) plus building. **No tunnels.** | Heightmap is enough; voxels would be a much heavier system |
 | Limits | Commissions: you change only the plot or rooms you're hired for, within the client's budget. Soil is still conserved within a plot | Protected zones and footprint locks become "everything outside the commission" |
@@ -50,13 +70,18 @@ Done:
   per-chunk navmesh re-baking, 40° wall limit.
 - **World base**: generated island with erosion, lakes, rivers with water,
   biomes, spawn; chunk streaming.
+- **Look development**: four rendering styles compared, toy toon chosen;
+  procedural materials with distance filtering; diorama camera.
+- **Design-tone mockup**: one researched commission, five shots and the
+  build-mode interface (`lookdev/mockup/`).
 
 Next, in the order proposed:
 
 1. **Core loop prototype**: one client with a brief and budget, one house,
    a build mode (snapped walls, floors, doors, windows, a dozen furniture
-   pieces, a camera that sees into rooms), and the client checking the
-   result against the brief. This is the biggest unknown: it decides whether
+   pieces, the diorama camera), and the client checking the result against
+   the brief. The mockup's interface and the widow's commission are the
+   target, so the first brief already teaches the period. This is the biggest unknown: it decides whether
    the game is fun and what plots and buildings towns must supply.
 2. **Towns and roads**: grow the island, choose town sites from the terrain
    (river mouths, lake shores, confluences, hills), lay out roads with bridges
@@ -67,10 +92,32 @@ Next, in the order proposed:
    towns, faster ways to travel (cart, boat), whether there's fast travel.
 5. **Vertical slice**: one town and its surroundings at final quality.
 
+Alongside, as an art track:
+
+- **Props pipeline**: settle hand-modelled versus kitbashed props, then
+  replace the mockup's code-built pieces, starting with what's seen closest
+  (table carpet, chairs, cupboard, tableware).
+- **Mockup polish carried over** (`lookdev/MOCKUP.md` lists them): the torn
+  bread piece, the cropped chandelier in the hero shot, the maid's blank
+  face, blocky neighbouring furniture, the carpet's clean look at a
+  distance, objects that vanish whole at the section cut instead of being
+  sliced.
+- **Check on a real GPU**: every render so far came from a software
+  renderer; confirm the look and the VoxelGI re-bake time on real hardware.
+
 ## Open questions
 
-- **Setting**: modern, historical or fantasy? Decides the art kits more
-  than anything else.
+- **The map and the setting**: a Dutch town wants flat lowland with
+  canals, dikes and polders, but the generated island has 68 m hills. Either
+  retune the generator towards lowland for the first region, or keep a
+  varied island and give each landscape a region and style that suits it
+  (hills for a later period or another country). Decide before towns and
+  roads.
+- **Which periods and regions next**, and whether they're separate towns,
+  separate eras of one town, or both.
+- **Research accuracy**: facts the game states (inventories, dates, prices)
+  need checking against sources before they ship; some mockup details are
+  from memory and flagged in `MOCKUP.md`.
 - **New builds or renovation?** Do commissions mostly renovate existing
   buildings, build new on empty plots, or both?
 - **How players build**: snap pieces to a grid (walls, floors, roofs), or
