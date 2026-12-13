@@ -163,3 +163,25 @@ Alongside, as an art track:
 - Chunk builds cost about 5 ms each on the dev container (mesh, collision,
   plants). One per frame is fine for walking; fast travel would want
   threaded builds.
+
+### Build-mode prototype (phase 1)
+
+- The house shell is still drawn from fixed numbers that match
+  `RoomSpec.voorhuis()`; phase 2 (renovation) has to drive walls, doors
+  and windows from the room data instead.
+- Catalogue prices are estimates (said once in the header of
+  `data/catalogue_1660.json`); each entry's `source` ends with how sure
+  it is. Check prices against inventories before shipping.
+- Prop proportions are from paintings and general knowledge, not measured
+  pieces; each function in `tools/props/pieces.py` says what it rests on.
+- The carpet is modelled to drape the draw-leaf table only (smaller tables
+  refuse it); other tables would need their own drape.
+- No level-of-detail versions yet: the frames with ripple mouldings and the
+  leather chairs are 20-30k triangles each, fine for one room, too many
+  for a street of furnished houses.
+- Mirrors and green glass use simple stand-in materials (the mirror
+  reflects only screen space and sky).
+- Lighting re-bakes on every committed change and after the cut walls
+  change; on the software renderer this is slow, so check on a real GPU.
+- The client's reactions are rules in `judge.gd`, not yet data; a second
+  client will show which parts should move into the client file.

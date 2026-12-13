@@ -796,7 +796,7 @@ def luit(p):
     Vermeer, Woman with a Lute, c. 1662-63)."""
     L, Wd = 0.48, 0.32
     top = 0.15
-    yc = -0.155   # body centre, so the whole lute is centred on its origin
+    yc = -0.149   # body centre, so the whole lute is centred on its origin
 
     def r_at(v):
         t = (v - 0.0) / L
@@ -817,17 +817,19 @@ def luit(p):
     p.lathe([(0.0, 0.0), (0.045, 0.0), (0.045, 0.002), (0.0, 0.002)], "ebony", base=(0, yc + 0.02, top), seg=24)
     p.box((-0.07, yc - 0.17, top), (0.07, yc - 0.155, top + 0.012), "ebony", 0.003)
     # Neck and pegbox.
-    yn0, yn1 = yc - L * 0.55 + L, yc - L * 0.55 + L + 0.3
+    yn0, yn1 = yc - L * 0.55 + L, yc - L * 0.55 + L + 0.26
     p.mesh([(-0.03, yn0, top - 0.03), (0.03, yn0, top - 0.03), (0.024, yn1, top - 0.025), (-0.024, yn1, top - 0.025),
             (-0.03, yn0, top + 0.012), (0.03, yn0, top + 0.012), (0.024, yn1, top + 0.012), (-0.024, yn1, top + 0.012)],
            [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], "ebony", smooth=False)
-    a = math.radians(70)
-    pb = [(0.0, yn1, top), (0.0, yn1 + 0.17 * math.cos(a), top - 0.17 * math.sin(a))]
+    # The pegbox bends back; lying on its back, the lute rests on the bowl
+    # and the pegbox's tip, so the tip stays just above the table.
+    a, pl = math.radians(55), 0.15
+    pb = [(0.0, yn1, top), (0.0, yn1 + pl * math.cos(a), top - pl * math.sin(a))]
     p.tube(pb, 0.022, "walnut", seg=8)
     for k in range(5):
         t = 0.2 + k * 0.16
-        py = yn1 + 0.17 * math.cos(a) * t
-        pz = top - 0.17 * math.sin(a) * t
+        py = yn1 + pl * math.cos(a) * t
+        pz = top - pl * math.sin(a) * t
         p.tube([(-0.05, py, pz), (0.05, py, pz)], 0.004, "ebony", seg=6)
     for i in range(6):
         x = -0.02 + i * 0.008

@@ -29,16 +29,30 @@ func _run() -> void:
 	env.background_color = Color(0.97, 0.94, 0.86)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.9, 0.88, 0.85)
-	env.ambient_light_energy = 0.7
+	env.ambient_light_energy = 0.45
+	# A sky only for reflections, so brass, pewter and the mirror have
+	# something to show instead of going black.
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.62, 0.7, 0.82)
+	sky_mat.sky_horizon_color = Color(0.95, 0.9, 0.8)
+	sky_mat.ground_bottom_color = Color(0.35, 0.28, 0.2)
+	sky_mat.ground_horizon_color = Color(0.8, 0.72, 0.6)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.9
+	env.tonemap_exposure = 0.85
 	var we := WorldEnvironment.new()
 	we.environment = env
 	root.add_child(we)
 	var key := DirectionalLight3D.new()
 	root.add_child(key)
-	key.look_at_from_position(Vector3.ZERO, Vector3(0.5, -0.7, 0.6), Vector3.UP)
-	key.light_energy = 1.6
+	# Key from above and to the right of the camera (which looks from the
+	# front left), so the pieces get a lit side and a shaded side.
+	key.look_at_from_position(Vector3.ZERO, Vector3(-0.75, -0.75, 0.1), Vector3.UP)
+	key.light_energy = 1.9
+	key.shadow_enabled = true
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	root.add_child(cam)
