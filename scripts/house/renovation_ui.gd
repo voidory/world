@@ -27,7 +27,7 @@ var kit: Dictionary
 var cat: Catalogue
 ## What the furniture has cost so far (kept by the scene).
 var furnishing_spent := 0.0
-var title := "Warmoesstraat · 1663"
+var title := "Oude Kade · 1663"
 var mode := "walls"
 var storey := 0
 var exterior := false

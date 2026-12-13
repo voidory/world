@@ -20,10 +20,10 @@ const GENERIC := {
 	"best_room": "The best room upstairs over the street, with a fire: the room for feasts and for the best furniture.",
 	"kitchen_back": "The kitchen behind, away from the street, with its own hearth.",
 	"modern_front": "The front is in the current fashion.",
-	"old_front_windows": "Leaded cross windows with shutters still on the front: the old manner.",
-	"stepped_gable": "The stepped gable: the old manner of the street.",
-	"bell_gable": "A bell gable: in 1663, brand new.",
-	"sash": "Sash windows: in 1663 nobody in Amsterdam has them yet.",
+	"old_front_windows": "Leaded cross windows with shutters still on the front: {standing}.",
+	"stepped_gable": "The stepped gable: {standing}.",
+	"bell_gable": "A bell gable: {standing}.",
+	"sash": "Sash windows: {standing}.",
 	"gilt_leather": "Gilt leather on the walls of the best room.",
 	"dark_room": "The {what} has no window to the street or the yard: it will be dark all day.",
 	"unreachable": "There's no way into the {what}.",
@@ -32,6 +32,7 @@ const GENERIC := {
 	"bed_in_best": "A box bed in the {what}. Houses still had them, but by now the well-to-do were starting to keep beds out of the rooms where they received.",
 	"no_voorhuis": "There's no voorhuis at the street door: callers walk straight into a room.",
 	"plan_usual": "The plan is the one most houses of the time had: anyone would find their way.",
+	"old_gable": "The {what}: {standing}.",
 	"plan_off": "Most houses of the time had {what}; this one doesn't. A choice, if you meant it.",
 	"money_left": "Done for well under the budget.",
 }
@@ -42,8 +43,15 @@ const GENERIC := {
 const GOAL_USE := {"front_room": "zijkamer", "best_room": "zaal", "kitchen_back": "keuken"}
 
 
-static func judge(house: HouseData, client: Dictionary, spent := 0.0) -> Dictionary:
-	var a := analyse(house)
+## Fashion is read from the taste timeline at the year the client's district
+## stands at (Taste.district_year); without one, from the 1663 Oude Kade.
+static func judge(house: HouseData, client: Dictionary, spent := 0.0, taste: Taste = null, year := -1.0, nudge := 0.0) -> Dictionary:
+	if taste == null:
+		taste = _default_taste()
+	if year < 0.0:
+		year = float(taste.start_year)
+	var fy := taste.district_year(client.get("district", "oude_kade"), year, nudge)
+	var a := analyse(house, taste, fy)
 	var r := []
 	var lines: Dictionary = client.get("lines", {})
 	var uses: Dictionary = house.kit.get("uses", {})
@@ -59,7 +67,7 @@ static func judge(house: HouseData, client: Dictionary, spent := 0.0) -> Diction
 			"front_room": done = not a["front_rooms"].is_empty()
 			"best_room": done = not a["best_rooms"].is_empty()
 			"kitchen_back": done = not a["back_kitchens"].is_empty()
-			"modern_front": done = a["modern_gable"] and a["old_front_windows"] == 0
+			"modern_front": done = a["modern_gable"] and a["old_front_windows"] == 0 and a["fashion_parts"]["windows"] >= 0.6
 			"way_through": done = a["unreachable"].is_empty() and a["voorhuis_at_door"]
 		goals.append({"id": g["id"], "label": g["label"], "done": done, "have": 0, "need": 0})
 		if done:
@@ -101,18 +109,20 @@ static func judge(house: HouseData, client: Dictionary, spent := 0.0) -> Diction
 		r.append(["cold_best", "bad"])
 	var comfort := 0.5 * (float(lit) / maxf(lived, 1)) + 0.5 * (float(warm) / maxf(warm_need, 1))
 
-	# Fashion.
+	# Fashion, from the timeline: a choice is old when the period has a
+	# better-liked one of the same kind; new while it's still coming in.
 	var gable: String = house.facade.get("gable", "")
-	if gable == "trapgevel":
-		r.append(["stepped_gable", "bad"])
+	if a["old_gable"]:
+		r.append(["stepped_gable" if gable == "trapgevel" else "old_gable", "bad", {"standing": taste.standing("gable", gable, fy), "what": _en(house, "gables", gable)}])
 	elif gable == "klokgevel":
-		r.append(["bell_gable", "good"])
+		var bell := taste.value("gable", gable, fy)
+		r.append(["bell_gable", "good" if bell >= 0.5 else "note", {"standing": taste.standing("gable", gable, fy)}])
 	if a["old_front_windows"] > 0:
-		r.append(["old_front_windows", "bad"])
+		r.append(["old_front_windows", "bad", {"standing": taste.standing("window", "kruisvenster_lood", fy)}])
 	if a["sash"] > 0:
-		r.append(["sash", "note"])
-	var fashion := 0.5 * float(a["modern_gable"]) + 0.3 * (1.0 - float(a["old_front_windows"]) / maxf(a["front_windows"], 1)) \
-		+ 0.2 * float(a["modern_decor"])
+		var sv := taste.value("window", "schuifraam", fy)
+		r.append(["sash", "good" if sv >= 0.6 else "note", {"standing": taste.standing("window", "schuifraam", fy)}])
+	var fashion: float = a["fashion"]
 
 	# The period plan: remarks only.
 	var conform: float = a["plan"]["conform"]
@@ -149,12 +159,14 @@ static func judge(house: HouseData, client: Dictionary, spent := 0.0) -> Diction
 			text = text.format(w)
 		reactions.append({"id": x[0], "tone": x[1], "text": text, "voice": lines.has(x[0])})
 	var fee := float(client.get("fee", 100)) * (0.4 + 0.8 * sat)
-	return {"satisfaction": sat, "comfort": comfort, "fashion": fashion, "conform": conform, "goals": goals,
+	return {"satisfaction": sat, "comfort": comfort, "fashion": fashion, "conform": conform, "goals": goals, "fashion_year": fy,
 		"reactions": reactions, "fee": roundf(fee), "reputation": roundf(-4.0 + 16.0 * sat)}
 
 
 ## Facts about a house the judge reasons from.
-static func analyse(house: HouseData) -> Dictionary:
+static func analyse(house: HouseData, taste: Taste = null, fy := 1661.0) -> Dictionary:
+	if taste == null:
+		taste = _default_taste()
 	var rooms := []
 	var index := {}
 	for s in house.storey_count():
@@ -206,7 +218,7 @@ static func analyse(house: HouseData) -> Dictionary:
 					rooms[ri]["back"] = true
 			if o["wall"] == "front" and t.get("kind", "") == "window" and s < house.attic():
 				front_windows += 1
-				if t.get("fashion", "") == "old":
+				if _behind(taste, "window", o["type"], fy):
 					old_front += 1
 			if o["type"] == "schuifraam":
 				sash += 1
@@ -259,12 +271,34 @@ static func analyse(house: HouseData) -> Dictionary:
 			if not touches_front:
 				back_kitchens.append(rm)
 	var gable: String = house.facade.get("gable", "")
-	var gk: Dictionary = house.kit.get("gables", {}).get(gable, {})
-	var dk: Dictionary = house.kit.get("decor", {}).get(house.facade.get("decor", ""), {})
-	return {"rooms": rooms, "unreachable": unreachable, "voorhuis_at_door": entrance >= 0 and rooms[entrance]["use"] == "voorhuis",
+	var hf := taste.house_fashion(house, fy)
+	return {"fashion": hf["fashion"], "fashion_parts": hf["parts"],
+		"old_gable": _behind(taste, "gable", gable, fy), "modern_gable": not _behind(taste, "gable", gable, fy) and taste.value("gable", gable, fy) >= 0.5,
+		"modern_decor": not _behind(taste, "decor", house.facade.get("decor", ""), fy),"rooms": rooms, "unreachable": unreachable, "voorhuis_at_door": entrance >= 0 and rooms[entrance]["use"] == "voorhuis",
 		"front_rooms": front_rooms, "best_rooms": best_rooms, "back_kitchens": back_kitchens,
-		"modern_gable": gk.get("fashion", "") in ["current", "new"], "modern_decor": dk.get("fashion", "") in ["current", "plain"],
 		"front_windows": front_windows, "old_front_windows": old_front, "sash": sash, "plan": plan_match(house)}
+
+
+static var _taste_cache: Taste
+
+
+static func _default_taste() -> Taste:
+	if _taste_cache == null:
+		_taste_cache = Taste.load_file()
+	return _taste_cache
+
+
+## True if the period has a clearly better-liked choice of the same kind.
+static func _behind(taste: Taste, group: String, id: String, fy: float) -> bool:
+	var v := taste.value(group, id, fy)
+	var best := v
+	for k in taste.data["features"].get(group, {}):
+		best = maxf(best, taste.value(group, k, fy))
+	return best - v > 0.3
+
+
+static func _en(house: HouseData, table: String, id: String) -> String:
+	return String(house.kit.get(table, {}).get(id, {}).get("en", id))
 
 
 ## How closely the house follows the period plan: the share of the plan's

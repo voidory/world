@@ -39,6 +39,8 @@ func _run() -> void:
 	ht.run_renovation()
 	ht.run_judge()
 	ht.run_furnish()
+	var ct = load("res://tests/career_tests.gd").new(self)
+	ct.run_taste()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

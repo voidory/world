@@ -296,7 +296,7 @@ func _on_picked(id: String) -> void:
 		_show_category(_category)
 	if id == "":
 		_note_title.text = "Furnishing a voorhuis"
-		_note_meta.text = "Amsterdam, 1660s"
+		_note_meta.text = "Zijlmonde, 1660s"
 		_note_text.text = "The voorhuis was the front room on the street: where callers waited, business was done and the household showed its standing. Pick a piece from the catalogue to read about it."
 		_note_source.text = ""
 		_note_hint.text = "Right mouse orbit  ·  wheel zoom  ·  WASD pan  ·  click a piece to select it"
@@ -375,7 +375,7 @@ func show_done(fee: float, rep: float, purse: float, reputation: float) -> void:
 		c.queue_free()
 	label("COMMISSION COMPLETE", 12, OXBLOOD, _visit_box, true)
 	label("The widow Corsten's voorhuis", 19, INK, _visit_box, true)
-	label("She paid %s. Word of the work goes round the Herengracht (reputation %+d)." % [money(fee), int(round(rep))], 14, INK, _visit_box, false, false, 488)
+	label("She paid %s. Word of the work goes round the Herenwal (reputation %+d)." % [money(fee), int(round(rep))], 14, INK, _visit_box, false, false, 488)
 	rule(_visit_box)
 	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, INK, _visit_box, true)
 	label("Next: a house of your own to fit out and sell, and tastes that shift town by town. (Phase 3.)", 13, Color(INK, 0.7), _visit_box, false, true, 488)

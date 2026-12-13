@@ -1,0 +1,108 @@
+{
+  "note": "How taste moved in the Dutch Republic, c. 1640-1700, and where the game's towns stand on that curve. Each feature is a curve of points [year, value]: 1 is the height of fashion, about 0.25 old-fashioned but still seen, 0 not yet known. Between points the value runs straight. Dates follow the sources named; the shapes between them, the district lags and the buyers are the game's estimates, marked as such.",
+  "start_year": 1663,
+  "years_per_job": 2,
+  "features": {
+    "gable": {
+      "trapgevel": {"points": [[1580, 0.6], [1600, 1.0], [1640, 1.0], [1670, 0.25]],
+        "source": "Stepped gables c. 1600-1665 (Grachtenmuseum Amsterdam, Architecture in the canal district). Guides differ by a decade or two. Fairly confident."},
+      "halsgevel": {"points": [[1630, 0.0], [1638, 0.3], [1650, 1.0], [1690, 1.0], [1740, 0.25]],
+        "source": "Neck gables from Herengracht 168 (Vingboons, 1638) to c. 1700-1770 (Grachtenmuseum; guides differ on the end). Fairly confident."},
+      "klokgevel": {"points": [[1655, 0.0], [1665, 0.5], [1680, 1.0], [1760, 1.0], [1790, 0.25]],
+        "source": "Bell gables c. 1660-1790 (Grachtenmuseum; sources mostly agree). Fairly confident."}
+    },
+    "window": {
+      "kruisvenster_lood": {"points": [[1500, 1.0], [1640, 1.0], [1680, 0.25]],
+        "source": "Leaded cross windows with shutters below, giving way to casements from the mid-17th century (Jaarboek Monumentenzorg 1993). The pace of the change is estimated."},
+      "kruisvenster_draairaam": {"points": [[1630, 0.0], [1650, 1.0], [1690, 1.0], [1720, 0.25]],
+        "source": "Casements in the cross frame from the mid-17th century (Jaarboek Monumentenzorg 1993). Fairly confident about the start."},
+      "schuifraam": {"points": [[1675, 0.0], [1685, 0.4], [1700, 1.0], [1800, 1.0]],
+        "source": "Sash windows in Dutch houses from the 1680s (Jaarboek Monumentenzorg 1996). Fairly confident."}
+    },
+    "fireplace": {
+      "schouw_kap": {"points": [[1550, 1.0], [1630, 1.0], [1670, 0.25]],
+        "source": "The hooded fireplace on columns, the older type (Het Scheepje room, early 17th century). Its decline is estimated."},
+      "schoorsteen_klassiek": {"points": [[1630, 0.0], [1635, 0.2], [1650, 1.0], [1690, 1.0], [1720, 0.4]],
+        "source": "Classical chimneypieces after Philips Vingboons (design 1639, Rijksmuseum). After c. 1690 the French manner of Daniel Marot (mirror over a low mantel, porcelain on the overmantel) takes over in the richest houses (Met, Nouvelles Cheminées; Aronson). Fairly confident."}
+    },
+    "wall": {
+      "goudleer": {"points": [[1605, 0.0], [1611, 0.5], [1640, 1.0], [1700, 1.0], [1740, 0.4]],
+        "source": "Gilt leather made in Amsterdam from 1611; among the most fashionable and costly wall coverings of the 16th-18th centuries; replaced by painted canvas, oilcloth and wallpaper in the 18th century (V&A; TU Delft gilt leather study). Confident that it stays in fashion through 1660-1680."},
+      "witkalk": {"points": [[1500, 0.5], [1800, 0.5]],
+        "source": "Whitewash: the plain wall of every period, never in or out."},
+      "tegelplint": {"points": [[1620, 0.5], [1650, 0.8], [1720, 0.8]],
+        "source": "Delft tile skirtings, common in Dutch interiors of the period (genre paintings by de Hooch and Vermeer). The curve is estimated."},
+      "lambrisering": {"points": [[1620, 0.4], [1670, 0.8], [1720, 1.0]],
+        "source": "Wooden panelling up to dado or full height grows in the later 17th century. Estimated; check against surviving rooms."}
+    },
+    "floor": {
+      "marmer": {"points": [[1640, 0.5], [1655, 1.0], [1750, 1.0]],
+        "source": "Black and white marble floors in the voorhuis of rich houses from the mid-17th century (paintings of de Hooch and Emanuel de Witte). Fairly confident."},
+      "plavuizen": {"points": [[1500, 0.5], [1800, 0.5]], "source": "Red tiles: the ordinary floor of the ground storey."},
+      "grenen": {"points": [[1500, 0.4], [1800, 0.4]], "source": "Pine boards: the ordinary floor upstairs."},
+      "eiken": {"points": [[1500, 0.6], [1800, 0.6]], "source": "Oak boards: better than pine, never a fashion of their own."}
+    },
+    "decor": {
+      "speklagen": {"points": [[1570, 0.7], [1600, 1.0], [1640, 1.0], [1675, 0.25]],
+        "source": "Brick fronts banded with sandstone, the manner of Hendrick de Keyser's generation; giving way to Dutch Classicism from the 1630s-40s (Grachtenmuseum). The curve is estimated."},
+      "pilasters": {"points": [[1620, 0.0], [1630, 0.3], [1645, 1.0], [1690, 1.0], [1720, 0.4]],
+        "source": "Classical orders on the front, Dutch Classicism of Jacob van Campen and Philips Vingboons, 1630s-1680s (Grachtenmuseum). Fairly confident."},
+      "kaal": {"points": [[1600, 0.3], [1670, 0.5], [1700, 0.8]],
+        "source": "Plain brick with sparing stone: the sober front that leads towards the cornice fronts after 1700. Estimated."}
+    }
+  },
+  "tags": {
+    "note": "How much each furnishing taste counts, as a factor on a client's own liking. Estimated from the sources named.",
+    "show": {"points": [[1640, 0.9], [1680, 1.2]], "source": "Growing display in the richest houses from the 1660s; estimated."},
+    "porcelain": {"points": [[1640, 0.8], [1680, 1.1], [1700, 1.5]], "source": "Chinese porcelain and Delftware on show grow towards the massed displays of Daniel Marot's prints (1690s on; Rijksmuseum, Aronson). Estimated."},
+    "pictures": {"points": [[1640, 1.0], [1700, 1.0]], "source": "Pictures hang in almost every Dutch house through the period (probate inventories). Steady."},
+    "learning": {"points": [[1640, 1.0], [1700, 1.0]], "source": "Maps, instruments and music: steady through the period."},
+    "comfort": {"points": [[1640, 0.9], [1700, 1.1]], "source": "A slow growth of comfort in seating and textiles; estimated."}
+  },
+  "towns": {
+    "zijlmonde": {"name": "Zijlmonde", "modelled_on": "Amsterdam: the great port and the leader of taste in the Republic."},
+    "spaarnhem": {"name": "Spaarnhem", "modelled_on": "Haarlem: an older cloth and brewing town on its river, near the great port."}
+  },
+  "districts": {
+    "herenwal": {
+      "name": "Herenwal", "town": "zijlmonde",
+      "modelled_on": "The Herengracht and Keizersgracht in Amsterdam: the canal ring laid out from 1613, where regents and the richest merchants built.",
+      "lag": 0, "wealth": 1.6, "reputation_needed": 20,
+      "prefs": {"fashion": 1.0, "norm": 0.5, "show": 0.8},
+      "game_note": "Lag, wealth and the reputation needed are the game's estimates."
+    },
+    "oude_kade": {
+      "name": "Oude Kade", "town": "zijlmonde",
+      "modelled_on": "The Warmoesstraat and the Oude Zijde in Amsterdam: the old merchant centre, houses of c. 1600 being brought up to date by new money.",
+      "lag": 2, "wealth": 1.0, "reputation_needed": 0,
+      "prefs": {"fashion": 0.7, "norm": 0.5, "show": 0.5},
+      "game_note": "Lag and wealth are the game's estimates."
+    },
+    "tuinen": {
+      "name": "De Tuinen", "town": "zijlmonde",
+      "modelled_on": "The Jordaan in Amsterdam: laid out from 1613 for craftsmen and newcomers; small houses, workshops and courtyards, streets named after gardens and flowers.",
+      "lag": 6, "wealth": 0.55, "reputation_needed": 0,
+      "prefs": {"fashion": 0.3, "norm": 0.8, "show": 0.2},
+      "game_note": "Lag and wealth are the game's estimates."
+    },
+    "spaarnhem_markt": {
+      "name": "By the Grote Markt", "town": "spaarnhem",
+      "modelled_on": "The streets round the Grote Markt in Haarlem.",
+      "lag": 3, "wealth": 0.9, "reputation_needed": 10,
+      "prefs": {"fashion": 0.6, "norm": 0.6, "show": 0.4},
+      "game_note": "Lag and wealth are the game's estimates; whether Haarlem trailed Amsterdam by this much is not sourced."
+    }
+  },
+  "nudge": {
+    "note": "A house sold ahead of its district pulls the district a little along the curve, never past what the leading district knows that year; an old-fashioned one holds it back. Game rule.",
+    "ahead": 1.0, "behind": -0.5, "min": -2.0, "max": 3.0, "threshold": 0.04
+  },
+  "sources": [
+    "Grachtenmuseum Amsterdam, Architecture in the canal district: https://grachten.museum/en/?p=5673",
+    "V&A, gilt leather panel by Martinus van den Bogaert: https://collections.vam.ac.uk/item/O370332/panel-martinus-van-den",
+    "TU Delft repository, gilt leather study: https://repository.tudelft.nl/file/File_33eac8d2-aa8c-45a3-9c26-8efc019f1800",
+    "Metropolitan Museum, Daniel Marot, Nouvelles Cheminees: https://www.metmuseum.org/art/collection/search/426835",
+    "Aronson, The decorative designs of Daniel Marot: https://www.aronson.com/?p=17050",
+    "Jaarboek Monumentenzorg 1993 and 1996 on Dutch windows (as cited in building_1660.json)"
+  ]
+}
