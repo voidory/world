@@ -9,8 +9,9 @@ extends Node3D
 ## out, its walls cut at cut height, outer walls facing the camera cut low)
 ## or that the whole house is seen from outside.
 ##
-## Fixtures and openings are drawn from boxes for now; the Blender pieces
-## (phase 2e) replace them.
+## Fixtures are Blender pieces (tools/props/fixtures.py) built to a fixed
+## height; the chimney breast or panelling above them, up to the ceiling,
+## is drawn here. Without a model a fixture falls back to boxes.
 
 const LOW_CUT := 0.95
 const BEAM_EVERY := 0.9
@@ -23,6 +24,21 @@ var exterior := false
 ## Outer walls cut low because they face the camera.
 var low_walls: Array = []
 
+## Per fixture model: the height it is built to, and what carries on above
+## it to the ceiling [inset from each side, depth from the back, material].
+const MODELS := {
+	"schouw_kap": {"top": 2.4, "above": [0.25, 0.52, "plaster"]},
+	"schoorsteen_klassiek": {"top": 2.6, "above": [0.14, 0.36, "plaster"]},
+	"keukenschouw": {"top": 2.3, "above": [0.2, 0.5, "plaster"]},
+	"bedstede": {"top": 2.3, "above": [0.0, 1.25, "oak"]},
+}
+
+## Front door models and the opening (width, height) they were built for.
+const DOOR_MODELS := {"voordeur_oud": Vector2(1.0, 2.9), "voordeur_klassiek": Vector2(1.1, 3.0)}
+
+## Shared across views so models load once.
+static var props: PropLibrary
+
 var _batch := {}
 var _top := 0
 
@@ -30,6 +46,8 @@ var _top := 0
 func _init(h: HouseData, materials: LookMaterials) -> void:
 	house = h
 	mats = materials
+	if props == null or props.mats != materials:
+		props = PropLibrary.new(materials)
 
 
 ## Where the current storey's walls are cut, above its floor.
@@ -350,8 +368,38 @@ func _gable_trim(band_top: float) -> void:
 				var x := w * 0.5 + v.x
 				var xin := x - 0.1 if v.x > 0 else x
 				_box(Vector3(xin, band_top + v.y - 0.06, z0), Vector3(xin + 0.1, band_top + v.y, z1), "stone")
+	if kind == "halsgevel":
+		_neck_ornaments(band_top, top)
 	# The hoist beam sticks out from just under the top.
 	_box(Vector3(w * 0.5 - 0.09, top - 1.25, -HouseData.FRONT_T - 0.9), Vector3(w * 0.5 + 0.09, top - 1.08, 0.0), "oak")
+
+
+## Sandstone on a neck gable: claw pieces in the shoulders, the neck's
+## edges, and a pediment on top (models from tools/props/fixtures.py, built
+## for a 6 m house and scaled to this one).
+func _neck_ornaments(band_top: float, top: float) -> void:
+	const CLAW_SPAN := 2.15
+	const CLAW_H := 1.23
+	const NECK_HW := 1.15
+	var hw := house.width * 0.5 + HouseData.PARTY_T
+	var cx := house.width * 0.5
+	var nw := NECK_HW
+	var claw := 1.35
+	var face := -HouseData.FRONT_T
+	if props.has("klauwstuk"):
+		for sgn: float in [-1.0, 1.0]:
+			var k := props.instance("klauwstuk")
+			k.scale = Vector3(sgn * (hw - nw) / CLAW_SPAN, (claw - 0.12) / CLAW_H, 1.0)
+			k.position = Vector3(cx + sgn * nw, band_top + 0.12, face)
+			add_child(k)
+	for sgn: float in [-1.0, 1.0]:
+		var x := cx + sgn * nw
+		_box(Vector3(minf(x, x - sgn * 0.14), band_top + claw - 0.05, face - 0.04), Vector3(maxf(x, x - sgn * 0.14), top - 0.7, face), "stone")
+	if props.has("fronton"):
+		var f := props.instance("fronton")
+		f.scale = Vector3((nw + 0.14) / (NECK_HW + 0.14), 1.0, 1.0)
+		f.position = Vector3(cx, top - 0.7, face)
+		add_child(f)
 
 
 func _roof() -> void:
@@ -516,6 +564,15 @@ func _opening(o: Dictionary) -> void:
 			_box(Vector3(b0, ya, a0), Vector3(b1, yb, a1), m, clip)
 	if o["type"] == "doorgang":
 		return
+	if o["type"] in DOOR_MODELS and o["wall"] in ["front", "back"] and props.has(o["type"]):
+		var size: Vector2 = DOOR_MODELS[o["type"]]
+		var dn := props.instance(o["type"])
+		dn.scale = Vector3((r.y - r.x) / size.x, (y1 - y0) / size.y, 1.0)
+		var back: bool = o["wall"] == "back"
+		dn.position = Vector3((r.x + r.y) * 0.5, y0, c1 if back else c0)
+		dn.rotation.y = PI if back else 0.0
+		add_child(dn)
+		return
 	# Jambs and head.
 	bx.call(r.x, r.x + fw, y0, y1, f0, f1, frame)
 	bx.call(r.y - fw, r.y, y0, y1, f0, f1, frame)
@@ -614,6 +671,9 @@ func _fixture(f: Dictionary) -> void:
 	var d := float(sz[1]) * HouseData.CELL
 	var s := int(f["s"])
 	var h := house.height_of(s) - HouseData.FLOOR_T
+	if MODELS.has(f["type"]) and props.has(f["type"]):
+		_fixture_model(f, w, d, h)
+		return
 	match f["type"]:
 		"schouw_kap":
 			_fbox(f, 0.0, 0.0, 0.0, w, d, 0.06, "stone")
@@ -639,17 +699,63 @@ func _fixture(f: Dictionary) -> void:
 			_fbox(f, 0.0, 0.0, 0.0, w, d, h, "oak")
 			_fbox(f, 0.25, d, 0.55, w - 0.25, d + 0.01, 1.9, "serge_green")
 		"steektrap":
+			# A steep straight stair: treads between two stringers, a rail on the open side.
 			var rise := house.height_of(s)
 			var n := 14
+			var run := d - 0.25
+			var clip := _clip(s)
 			for k in n:
 				var y := rise * float(k + 1) / n
-				var v0 := (d - 0.25) * float(k) / n
-				_fbox(f, 0.05, v0, y - 0.05, w - 0.05, v0 + 0.3, y, "oak")
-			_fbox(f, 0.0, 0.0, 0.0, 0.05, d, rise, "oak")
+				var v0 := run * float(k) / n
+				_fbox(f, 0.06, v0, y - 0.04, w - 0.06, v0 + 0.28, y, "oak")
+			for u in [0.0, w - 0.06]:
+				_slant(f, u, u + 0.06, 0.0, 0.0, run + 0.25, rise, 0.22, "oak", clip)
+			_slant(f, w - 0.05, w - 0.01, 0.0, 0.9, run + 0.1, rise + 0.9, 0.05, "oak", clip)
+			for k in range(0, n, 3):
+				var vv := run * float(k) / n + 0.14
+				var yy := rise * float(k + 1) / n
+				_fbox(f, w - 0.045, vv, yy, w - 0.015, vv + 0.03, yy + 0.88, "oak")
 		"spiltrap":
 			_spiral(f, w)
 		_:
 			_fbox(f, 0.0, 0.0, 0.0, w, d, 1.0, "oak")
+
+
+## A fixture from its Blender model, and the breast above it to the ceiling.
+func _fixture_model(f: Dictionary, w: float, d: float, h: float) -> void:
+	var m: Dictionary = MODELS[f["type"]]
+	var node := props.instance(f["type"])
+	var top: float = m["top"]
+	# A low storey squeezes the model rather than letting it through the ceiling.
+	var sy := minf(1.0, h / top)
+	node.scale = Vector3(1, sy, 1)
+	node.position = fixture_point(f, w * 0.5, 0.0, d * 0.5)
+	node.rotation.y = PI - float(int(f.get("rot", 0)) % 4) * PI * 0.5
+	add_child(node)
+	var a: Array = m["above"]
+	if top * sy < h - 0.01:
+		var inset: float = a[0]
+		_fbox(f, inset, 0.0, top * sy, w - inset, minf(float(a[1]), d), h, a[2])
+
+
+## A sloping member of a fixture (stringer, handrail): from (v0, y0) to
+## (v1, y1) in the fixture's frame, across u0..u1, depth `thick` measured
+## square to its slope. Cut short at the clip height.
+func _slant(f: Dictionary, u0: float, u1: float, v0: float, y0: float, v1: float, y1: float, thick: float, mat: String, clip: float) -> void:
+	var a := fixture_point(f, (u0 + u1) * 0.5, y0, v0)
+	var b := fixture_point(f, (u0 + u1) * 0.5, y1, v1)
+	if b.y > clip:
+		if a.y >= clip:
+			return
+		b = a.lerp(b, (clip - a.y) / (b.y - a.y))
+	var len := a.distance_to(b)
+	var box := BoxMesh.new()
+	box.size = Vector3(u1 - u0, thick, len)
+	var m := MeshInstance3D.new()
+	m.mesh = box
+	m.material_override = mats.get_mat(mat)
+	m.transform = Transform3D(Basis.looking_at(b - a, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT), (a + b) * 0.5)
+	add_child(m)
 
 
 func _spiral(f: Dictionary, w: float) -> void:

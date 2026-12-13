@@ -12,6 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import propkit  # noqa: E402
 import pieces  # noqa: E402
+import fixtures  # noqa: E402
+
+pieces.PIECES.update(fixtures.PIECES)
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT = os.path.join(ROOT, "assets", "props")

@@ -131,6 +131,15 @@ func run_view(tree: SceneTree) -> void:
 		if m and m.name.begins_with("batch_") and m.name != "batch_cobbles":
 			top = maxf(top, m.get_aabb().end.y)
 	r.check(top <= v.cut_height(0) + 0.01, "with the ground floor open, walls stop at the cut (%.2f)" % top)
+	for name in ["schouw_kap", "bedstede"]:
+		var n := v.get_node_or_null(name) as Node3D
+		var ok := n != null
+		if ok:
+			var b := PropLibrary.bounds(n)
+			# Its back on the wall it stands against: the hood's back at x = 0 (rot 3).
+			ok = name != "schouw_kap" or absf(n.position.x - 0.5) < 0.01 and absf(n.rotation.y + PI * 0.5) < 0.01
+			ok = ok and b.size.y > 2.0
+		r.check(ok, "the %s is its Blender model, set against its wall" % name)
 	for g in h.kit["gables"]:
 		var poly := v.gable_outline(g)
 		r.check(Geometry2D.triangulate_polygon(poly).size() > 0, "the %s outline is a simple polygon" % g)

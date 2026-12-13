@@ -572,7 +572,6 @@ func _draw_plan() -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(0.16, 0.26, 0.55, 0.55)
-	mat.no_depth_test = true
 	var im := ImmediateMesh.new()
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var uses: Dictionary = house.kit.get("uses", {})
@@ -601,8 +600,7 @@ func _draw_plan() -> void:
 		l.pixel_size = 0.004
 		l.modulate = Color(0.16, 0.26, 0.55, 0.75)
 		l.outline_size = 0
-		l.no_depth_test = true
-		l.rotation = Vector3(-PI * 0.5, PI, 0)
+		l.rotation = Vector3(-PI * 0.5, _label_yaw(), 0)
 		l.position = Vector3((x0 + x1) * 0.5, y + 0.01, (z0 + z1) * 0.5)
 		_plan.add_child(l)
 	im.surface_end()
@@ -610,3 +608,18 @@ func _draw_plan() -> void:
 	m.mesh = im
 	m.material_override = mat
 	_plan.add_child(m)
+
+
+## Turn the plan's names to read the right way up from the camera.
+func _label_yaw() -> float:
+	var f := -cam.global_basis.z if cam and cam.is_inside_tree() else Vector3(0, 0, 1)
+	return atan2(-f.x, -f.z)
+
+
+func _process(_dt: float) -> void:
+	if _plan == null or not show_plan:
+		return
+	var yaw := _label_yaw()
+	for c in _plan.get_children():
+		if c is Label3D and absf(angle_difference(c.rotation.y, yaw)) > 0.02:
+			c.rotation.y = yaw

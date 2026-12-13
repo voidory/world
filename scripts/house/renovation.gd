@@ -152,7 +152,7 @@ func set_storey(s: int) -> void:
 func set_exterior(on: bool) -> void:
 	exterior = on
 	if on:
-		cam.target = Vector3(house.width * 0.5, house.eaves_y() * 0.55, 0.0)
+		cam.target = Vector3(house.width * 0.5, house.ridge_y() * 0.5, 0.0)
 		cam.distance = 30.0
 		cam.apply()
 	rebuild()

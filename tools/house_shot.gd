@@ -9,7 +9,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	create_timer(1500.0).timeout.connect(func() -> void:
+	create_timer(3600.0).timeout.connect(func() -> void:
 		push_error("house_shot: timed out")
 		quit(1))
 	var args := OS.get_cmdline_user_args()
@@ -25,6 +25,22 @@ func _run() -> void:
 		quit()
 		return
 	reno.ui.visible = false
+	if args.size() > 2 and args[2] == "facade":
+		load("res://tests/house_tests.gd").period_renovation(reno.state)
+		for i in reno.house.openings.size():
+			if reno.house.openings[i]["type"] == "voordeur_oud":
+				print("door: ", reno.state.swap_opening(i, "voordeur_klassiek"))
+		for y: float in [yaw, 0.0]:
+			reno.cam.yaw = deg_to_rad(y)
+			reno.set_exterior(true)
+			await _shoot(reno, "%s/facade_%d.png" % [out, int(y)])
+		quit()
+		return
+	if args.size() > 2 and args[2] == "period":
+		await _closeups(reno, out)
+		var errs: Array = load("res://tests/house_tests.gd").period_renovation(reno.state)
+		print("period renovation: ", errs)
+		await _closeups(reno, out)
 	reno.cam.yaw = deg_to_rad(yaw)
 	reno.set_exterior(true)
 	await _shoot(reno, "%s/house_outside.png" % out)
@@ -33,6 +49,29 @@ func _run() -> void:
 		reno.set_storey(s)
 		await _shoot(reno, "%s/house_storey_%d.png" % [out, s])
 	quit()
+
+
+## Each kind of fixture up close, seen from the room it faces.
+func _closeups(reno: Node3D, out: String) -> void:
+	var seen := {}
+	for f: Dictionary in reno.house.fixtures:
+		if seen.has(f["type"]) or not HouseView.MODELS.has(f["type"]):
+			continue
+		seen[f["type"]] = true
+		reno.set_storey(int(f["s"]))
+		var t: Dictionary = reno.house.fixture_type(f)
+		var w := float(t["cells"][0]) * HouseData.CELL
+		var d := float(t["cells"][1]) * HouseData.CELL
+		var c: Vector3 = reno.view.fixture_point(f, w * 0.5, 1.0, d * 0.5)
+		var front: Vector3 = reno.view.fixture_point(f, w * 0.5, 1.0, d + 1.0) - c
+		reno.cam.target = c
+		reno.cam.min_distance = 5.0
+		reno.cam.distance = 6.0
+		# The camera looks from the room towards the fixture, a little to one side.
+		reno.cam.yaw = atan2(front.x, -front.z) + 0.35
+		reno.cam.apply()
+		reno.rebuild()
+		await _shoot(reno, "%s/fixture_%s.png" % [out, f["type"]])
 
 
 ## The ground floor part-way through: a side room partitioned off the
