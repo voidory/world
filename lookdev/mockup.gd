@@ -378,15 +378,34 @@ func _neighbour_props(x0: float, x1: float, be: float, store := false) -> void:
 				_bx(Vector3(lx, 0, bz + 0.04), Vector3(lx + 0.05, 0.4, bz + 0.24), "oak", g, 0.006)
 		_mi(MeshKit.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.11, 0.0), Vector2(0.12, 0.012), Vector2(0.11, 0.02), Vector2(0, 0.018)]), 18), Vector3(cx, 0.75, 3.05), mats.get_mat("pewter"), g)
 		var bedx := x1 - 1.6 if x0 > 0 else x0 + 0.3
-		_bx(Vector3(bedx, 0, 5.2), Vector3(bedx + 1.3, 2.3, 6.9), "green_paint", g, 0.012)
-		_bx(Vector3(bedx + 0.2, 0.55, 6.9), Vector3(bedx + 1.1, 1.9, 6.93), "dark", g)
+		# Box bed (bedstede): an oak cupboard built against the wall, read
+		# in the section as panels round a made bed, not as a solid block.
+		var bt := 0.035
+		_bx(Vector3(bedx, 0, 5.2), Vector3(bedx + 1.3, 0.5, 6.9), "oak", g, 0.01)
+		for bxx in [bedx, bedx + 1.3 - bt]:
+			_bx(Vector3(bxx, 0.5, 5.2), Vector3(bxx + bt, 2.3, 6.9), "oak", g, 0.006)
+		_bx(Vector3(bedx, 0.5, 5.2), Vector3(bedx + 1.3, 2.3, 5.2 + bt), "oak", g, 0.006)
+		_bx(Vector3(bedx, 0.5, 6.9 - bt), Vector3(bedx + 1.3, 0.62, 6.9), "oak", g, 0.006)
+		_bx(Vector3(bedx, 1.95, 6.9 - bt), Vector3(bedx + 1.3, 2.3, 6.9), "oak", g, 0.006)
+		_bx(Vector3(bedx + bt, 0.5, 5.25), Vector3(bedx + 1.3 - bt, 0.66, 6.85), "linen", g, 0.03)
+		_mi(MeshKit.blob(Vector3(0.5, 0.06, 0.14), 1.0, 1.0, 14), Vector3(bedx + 0.65, 0.72, 5.42), mats.get_mat("linen"), g)
+		_bx(Vector3(bedx + bt, 0.66, 6.0), Vector3(bedx + 1.3 - bt, 0.7, 6.85), "wool_red", g, 0.02)
 		_bx(Vector3(cx + 0.4, 0, 0.4), Vector3(cx + 1.8, 1.9, 0.95), "oak", g, 0.015)
 		_bx(Vector3(cx + 0.45, 1.9, 0.35), Vector3(cx + 1.85, 2.0, 1.0), "walnut", g, 0.01)
 		var hx := x0 + 0.02 if x0 < 0 else x1 - 0.72
 		_bx(Vector3(hx, 0, 3.6), Vector3(hx + 0.7, 0.04, 5.0), "slate", g, 0.01)
 		_bx(Vector3(hx, 1.45, 3.45), Vector3(hx + 0.75, 1.6, 5.15), "oak", g, 0.012)
-		_mi(MeshKit.blob(Vector3(0.3, 0.12, 0.45), 1.0, 1.0, 14), Vector3(cx - 1.2, 0.2, 5.6), mats.get_mat("walnut"), g)
-		_mi(MeshKit.blob(Vector3(0.24, 0.05, 0.38), 1.0, 1.0, 14), Vector3(cx - 1.2, 0.3, 5.6), mats.get_mat("linen"), g)
+		# Cradle: a hooded wicker-and-wood box on rockers.
+		var cr := Vector3(cx - 1.2, 0.0, 5.6)
+		for rz in [-0.36, 0.36]:
+			_bx(cr + Vector3(-0.3, 0.0, rz - 0.02), cr + Vector3(0.3, 0.06, rz + 0.02), "walnut", g, 0.01)
+		_bx(cr + Vector3(-0.26, 0.06, -0.42), cr + Vector3(0.26, 0.09, 0.42), "walnut", g, 0.006)
+		for sx in [-0.26, 0.24]:
+			_bx(cr + Vector3(sx, 0.09, -0.42), cr + Vector3(sx + 0.02, 0.36, 0.42), "walnut", g, 0.004)
+		for sz in [-0.42, 0.4]:
+			_bx(cr + Vector3(-0.26, 0.09, sz), cr + Vector3(0.26, 0.36 + (0.2 if sz < 0.0 else 0.0), sz + 0.02), "walnut", g, 0.004)
+		_bx(cr + Vector3(-0.24, 0.09, -0.4), cr + Vector3(0.24, 0.2, 0.4), "wool_red", g, 0.02)
+		_mi(MeshKit.blob(Vector3(0.2, 0.03, 0.08), 1.0, 1.0, 12), cr + Vector3(0, 0.22, -0.28), mats.get_mat("linen"), g)
 	else:
 		# A store: casks on their sides, sacks, crates, a counter and scales.
 		var cask := [Vector2(0, -0.42), Vector2(0.24, -0.42), Vector2(0.29, -0.2), Vector2(0.3, 0.0), Vector2(0.29, 0.2), Vector2(0.24, 0.42), Vector2(0, 0.42)]
@@ -947,7 +966,7 @@ func _table() -> void:
 	var roemer := [Vector2(0, 0), Vector2(0.036, 0), Vector2(0.038, 0.006), Vector2(0.03, 0.012), Vector2(0.022, 0.02),
 		Vector2(0.021, 0.075), Vector2(0.024, 0.085), Vector2(0.038, 0.105), Vector2(0.046, 0.135), Vector2(0.045, 0.165),
 		Vector2(0.042, 0.165), Vector2(0.042, 0.135), Vector2(0.033, 0.105), Vector2(0.02, 0.088), Vector2(0, 0.088)]
-	var rp := Vector3(0.12, top, 0.05)
+	var rp := Vector3(0.0, top, 0.14)
 	_mi(MeshKit.lathe(PackedVector2Array(roemer), 24), rp, mats.roemer(), g)
 	_contact(g, rp, 0.05)
 	var wine := CylinderMesh.new()
@@ -976,13 +995,17 @@ func _table() -> void:
 		Vector2(0.08, 0.015), Vector2(0, 0.014)]
 	_lathe(dish, Vector3(0.36, top, 0.2), "porcelain", g, 28)
 	_contact(g, Vector3(0.36, top, 0.2), 0.17)
-	# A round loaf with a slashed top showing the crumb, and a piece torn off.
-	var loaf := Vector3(0.36, top + 0.045, 0.2)
-	_mi(MeshKit.blob(Vector3(0.06, 0.035, 0.045), 0.8, 0.9, 20), loaf, mats.get_mat("bread"), g, Vector3(0, 0.4, 0))
-	_mi(MeshKit.blob(Vector3(0.042, 0.006, 0.007), 1.0, 1.0, 12), loaf + Vector3(0.0, 0.031, 0.0), mats.get_mat("crumb"), g, Vector3(0, 0.4, 0.06))
-	var piece := Vector3(0.3, top + 0.028, 0.29)
-	_mi(MeshKit.blob(Vector3(0.026, 0.016, 0.02), 0.8, 0.9, 14), piece, mats.get_mat("bread"), g, Vector3(0.2, 1.1, 0.3))
-	_mi(MeshKit.blob(Vector3(0.022, 0.004, 0.017), 1.0, 1.0, 12), piece + Vector3(0.002, 0.012, 0.0), mats.get_mat("crumb"), g, Vector3(0.2, 1.1, 0.3))
+	# A round loaf, scored three times before baking (the cuts are in the
+	# "bread" shader, in the loaf's own space), and a piece torn off it
+	# lying on the cloth, crumb towards the viewer.
+	var loaf := Vector3(0.36, top + 0.05, 0.2)
+	_mi(MeshKit.blob(Vector3(0.068, 0.042, 0.055), 0.75, 0.9, 28), loaf, mats.get_mat("bread"), g, Vector3(0, 0.4, 0))
+	var piece := Vector3(0.17, top + 0.018, 0.1)
+	_mi(MeshKit.blob(Vector3(0.034, 0.02, 0.026), 0.8, 0.9, 16), piece, mats.get_mat("bread"), g, Vector3(0.15, 2.2, 0.1))
+	_mi(MeshKit.blob(Vector3(0.006, 0.016, 0.022), 1.0, 1.0, 12), piece + Vector3(-0.024, 0.002, -0.012), mats.get_mat("crumb"), g, Vector3(0.15, 2.2 - PI * 0.5 + 0.4, 0.0))
+	for k in 5:
+		var cp := piece + Vector3(-0.05 - 0.012 * k, -0.014, -0.02 + 0.011 * k * (1 - 2 * (k % 2)))
+		_mi(MeshKit.blob(Vector3(0.003, 0.002, 0.0025), 1.0, 1.0, 6), cp, mats.get_mat("crumb"), g)
 	_mi(MeshKit.pleats(0.15, 0.1, 0.002, 0.5, 0.0, 0.0, 12), Vector3(-0.02, top + 0.003, -0.2), mats.get_mat("paper"), g, Vector3(PI * 0.5, 0.35, 0))
 	_mi(MeshKit.blob(Vector3(0.009, 0.003, 0.009), 1.0, 1.0, 10), Vector3(0.055, top + 0.005, -0.25), mats.get_mat("serge_red"), g)
 	# Candlestick.
@@ -1465,7 +1488,7 @@ func _setup_lighting() -> void:
 	# behind, gets steady sky light from its own window.
 	sun = DirectionalLight3D.new()
 	sun.look_at_from_position(Vector3.ZERO, Vector3(0.3, -0.52, 0.8), Vector3.UP)
-	sun.light_energy = 3.0
+	sun.light_energy = 3.6
 	sun.light_color = Color(1.0, 0.88, 0.7)
 	sun.shadow_enabled = true
 	sun.shadow_blur = 0.6
@@ -1514,7 +1537,7 @@ func _setup_lighting() -> void:
 	env.ambient_light_color = Color(0.96, 0.86, 0.72)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.74
+	env.tonemap_exposure = 0.64
 	env.ssao_enabled = true
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 2.0
@@ -1597,7 +1620,7 @@ func _set_time(t: String) -> void:
 		sky.ground_horizon_color = Color(0.62, 0.6, 0.56)
 		sky.sky_energy_multiplier = 1.0
 		env.ambient_light_energy = 0.08
-		env.tonemap_exposure = 0.74
+		env.tonemap_exposure = 0.64
 		env.fog_light_color = Color(0.7, 0.72, 0.74)
 
 
@@ -1605,7 +1628,7 @@ func _bake() -> float:
 	var t0 := Time.get_ticks_msec()
 	gi.bake()
 	if gi.data:
-		gi.data.energy = 1.15
+		gi.data.energy = 0.8
 	return Time.get_ticks_msec() - t0
 
 
@@ -1988,6 +2011,7 @@ func _run() -> void:
 	_chair("chair_a", Vector3(1.45, 0.0, 2.3), PI + 0.75, false)
 	_chair("chair_b", Vector3(3.35, 0.0, 3.25), PI * 0.5 + 0.1, true)
 	_chair("chair_c", Vector3(1.75, 0.0, 6.62), 0.0)
+	_chair("chair_d", Vector3(4.7, 0.0, 1.75), -PI * 0.5 - 0.35)
 	_lute(props["chair_c"], Vector3(0.02, 0.52, -0.04), Vector3(deg_to_rad(88.0), 0.0, 0.5))
 	_stoof(Vector3(1.55, 0.0, 1.65), 0.3)
 	_virginal()
@@ -2021,10 +2045,12 @@ func _run() -> void:
 	if "hero" in shots:
 		# De Hooch's view: from the street windows past the table, through the
 		# doorway into the sunlit back room.
-		# Layers: the fireplace as a dark repoussoir on the left, the table
-		# and chairs in the middle ground, the doorway with the maid in the
-		# lit back room, and its window beyond.
-		_look(Vector3(4.5, 1.25, 0.25), Vector3(3.95, 1.52, 7.6), 56.0)
+		# From just inside the street door, lowered to a seated eye height
+		# so the ceiling takes less of the frame. Layers: a chair drawn up
+		# to the hearth as a dark repoussoir in the left foreground, the
+		# window light across the table and carpet in the middle ground,
+		# and the doorway with the maid in the lit back room as the goal.
+		_look(Vector3(3.7, 1.18, 0.6), Vector3(3.95, 1.22, 8.15), 50.0)
 		await _shot("%s/mockup_hero.png" % _out)
 	if "detail" in shots:
 		_look(Vector3(1.78, 1.1, 2.28), Vector3(2.3, 0.8, 3.15), 34.0, Vector4(0.0, 0.0, 1.35, 0.8))

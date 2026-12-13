@@ -190,7 +190,7 @@ const BODIES := {
 	// Limewash: warm, uneven, greyed by grime near the floor and by candle
 	// and hearth soot under the ceiling.
 	vec2 p = wuv();
-	vec3 c = vec3(0.9, 0.85, 0.76);
+	vec3 c = vec3(0.62, 0.52, 0.38);
 	c *= 0.92 + 0.1 * fbm(p * 1.3);
 	c *= 0.97 + 0.04 * hash(floor(p * 220.0));
 	float grime = smoothstep(0.7, 0.0, wpos.y) * (0.1 + 0.06 * fbm(p * 4.0));
@@ -306,87 +306,148 @@ const BODIES := {
 	ROUGHNESS = mix(0.95, 0.6, s);
 """,
 	"carpet": """
-	// A "Lotto" carpet (Ushak, 16th–17th c.), as painted on Dutch tables:
-	// a yellow arabesque lattice, outlined dark, on brick red, inside a
-	// cartouche border on indigo. Knotted pile: every knot jitters in
-	// colour and position, so motif edges are soft and slightly stepped;
-	// the pile is worn back to the pale warp where the table edge rubs,
-	// and faded in patches. Sizes in metres for the 2.74 x 2.04 m cloth.
+	// A "Lotto" carpet (Ushak, 16th–17th c.) as painted on Dutch tables: a
+	// yellow arabesque of serrated, hooked leaves and scrolling stems,
+	// outlined dark, on brick red, in a border of cartouches on indigo.
+	// Knotted pile: the design is sampled once per knot (3.2 mm), so every
+	// edge is stepped at knot scale and dithered where the coverage is
+	// partial; each knot is a small tuft with its own shade; the red
+	// wanders in bands across the warp (abrash); the pile is worn pale
+	// where plates and elbows rest and where it rolls over the table edge.
+	// Sizes in metres for the 2.74 x 2.04 m cloth.
 	vec2 sz = vec2(2.74, 2.04);
-	vec2 kn = UV * sz / 0.003;
+	float K = 0.0032;
+	vec2 mc = UV * sz;
+	vec2 kn = mc / K;
 	vec2 kid = floor(kn);
-	vec2 jit = vec2(hash(kid + 1.3), hash(kid + 7.7)) - 0.5;
-	// Continuous position, nudged per knot: soft, slightly ragged edges.
-	vec2 m = UV * sz + jit * 0.0045 * (1.0 - pfade(fwidth(kn)));
-	float knot = hash(kid);
+	float kh = hash(kid);
+	float kh2 = hash(kid + 17.3);
+	float far = pfade(fwidth(kn) * 0.7);
+	vec2 m = mix((kid + 0.5) * K, mc, far);
 	float bm = min(min(m.x, sz.x - m.x), min(m.y, sz.y - m.y));
 	vec3 red = vec3(0.4, 0.085, 0.05);
 	vec3 yel = vec3(0.8, 0.58, 0.18);
 	vec3 navy = vec3(0.07, 0.09, 0.2);
 	vec3 ivory = vec3(0.82, 0.76, 0.62);
 	vec3 green = vec3(0.16, 0.3, 0.22);
-	vec3 brown = vec3(0.13, 0.07, 0.05);
-	// Field.
-	vec2 g = m / 0.17;
-	g += (vec2(fbm(m * 6.0), fbm(m * 6.0 + 3.1)) - 0.5) * 0.12;
+	vec3 brown = vec3(0.12, 0.06, 0.05);
+	// --- Field -------------------------------------------------------------
+	float P = 0.15;
+	vec2 g = m / P;
+	g += (vec2(fbm(m * 5.0), fbm(m * 5.0 + 3.1)) - 0.5) * 0.06;
+	vec2 cell = floor(g);
 	vec2 f = fract(g) - 0.5;
-	vec2 a = abs(f);
-	float oct = max(max(a.x, a.y), (a.x + a.y) * 0.7071);
-	float leaf = 0.03 + 0.012 * sin(atan(f.y, f.x) * 8.0);
-	float ring = abs(oct - 0.19);
-	vec2 cq = 0.5 - a;
-	float crs = min(cq.x, cq.y) + step(0.2, max(cq.x, cq.y));
-	float link = abs(a.x - a.y) + step(0.33, max(a.x, a.y)) + step(oct, 0.15);
-	float barb = abs(oct - 0.27) + step(0.06, abs(a.x - a.y));
-	float dl = min(min(ring, crs), min(link * 0.8, barb));
-	float lines = 1.0 - smoothstep(leaf * 0.55, leaf * 1.05, dl);
-	float outline = (1.0 - smoothstep(leaf + 0.01, leaf + 0.022, dl)) - lines;
-	float dotc = 1.0 - smoothstep(0.035, 0.05, length(f));
-	float cdot = 1.0 - smoothstep(0.025, 0.04, length(cq));
-	float abrash = 0.88 + 0.14 * smoothstep(0.3, 0.7, fbm(vec2(m.y * 2.5, 0.3)));
-	vec3 c = red * abrash;
-	c = mix(c, brown, outline * 0.75);
-	c = mix(c, yel, lines);
-	c = mix(c, mix(navy, green, step(0.5, hash(floor(g) + 3.0))), dotc);
-	c = mix(c, ivory * 0.85, cdot * 0.8);
-	// Border: selvedge, ivory guard, indigo band of cartouches and rosettes,
-	// yellow inner guard with a reciprocal red trefoil.
+	float ek = K / P * 1.2;          // one knot, in cell units
+	float leaf = 0.0;
+	float outl = 0.0;
+	float rib = 0.0;
+	vec2 corner = vec2(f.x < 0.0 ? -0.5 : 0.5, f.y < 0.0 ? -0.5 : 0.5);
+	for (int i = 0; i < 8; i++) {
+		vec2 o = vec2(0.0);
+		float ang = 0.7854 + float(i) * 1.5708;
+		float len = 0.34;
+		float wid = 0.07;
+		if (i >= 4) {
+			o = corner;
+			ang = float(i - 4) * 1.5708;
+			len = 0.27;
+			wid = 0.06;
+		}
+		vec2 dir = vec2(cos(ang), sin(ang));
+		vec2 p = f - o;
+		float u = dot(p, dir) / len;
+		float v = dot(p, vec2(-dir.y, dir.x));
+		float curl = (mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0) * 0.07;
+		v -= curl * u * u + curl * 1.6 * smoothstep(0.7, 1.0, u);
+		float w = wid * pow(max(sin(3.1416 * clamp(u, 0.0, 1.0)), 0.0), 0.7) * (1.0 + 0.28 * sin(u * 25.0));
+		float inside = step(0.0, u) * step(u, 1.0);
+		leaf = max(leaf, inside * (1.0 - smoothstep(w - ek, w + ek, abs(v))));
+		outl = max(outl, inside * (1.0 - smoothstep(w + ek, w + 3.0 * ek, abs(v))));
+		rib = max(rib, inside * step(u, 0.8) * (1.0 - smoothstep(0.004, 0.004 + ek, abs(v))));
+	}
+	// Scrolling stems: a thin wavy vine along the cell borders, joining
+	// the leaf tips into the lattice.
+	vec2 fb = 0.5 - abs(f);
+	float wv = 0.025 * sin((abs(f.x) > abs(f.y) ? f.y : f.x) * 18.85);
+	float stem = abs(min(fb.x, fb.y) - wv);
+	float stemc = 1.0 - smoothstep(0.009, 0.009 + ek, stem);
+	float stemo = 1.0 - smoothstep(0.009 + ek, 0.009 + 3.0 * ek, stem);
+	float ros = 1.0 - smoothstep(0.045, 0.045 + ek, length(f));
+	float rosc = 1.0 - smoothstep(0.018, 0.018 + ek, length(f));
+	float cdot = 1.0 - smoothstep(0.045, 0.045 + ek, abs(f.x - corner.x) + abs(f.y - corner.y));
+	// Dither partial coverage per knot: edges step and fray.
+	float near = 1.0 - far;
+	leaf = mix(leaf, step(kh, leaf), near);
+	outl = mix(outl, step(kh, outl), near);
+	stemc = mix(stemc, step(kh2, stemc), near);
+	stemo = mix(stemo, step(kh2, stemo), near);
+	ros = mix(ros, step(kh, ros), near);
+	vec3 c = red;
+	c = mix(c, brown, max(outl, stemo) * 0.85);
+	c = mix(c, yel, max(leaf, stemc));
+	c = mix(c, red * 1.1, rib * leaf * 0.9);
+	c = mix(c, mix(navy, green, step(0.5, hash(cell + 3.0))), ros);
+	c = mix(c, mix(ivory, yel, 0.5), rosc * 0.8);
+	c = mix(c, red * 0.8, cdot);
+	// --- Border ------------------------------------------------------------
 	float bw = 0.21;
 	float along = (min(m.x, sz.x - m.x) < min(m.y, sz.y - m.y)) ? m.y : m.x;
 	float ph = fract(along / 0.24) - 0.5;
 	float acr = (bm - 0.045) / 0.12 - 0.5;
 	vec3 bc = navy;
 	float cart = max(abs(ph) / 0.34 + abs(acr) * 0.7, abs(acr) / 0.36);
-	bc = mix(bc, yel, 1.0 - smoothstep(0.93, 1.0, cart));
-	bc = mix(bc, red, 1.0 - smoothstep(0.78, 0.85, cart));
-	bc = mix(bc, yel, (1.0 - smoothstep(0.02, 0.035, abs(acr))) * step(cart, 0.7) * step(abs(ph), 0.2));
-	float ros = length(vec2((abs(ph) - 0.5) * 0.24, acr * 0.12));
+	bc = mix(bc, yel, step(cart, 1.0));
+	bc = mix(bc, red, step(cart, 0.82));
+	bc = mix(bc, yel, step(abs(acr), 0.03) * step(cart, 0.7) * step(abs(ph), 0.2));
+	float rr = length(vec2((abs(ph) - 0.5) * 0.24, acr * 0.12));
 	float petals = 0.025 + 0.008 * cos(atan(acr, abs(ph) - 0.5) * 8.0);
-	bc = mix(bc, ivory, 1.0 - smoothstep(petals, petals + 0.006, ros));
-	bc = mix(bc, red, 1.0 - smoothstep(0.008, 0.012, ros));
+	bc = mix(bc, ivory, step(rr, petals));
+	bc = mix(bc, red, step(rr, 0.01));
 	float guard_o = step(0.016, bm) * step(bm, 0.04);
 	float guard_i = step(0.168, bm) * step(bm, 0.2);
 	bc = mix(bc, ivory, guard_o);
 	bc = mix(bc, red, guard_o * step(length(vec2(fract(along / 0.03) - 0.5, (bm - 0.028) / 0.03)), 0.22));
 	float tre = step(0.0, sin(along / 0.04 * 6.2832) * ((bm - 0.168) / 0.032 - 0.5));
 	bc = mix(bc, mix(yel, red, tre), guard_i);
-	bc = mix(bc, brown, step(abs(bm - 0.168), 0.002) + step(abs(bm - 0.042), 0.002));
+	bc = mix(bc, brown, step(abs(bm - 0.168), 0.003) + step(abs(bm - 0.042), 0.003));
 	bc = mix(bc, red * 0.7, step(bm, 0.016));
 	c = mix(c, bc, step(bm, bw));
-	// Knots, wear and fading.
-	// Each knot a tiny rounded tuft: lighter at its tip, darker between.
-	float tuft = 1.0 - length(fract(kn) - 0.5) * 1.4;
-	c *= mix(0.82 + 0.2 * knot + 0.12 * tuft, 1.0, pfade(fwidth(kn)));
+	// --- Dye, pile and wear -------------------------------------------------
+	// Abrash: each dye lot of wool gives a band across the warp.
+	float band = fbm(vec2(m.x * 1.6, 0.37));
+	c = mix(c, c * vec3(0.7, 0.8, 1.1), smoothstep(0.4, 0.58, band));
+	c = mix(c, c * vec3(1.12, 1.0, 0.85), smoothstep(0.6, 0.4, fbm(vec2(m.x * 3.1, 7.7))) * 0.7);
+	c *= 0.93 + 0.12 * smoothstep(0.3, 0.7, fbm(vec2(m.x * 4.0, 2.2)));
+	// Per-knot shade and hue wander.
+	c *= mix(vec3(0.86 + 0.18 * kh) * vec3(1.0, 0.97 + 0.06 * kh2, 1.0), vec3(1.0), far);
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float edge = smoothstep(0.95, 0.65, wn.y) * smoothstep(0.1, 0.35, wn.y) * step(0.62, wpos.y);
-	float worn = 0.22 * smoothstep(0.58, 0.8, fbm(m * 1.6)) + 0.85 * edge * (0.5 + 0.6 * fbm(m * 18.0));
+	vec2 tc = sz * 0.5;
+	float rest = 0.0;
+	rest += exp(-dot(mc - tc - vec2(-0.2, 0.22), mc - tc - vec2(-0.2, 0.22)) / 0.018);
+	rest += exp(-dot(mc - tc - vec2(0.33, 0.22), mc - tc - vec2(0.33, 0.22)) / 0.015);
+	rest += exp(-dot((mc - tc - vec2(-0.3, 0.42)) * vec2(0.6, 1.6), (mc - tc - vec2(-0.3, 0.42)) * vec2(0.6, 1.6)) / 0.02);
+	rest += exp(-dot((mc - tc - vec2(0.4, -0.42)) * vec2(0.6, 1.6), (mc - tc - vec2(0.4, -0.42)) * vec2(0.6, 1.6)) / 0.02);
+	// Forearms resting along both long sides of the top wear a band in
+	// from each edge, patchy where people actually sit.
+	vec2 dc = abs(mc - tc);
+	rest += smoothstep(0.18, 0.36, dc.y) * step(dc.y, 0.47) * step(dc.x, 0.72) * smoothstep(0.45, 0.7, fbm(mc * vec2(3.0, 6.0) + 1.3)) * 1.4;
+	float worn = 0.2 * smoothstep(0.58, 0.8, fbm(m * 1.6)) + 0.8 * edge * (0.5 + 0.6 * fbm(m * 18.0)) + 0.7 * clamp(rest, 0.0, 1.0) * (0.6 + 0.5 * fbm(m * 25.0));
 	worn = clamp(worn, 0.0, 1.0);
-	vec3 warp = vec3(0.6, 0.5, 0.38) * (0.85 + 0.2 * step(0.5, fract(kn.x)));
-	c = mix(c, mix(c * 0.85, warp, 0.6), worn);
-	float lum = dot(c, vec3(0.3, 0.55, 0.15));
-	c = mix(c, vec3(lum) * vec3(1.05, 0.97, 0.85), 0.06 + 0.08 * smoothstep(0.75, 1.0, wn.y));
-	float row = 1.0 - 0.07 * (1.0 - pfade(fwidth(kn))) * smoothstep(0.3, 0.5, abs(fract(kn.y) - 0.5));
-	ALBEDO = c * row;
+	// Where it is worn the pile is short: colours pale, and the knot rows
+	// and the beige warp between them show through.
+	vec2 kf = fract(kn) - 0.5;
+	float tuft = 1.0 - length(kf * vec2(1.0, 1.3)) * 1.5;
+	float warpline = smoothstep(0.38, 0.5, abs(kf.y));
+	vec3 warp = vec3(0.62, 0.52, 0.38);
+	c = mix(c, mix(c * 1.15, warp, 0.55), worn);
+	c = mix(c, warp * 0.9, warpline * worn * near * 0.8);
+	// The tuft: each knot rounded, darker in the gaps between knots.
+	c *= mix(0.72 + 0.36 * clamp(tuft, 0.0, 1.0) * (1.0 - 0.5 * worn), 1.0, far);
+	// Fibre sheen: wool pile catches light at grazing angles.
+	float graze = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	c *= 1.0 + 0.35 * graze;
+	ALBEDO = c;
 	ROUGHNESS = 1.0;
 """,
 	"canvas": """
@@ -799,18 +860,34 @@ const BODIES := {
 	ROUGHNESS = 0.9;
 """,
 	"bread": """
-	// Crust: deep brown where it rose highest, paler in the cracks, dusted
-	// with flour; pores in the surface.
+	// Crust of a round loaf, in the loaf's own space: deep brown where it
+	// rose highest, a paler bloom low on the sides, three scores opened in
+	// the oven showing pale crumb with dark, singed "ears" along their
+	// lips, pores, and a dusting of flour on the crown.
+	vec3 lp = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec2 bp = wuv() * 60.0;
-	vec3 c = mix(vec3(0.62, 0.42, 0.2), vec3(0.4, 0.22, 0.08), smoothstep(0.2, 0.95, wn.y));
-	c *= 0.8 + 0.35 * fbm(bp);
+	float up = clamp(lp.y / 0.04, -1.0, 1.0);
+	vec3 c = mix(vec3(0.5, 0.29, 0.11), vec3(0.24, 0.11, 0.035), smoothstep(-0.4, 0.8, up));
+	c *= 0.78 + 0.4 * fbm(bp);
 	float pores = smoothstep(0.62, 0.7, fbm(bp * 3.0));
-	c *= 1.0 - pores * 0.25;
-	float flour = smoothstep(0.6, 0.75, fbm(wuv() * 18.0 + 4.0)) * smoothstep(0.5, 1.0, wn.y);
-	c = mix(c, vec3(0.86, 0.82, 0.74), flour * 0.5);
+	c *= 1.0 - pores * 0.3;
+	// Scores: parallel cuts across the crown, curved, fading out low down.
+	float sc = lp.x * 1.0 + 0.25 * lp.z * lp.z / 0.05;
+	float cell = fract(sc / 0.026 + 0.5) - 0.5;
+	float lane = abs(floor(sc / 0.026 + 0.5));
+	float reach = step(lane, 1.0) * smoothstep(-0.2, 0.25, up) * smoothstep(0.052, 0.03, abs(lp.z));
+	float wid = 0.14 + 0.08 * fbm(lp.xz * 140.0);
+	float cut = smoothstep(wid, wid * 0.55, abs(cell)) * reach;
+	float ear = smoothstep(wid + 0.1, wid + 0.02, abs(cell)) * reach * (1.0 - cut);
+	c = mix(c, c * 0.45, ear);
+	vec3 crumb = vec3(0.78, 0.6, 0.36) * (0.85 + 0.25 * fbm(lp.xz * 300.0));
+	c = mix(c, crumb, cut);
+	float flour = smoothstep(0.55, 0.72, fbm(lp.xz * 220.0 + 4.0)) * smoothstep(0.2, 0.9, up) * (1.0 - cut);
+	flour += 0.4 * smoothstep(0.75, 0.85, hash(floor(lp.xz * 900.0))) * smoothstep(0.0, 0.8, up);
+	c = mix(c, vec3(0.88, 0.84, 0.76), clamp(flour, 0.0, 1.0) * 0.7);
 	ALBEDO = c;
-	ROUGHNESS = 0.85;
+	ROUGHNESS = mix(0.8, 0.95, cut + flour);
 """,
 	"broom": """
 	ALBEDO = vec3(0.6, 0.5, 0.28) * (0.75 + 0.4 * fbm(vec2(wpos.x * 200.0, wpos.y * 4.0)));
