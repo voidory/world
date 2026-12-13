@@ -53,6 +53,11 @@ interface. Its tone is approved; polish continues in the milestones below.
 | Lighting | Physically motivated light in a cartoon world: sun through windows, candles and fires with shadows; bounced light from runtime VoxelGI per house, re-baked when a build is committed (about 0.5 s on a software renderer) | "Realistic in the cartoon sense when you stand in it". SDFGI was too dark indoors; at most a few VoxelGI volumes are visible at once, which suits one house at a time |
 | Build-mode view | Diorama: cut away everything above the room, high narrow lens (about 32°), depth of field, dark section caps on cut walls | Reads like a dolls' house; it's also where the materials show best |
 | Interface | One neutral panel style for every town and period (`GameUI`): Instrument Sans, near-white panels that turn dark over a dark scene, one teal accent plus state colours that always carry a mark (✓ fine, ! allowed but unusual, ✕ not possible). Panels fold to their title; the interface scales with the window from a 1280×720 base. English for the interface, period terms only in the content (piece names, room names, notes) | The user's answers in the UI polish round: panels stay constant and readable whatever the setting; the teaching sits in the content, not the chrome. (Replaced the mockup's parchment-and-ink panels) |
+| Region map | One map per region, with time flowing on it: the career's years move on, houses age, taste shifts on the same streets. The first region is a fictional Dutch slice from coast to inland, about 16 × 8 km: dunes and beach; peat polders with mills and the port town Zijlmonde; a diked river with the older town Spaarnhem; sandy higher ground with heath, woods and older farms; villages and farmland between. Not an island | The user's answers in the map round: realism (towns of one region together, with the landscape and countryside that belong to them) and smooth exploration over an island premise |
+| Unlocking | Start in Zijlmonde and its farmland; reputation and connections open the rest: as the name spreads, clients further away send for you, and the barge or cart route to the next town or zone opens | Starts small, grows with the career; extends the reputation gates the districts already have |
+| Travel | Walk in third person within unlocked areas; towing barge and cart between towns along real routes. No map-click teleport | Keeps the landscape in view between jobs |
+| Rural building | Farmhouses first (house and barn under one roof, in the types of each zone); cottages, country houses and village buildings later | The user's choice for the first rural step |
+| Terraforming | Kept, but only on plots the player owns or is working on, and it costs money | The user's answer: free shaping of your own ground, not of the whole region |
 | Props | Modelled in Blender from Python (`tools/props/`), one documented function per researched piece; exported as glTF and re-shaded with the toy materials at load | No modelling experience needed to add or change a piece; bevels, turnings and mouldings beat the code-built mockup props |
 | Commissions | Full renovation in stages: furnish first (phase 1), then walls, doors, windows, finishes and fixtures (phase 2), then spec houses to sell (phase 3) | Answers to the pre-build questions |
 | Placement | Grid (25 cm, quarter turns) or free (15° turns, backs up to walls), toggled with G | Both, by toggle |
@@ -126,9 +131,15 @@ Next, in the order proposed:
    cards, not a place; the furnishing judge (the widow) ignores the
    timeline; the career has one save slot. Next: play the loop and
    decide whether it is fun before towns.
-2. **Towns and roads**: grow the island, choose town sites from the terrain
-   (river mouths, lake shores, confluences, hills), lay out roads with bridges
-   between them, and mark each town's area and plots.
+2. **The region (replaces "towns and roads")**: (a) a layout generator for
+   the whole 16 × 8 km region, reviewed as a 2D map before any 3D: zones from
+   coast to inland, coastline and dunes, the river and its dikes, polder
+   blocks with ditch grids, town and village sites, roads, towpaths and
+   waterways, farm plots; (b) terrain on demand from the layout: a coarse
+   grid for the region, 1 m detail per chunk, edits saved; (c) the start
+   zone at full detail: Zijlmonde's site, its polders and a village, walkable;
+   (d) unlocking by reputation and the barge and cart routes; (e) distant
+   views (stand-ins for far towers, mills and tree lines).
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between
@@ -150,12 +161,12 @@ Alongside, as an art track:
 
 ## Open questions
 
-- **The map and the setting**: a Dutch town wants flat lowland with
-  canals, dikes and polders, but the generated island has 68 m hills. Either
-  retune the generator towards lowland for the first region, or keep a
-  varied island and give each landscape a region and style that suits it
-  (hills for a later period or another country). Decide before towns and
-  roads.
+- **The map (settled, see Decisions)**: what remains open is how the
+  16 × 8 km region is made: a coarse layout (zones, coast, river, dikes,
+  polder blocks, towns, villages, roads and waterways) for the whole map,
+  with 1 m terrain detail generated per chunk on demand and only edits
+  saved; and how distant towns, towers and mills are drawn cheaply over a
+  flat landscape where the horizon is far.
 - **Which periods and regions next**, and whether they're separate towns,
   separate eras of one town, or both.
 - **Research accuracy**: facts the game states (inventories, dates, prices)
