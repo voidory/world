@@ -292,16 +292,88 @@ UI and evening passed. Changes:
   cupboard, hearth, cradle. The right is a merchant's store: casks, sacks,
   crates, a counter with scales.
 
+**Iteration 7 (external review, round 3).** Five points failed. Each fix
+was checked on cropped, zoomed renders. The before/after crops are in
+`mockup/review/`.
+
+- *Carpet top surface.*
+  - The field is redrawn as a Lotto arabesque on a 15 cm repeat. Each
+    cell holds serrated leaves with hooked tips, outlined dark brown,
+    with a red midrib. Thin wavy vines run along the cell borders, and
+    there are small rosettes.
+  - The design is sampled once per 3.2 mm knot, so edges step at knot
+    scale. Where a knot is partly covered, its colour is dithered by a
+    per-knot hash, so edges fray.
+  - Each knot is shaded as a tuft. The abrash is stronger, with two dye
+    bands across the warp.
+  - Wear: the pile is worn pale along both sitting sides, under the
+    plates and where the cloth rolls over the table edge, and the warp
+    shows through there.
+  - Wool sheen at grazing angles.
+  - Crops: `review/carpet_before.png`, `review/carpet_after.png`.
+- *Bread.*
+  - Three oven-opened scores, drawn in the loaf's own space, with pale
+    crumb and singed ears.
+  - Darker crust browning, darkest on the crown.
+  - Flour only on the crown.
+  - The torn piece now lies on the cloth in front of the dish, crumb
+    towards the camera, with crumbs scattered. The roemer moved 15 cm
+    so it no longer hides the loaf.
+  - Crops: `review/bread_before.png`, `review/bread_after.png`.
+- *Day walls.* Four changes:
+  - limewash albedo (0.9, 0.85, 0.76) → (0.56, 0.47, 0.34), a warm
+    ochre-grey
+  - VoxelGI energy 1.15 → 0.8
+  - window sky-fill spots 1.5/0.6 → 0.85/0.35
+  - day exposure 0.74 → 0.64, with the sun raised 3.0 → 3.6 so the
+    patches stay the brightest wall value
+
+  Measured on the final images (mean sRGB of a box, then Rec. 709
+  luminance):
+
+  | Shot, box | Before | After |
+  |---|---|---|
+  | side, wall left of portrait (550,150)–(650,250) | 195,188,186 · 74 % | 158,142,129 · 57 % |
+  | side, low wall (560,400)–(620,450) | 187,180,181 · 71 % | 148,133,122 · 53 % |
+  | side, hood (1000,230)–(1100,280) | – | 129,120,116 · 48 % |
+  | side, sun patch on wall (brightest 40 px box, 760,330) | – | 80 % |
+  | hero, back wall (850,150)–(950,250) | – | 122,102,81 · 41 % |
+  | hero, back wall low (1000,450)–(1100,520) | – | 101,87,73 · 35 % |
+
+  The hero camera moved, so its old boxes are not comparable. The old
+  hero back wall measured 50–57 %.
+- *Hero composition.*
+  - The camera now sits just inside the street door, at 1.18 m (seated
+    eye height), aimed at the maid through the doorway.
+  - A new chair drawn up to the hearth is the dark repoussoir in the
+    left foreground. Behind it, the hearth's tiles and columns.
+  - The maid stands centred in the doorway.
+  - The ceiling takes about 8 % of the frame (it was about 25 %).
+- *Interface.*
+  - The dark-green object at the right edge was the family plot's box
+    bed: a solid 2.3 m `green_paint` block that the section cut showed
+    as a slab. It is now an open oak bedstede: base, sides, back, the
+    rails above and below the opening, a made bed with a bolster and a
+    red blanket. The cut shows it as panels round a bed.
+  - The white cradle blob is now a walnut cradle on rockers with a
+    hood, a blanket and a pillow.
+  - Crops: `review/ui_right_before.png`, `review/ui_right_after.png`.
+
 ## Known weaknesses
 
-- **Carpet pile.** The pile reads up close but goes flat at a distance; the
-  border motif is drawn, not knotted.
+- **Carpet.**
+  - The knot stepping fades out with distance, as intended, so in the
+    hero and side shots the field reads as a clean printed lattice.
+  - The border motif is still drawn, not knotted.
+  - The leaves are serrated arabesques, but simpler than a real Lotto
+    and more symmetrical.
 - **The maid** is a turned doll. Her face is blank and she has no hands
   worth the name. Fine in the hero shot; she would fail a close-up.
 - **The neighbouring houses' furniture** is blocky, deliberately less
   detailed than the commission.
-- **Hero shot:** a sliver of a picture frame shows at the far left edge,
-  and the ceiling takes more of the frame than de Hooch would give it.
+- **Hero shot.**
+  - The chandelier and the sea picture are cut by the top edge.
+  - The hood is still the lightest wall surface in the frame.
 - **A render hang:** one icon run hung once on lavapipe (a deadlock,
   idle CPU); the rerun went through. Run shots under `timeout`.
 - **Fireplace.** The soot on the brick back is a gradient, not deposits,
@@ -311,6 +383,9 @@ UI and evening passed. Changes:
 - **The section cut is approximate.** Rotated meshes crossing the cut are
   hidden rather than sliced.
 - **The interface is a static mockup.**
+- **Day walls.** The side shot's upper wall, lit by the window fill, is
+  57 %, a little above the 40–55 % target. The bread's shaded side still
+  reads as mid tan in strong sun.
 - **Lavapipe only.** Not checked on a real GPU.
 - **Facts to check.** The Rembrandt inventory details are from memory;
   check before quoting.

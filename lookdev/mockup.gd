@@ -1505,7 +1505,7 @@ func _setup_lighting() -> void:
 		sl.spot_angle = 55.0
 		sl.spot_angle_attenuation = 0.8
 		sl.spot_range = 10.0
-		sl.light_energy = 1.5 if x < 4.0 else 0.6
+		sl.light_energy = 0.85 if x < 4.0 else 0.35
 		sl.light_color = Color(0.92, 0.95, 1.0)
 		sl.light_size = 0.4
 		sl.shadow_enabled = true
