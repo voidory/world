@@ -40,6 +40,9 @@ var sel_index := -1
 const ADVICE := Color(0.95, 0.68, 0.18, 0.5)
 
 var _ghost: MeshInstance3D
+var _model_ghost: Node3D
+var _model_type := ""
+var _model_mat: StandardMaterial3D
 var _ghost_mat: StandardMaterial3D
 var _overlay: MeshInstance3D
 var _overlay_mat: StandardMaterial3D
@@ -286,6 +289,8 @@ func take_out() -> void:
 
 func _update(p: Vector3) -> void:
 	_ghost.visible = false
+	if _model_ghost:
+		_model_ghost.visible = false
 	_overlay.mesh = null
 	_target = {}
 	if not enabled:
@@ -506,8 +511,63 @@ static func _fixture_rect_for(c: Vector2i, sz: Array, r: int) -> Rect2i:
 func _show_fixture(f: Dictionary, col: Color, ok := true) -> void:
 	var r := house.fixture_rect(f)
 	var base := house.base_y(int(f["s"]))
+	var model := _fixture_ghost(f)
+	# With a model to show, the box shrinks to an outline on the floor.
+	var h := 0.04 if model else 1.2
 	_show(Vector3(r.position.x * HouseData.CELL, base, r.position.y * HouseData.CELL),
-		Vector3(r.end.x * HouseData.CELL, base + 1.2, r.end.y * HouseData.CELL), ok, col)
+		Vector3(r.end.x * HouseData.CELL, base + h, r.end.y * HouseData.CELL), ok, col)
+	if model:
+		var c := _ghost_mat.albedo_color
+		_model_mat.albedo_color = Color(c.r, c.g, c.b, 0.7)
+		_model_mat.emission = Color(c.r, c.g, c.b)
+
+
+## The fixture's own model, see-through, where it would stand (the stairs
+## are drawn in code and keep the box). Returns whether there is one.
+func _fixture_ghost(f: Dictionary) -> bool:
+	var type: String = f["type"]
+	if not HouseView.MODELS.has(type) or HouseView.props == null or not HouseView.props.has(type):
+		return false
+	if _model_type != type:
+		if _model_ghost:
+			_model_ghost.queue_free()
+		_model_ghost = HouseView.props.instance(type)
+		_model_type = type
+		if _model_mat == null:
+			# Shaded, so the model's form reads through the tint.
+			_model_mat = StandardMaterial3D.new()
+			_model_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_model_mat.roughness = 0.8
+			_model_mat.emission_enabled = true
+			_model_mat.emission_energy_multiplier = 0.25
+			_model_mat.render_priority = 1
+		for n in _model_ghost.find_children("*", "GeometryInstance3D", true, false):
+			(n as GeometryInstance3D).material_override = _model_mat
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_model_ghost)
+	var t := house.fixture_type(f)
+	var w := float(t["cells"][0]) * HouseData.CELL
+	var d := float(t["cells"][1]) * HouseData.CELL
+	var top: float = HouseView.MODELS[type]["top"]
+	var sy := minf(1.0, house.height_of(int(f["s"])) / top)
+	_model_ghost.scale = Vector3(1, sy, 1)
+	var r := house.fixture_rect(f)
+	var u := w * 0.5
+	var v := d * 0.5
+	var base := house.base_y(int(f["s"]))
+	var x0 := r.position.x * HouseData.CELL
+	var z0 := r.position.y * HouseData.CELL
+	var x1 := r.end.x * HouseData.CELL
+	var z1 := r.end.y * HouseData.CELL
+	var p := Vector3(x0 + u, base, z0 + v)
+	match int(f.get("rot", 0)) % 4:
+		1: p = Vector3(x1 - v, base, z0 + u)
+		2: p = Vector3(x1 - u, base, z1 - v)
+		3: p = Vector3(x0 + v, base, z1 - u)
+	_model_ghost.position = p
+	_model_ghost.rotation.y = PI - float(int(f.get("rot", 0)) % 4) * PI * 0.5
+	_model_ghost.visible = true
+	return true
 
 
 func _room_target(p: Vector3) -> void:

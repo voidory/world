@@ -58,7 +58,7 @@ and press **F6**.
 | Input | Action |
 | --- | --- |
 | Right mouse drag / Q · E | Orbit (walls facing you drop to the sills) |
-| Middle mouse drag / WASD | Pan |
+| Middle mouse drag / WASD | Pan (the view goes the way you drag; `grab_pan` on the camera drags the house instead) |
 | Mouse wheel | Zoom |
 | Click a catalogue card | Take that piece in hand |
 | Left mouse | Place the piece in hand / select a placed piece |
@@ -70,9 +70,12 @@ and press **F6**.
 Grid mode snaps to 25 cm; free mode follows the mouse, and pieces brought
 near a wall back up against it and face the room. Pictures hang on walls
 or the chimney breast, porcelain and jugs go on tables and cupboards,
-carpets on tables (not floors, and the game says why), cushions on seats.
-A refused placement says why on the style note card, which otherwise
-teaches the history of the piece in hand.
+carpets on tables, cushions on seats. Only what can't physically be done
+is refused (into a wall, through another piece). What the period simply
+didn't do is allowed with advice: a carpet on the floor, a cupboard
+before a window, a table in a doorway. The preview turns amber, the style
+note says why, and the client remarks on it and likes the room a little
+less. Otherwise the style note teaches the history of the piece in hand.
 
 **Invite the widow** to hear what she thinks: she reacts in her own words
 to what she sees (carpet, porcelain, pictures, chairs left adrift, a blocked
@@ -123,7 +126,12 @@ follow or to break on purpose. **Invite** the merchant and he judges the
 house: his wishes, daylight and heat in the rooms people live in, whether
 every room can be reached, how fashionable the front is. Breaking the norm
 costs only when it defeats its purpose (a dark or unreachable living room,
-a best room without a fire); otherwise it draws a remark. Furniture comes
+a best room without a fire); otherwise it draws a remark. The same holds
+while building: an inside door in the street wall, a front door between
+rooms, a hoist door below the attic or a hearth in front of a window are
+allowed, shown amber with the period's word against them. The catalogue
+strip shows each choice as built (`tools/kit_icons.gd` renders them), and
+a fixture in hand shows its own model where it would stand. Furniture comes
 from the same purse as the building works. **Furnish** a rectangular room
 by clicking it, then place from the 1660 catalogue with the phase 1 rules.
 

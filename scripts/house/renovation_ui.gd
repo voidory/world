@@ -406,16 +406,40 @@ func _cell(kind: String, id: String, key: String) -> void:
 		sb.set_border_width_all(2 if st == "pressed" else 1)
 		sb.set_corner_radius_all(4)
 		b.add_theme_stylebox_override(st, sb)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.position = Vector2(6, 6)
+	row.add_theme_constant_override("separation", 6)
+	b.add_child(row)
+	var tex := icon_for(kind, id)
+	if tex:
+		b.custom_minimum_size = Vector2(262, 86)
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(74, 74)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(tr)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.position = Vector2(10, 6)
-	b.add_child(v)
+	v.add_theme_constant_override("separation", 0)
+	row.add_child(v)
 	for l in [label(t.get("name", t.get("en", id)), 14, INK, v, true), label(t.get("en", ""), 11, Color(INK, 0.75), v, false, true),
 			label(_cell_meta(t), 11, Color(INK, 0.75), v), label(_cell_price(t), 12, OXBLOOD, v)]:
 		(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.pressed.connect(_on_cell.bind(kind, id, key, b))
 	b.mouse_entered.connect(func(): show_note({"kind": kind, "id": id}))
 	_strip.add_child(b)
+
+
+## The picture of a catalogue choice: the furniture's own icon, or the
+## renovation kit's (rendered by tools/kit_icons.gd); null if there is none.
+static func icon_for(kind: String, id: String) -> Texture2D:
+	var path := "res://assets/icons/%s.png" % id if kind == "piece" else "res://assets/icons/kit/%s_%s.png" % [kind, id]
+	if ResourceLoader.exists(path):
+		return load(path)
+	return null
 
 
 func _cell_meta(t: Dictionary) -> String:

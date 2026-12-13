@@ -18,6 +18,10 @@ func expect(cond: bool, what: String) -> void:
 	print("  %s %s" % ["ok  " if cond else "FAIL", what])
 
 
+func house_advice(h: HouseData, t: RenovationTools) -> bool:
+	return t._target.has("fixture") and h.fixture_advice(t._target["fixture"]) != "" and t._ghost_mat.albedo_color.is_equal_approx(RenovationTools.ADVICE)
+
+
 func _run() -> void:
 	create_timer(120.0).timeout.connect(func() -> void:
 		push_error("renovation smoke: timed out")
@@ -58,6 +62,12 @@ func _run() -> void:
 
 	# A classical chimneypiece, turned and slid onto the party wall.
 	reno.set_mode("fixtures")
+	t.set_pick("schoorsteen_klassiek")
+	t._update(Vector3(0.6, 0, 2.0))
+	expect(t._model_ghost != null and t._model_ghost.visible and t._model_type == "schoorsteen_klassiek", "the chimneypiece itself shows, see-through, where it would go")
+	t.set_pick("keukenschouw")
+	t._update(Vector3(1.6, 0, 10.4))
+	expect(house_advice(h, t), "a kitchen hearth before the back window: allowed, but amber")
 	t.set_pick("schoorsteen_klassiek")
 	t.click(Vector3(0.6, 0, 2.0))
 	var fire := -1
