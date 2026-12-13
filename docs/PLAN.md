@@ -131,22 +131,37 @@ Next, in the order proposed:
    cards, not a place; the furnishing judge (the widow) ignores the
    timeline; the career has one save slot. Next: play the loop and
    decide whether it is fun before towns.
-2. **The region (replaces "towns and roads")**. Step (a) is done (branch
-   `region-map`): `RegionLayout` and `docs/region/region_map.png`, the
-   south only sketched (the Breede, the border, Werpen). Known
-   limits of (a): towns are outlines with canal rings, not streets and
-   plots; the sand has no field parcels or brook valleys; the geest has no
-   bulb or garden plots; some peat is left without strips (read as wild
-   peat); heights are a coarse plan, not terrain; the inland sea has no
-   harbour works yet. The steps: (a) a layout generator for
-   the whole 16 × 8 km region, reviewed as a 2D map before any 3D: zones from
-   coast to inland, coastline and dunes, the river and its dikes, polder
-   blocks with ditch grids, town and village sites, roads, towpaths and
-   waterways, farm plots; (b) terrain on demand from the layout: a coarse
-   grid for the region, 1 m detail per chunk, edits saved; (c) the start
-   zone at full detail: Zijlmonde's site, its polders and a village, walkable;
-   (d) unlocking by reputation and the barge and cart routes; (e) distant
-   views (stand-ins for far towers, mills and tree lines).
+2. **The region (replaces "towns and roads")**. The steps: (a) a layout
+   generator for the whole 16 × 16 km world, reviewed as a 2D map before
+   any 3D: zones from coast to inland, coastline and dunes, the rivers and
+   their dikes, polder blocks with ditch grids, town and village sites,
+   roads, towpaths and waterways, farm plots; (b) terrain on demand from
+   the layout: a coarse view of the whole region, 1 m detail per chunk,
+   edits saved; (c) the start zone at full detail: Zijlmonde's site, its
+   polders and a village, walkable; (d) unlocking by reputation and the
+   barge and cart routes; (e) distant views (stand-ins for far towers,
+   mills and tree lines).
+   - (a) is done: `RegionLayout`, `docs/region/region_map.png`, the south
+     only sketched (the Breede, the border, Werpen). Its limits: towns
+     are outlines with canal rings, not streets and plots; the sand has no
+     field parcels or brook valleys; the geest has no bulb or garden
+     plots; some peat is left without strips (read as wild peat); the
+     inland sea has no harbour works yet.
+   - (b) is done: `TerrainWorld` takes its base from a `TerrainSource`
+     per chunk; `RegionGround` makes the 1 m ground (channels, ditches,
+     dikes and roads, water levels, ground kinds); `RegionFar` is the far
+     view; `scenes/region.tscn` is walkable with the player starting on
+     the Amel dike. Its limits: towns and villages are flat raised
+     ground; crossings are dams, not bridges; one tree model (a pine);
+     farms and mills not placed; sluices are steps in the water where the
+     boezem meets the Binnenzee or the Lecht; the scene takes about 8 s to
+     build, mostly the layout (cache it); streaming builds two chunks a
+     frame, which may hitch on slow machines (untested on a real GPU).
+   - Next, (c): the start zone at full detail. Placing the farms, mills
+     and villages the layout already has (as stand-ins first), bridges
+     and sluices, willows and pollards along ditches and dikes, the town
+     edge of Zijlmonde with its walls and gates, and the land you can buy
+     and work (with terraforming at a price, on your own plots only).
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between

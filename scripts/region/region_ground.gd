@@ -1,0 +1,552 @@
+class_name RegionGround
+extends TerrainSource
+## The region's ground at 1 m, made chunk by chunk from a RegionLayout.
+##
+## The layout is a 16 m plan; this adds what only shows up close:
+##   - the land: the plan's heights, smoothed between cells, with a little
+##     relief (dunes get their own), and its cover read through a slight
+##     warp so field and heath edges don't follow the 16 m grid;
+##   - channels (rivers, canals, streams, moats) cut to their width, with
+##     sloping banks, quays in towns, and the forelands inside river dikes
+##     kept above the water;
+##   - ditches along every strip and plot, their water a little below the
+##     field (pumped out by the mills);
+##   - dikes with a road along the crest, and roads, towpaths and tracks;
+##     where a road meets a ditch or small channel it crosses on a dam;
+##   - water levels: the sea at 0 m, the boezem (the waters the polders
+##     drain into: the Amel, the Spaar, the canals, the lakes) at -0.6 m,
+##     the Lecht above it and the great river higher still towards the east.
+##
+## Layout coordinates are x east, y south; the terrain's are x and z, so
+## terrain z is layout y. Ground kinds are RegionLayout.Cover, plus the
+## close-up kinds below.
+
+enum { ROAD = 32, TRACK, DIKE, BED, REED, QUAY }
+
+const Cover := RegionLayout.Cover
+## The boezem's level (m): the drainage waters the polder mills pump into.
+## Rijnland's and Amstelland's were about half a metre below sea level.
+const BOEZEM := -0.6
+## Ditch water stands this far below the field.
+const DITCH_DROP := 0.45
+
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY }
+
+## Channel shapes by water id or kind: half width, level, depth, bank (out
+## to where the land is kept above the water), slope (run per metre of rise).
+const CHANNELS := {
+	"amel": [24.0, BOEZEM, 2.6, 30.0, 3.0],
+	"spaar": [18.0, BOEZEM, 2.2, 26.0, 3.0],
+	"lecht": [21.0, 0.4, 2.6, 205.0, 3.0],
+	"canal": [11.0, BOEZEM, 2.0, 18.0, 2.0],
+	"ringvaart": [13.0, BOEZEM, 2.0, 0.0, 2.0],
+	"stream": [6.0, BOEZEM, 1.4, 0.0, 1.5],
+	"moat": [14.0, BOEZEM, 2.0, 0.0, 1.0],
+}
+
+const BUCKET := 64.0
+
+const COLOURS := {
+	Cover.SEA: Color(0.6, 0.57, 0.44), Cover.INLAND_SEA: Color(0.5, 0.48, 0.38),
+	Cover.BEACH: Color(0.9, 0.84, 0.64), Cover.DUNE: Color(0.8, 0.77, 0.56),
+	Cover.DUNE_VALLEY: Color(0.56, 0.66, 0.42), Cover.GEEST: Color(0.6, 0.7, 0.4),
+	Cover.PEAT: Color(0.44, 0.66, 0.33), Cover.LAKE: Color(0.36, 0.34, 0.26),
+	Cover.DRAINED: Color(0.5, 0.7, 0.34), Cover.RIVER: Color(0.36, 0.34, 0.26),
+	Cover.CANAL: Color(0.36, 0.34, 0.26), Cover.FLOODPLAIN: Color(0.5, 0.69, 0.36),
+	Cover.LEVEE: Color(0.56, 0.68, 0.37), Cover.BASIN: Color(0.42, 0.62, 0.4),
+	Cover.HEATH: Color(0.6, 0.52, 0.5), Cover.WOOD: Color(0.32, 0.44, 0.25),
+	Cover.ES: Color(0.72, 0.63, 0.44), Cover.TOWN: Color(0.62, 0.55, 0.49),
+	Cover.VILLAGE: Color(0.55, 0.64, 0.4), Cover.MARSH: Color(0.48, 0.6, 0.42),
+	Cover.CLAY: Color(0.5, 0.68, 0.35),
+	ROAD: Color(0.66, 0.56, 0.42), TRACK: Color(0.7, 0.62, 0.46), DIKE: Color(0.52, 0.68, 0.37),
+	BED: Color(0.36, 0.34, 0.26), REED: Color(0.64, 0.66, 0.4), QUAY: Color(0.58, 0.44, 0.38),
+}
+
+const NAMES := {
+	Cover.SEA: "Sea", Cover.INLAND_SEA: "Binnenzee", Cover.BEACH: "Beach", Cover.DUNE: "Dunes",
+	Cover.DUNE_VALLEY: "Dune valley", Cover.GEEST: "Old dune ridge", Cover.PEAT: "Peat meadow",
+	Cover.LAKE: "Lake", Cover.DRAINED: "Drained lake", Cover.RIVER: "River", Cover.CANAL: "Canal",
+	Cover.FLOODPLAIN: "Floodplain", Cover.LEVEE: "Levee", Cover.BASIN: "River basin",
+	Cover.HEATH: "Heath", Cover.WOOD: "Wood", Cover.ES: "Open field", Cover.TOWN: "Town",
+	Cover.VILLAGE: "Village", Cover.MARSH: "Marsh", Cover.CLAY: "Sea clay",
+	ROAD: "Road", TRACK: "Track", DIKE: "Dike", BED: "Water", REED: "Reed", QUAY: "Quay",
+}
+
+## Grass and tree density per kind, 0..1 (kinds not listed: open grass, no trees).
+const DENSITY := {
+	Cover.BEACH: [0.05, 0.0], Cover.DUNE: [0.3, 0.0], Cover.DUNE_VALLEY: [0.8, 0.04],
+	Cover.GEEST: [0.9, 0.03], Cover.HEATH: [0.5, 0.03], Cover.WOOD: [0.5, 1.0], Cover.ES: [0.15, 0.0],
+	Cover.TOWN: [0.0, 0.0], Cover.VILLAGE: [0.6, 0.06], Cover.LEVEE: [1.0, 0.015],
+	ROAD: [0.0, 0.0], TRACK: [0.05, 0.0], QUAY: [0.0, 0.0], BED: [0.0, 0.0], REED: [1.0, 0.0],
+	Cover.SEA: [0.0, 0.0], Cover.INLAND_SEA: [0.0, 0.0], Cover.LAKE: [0.0, 0.0],
+	Cover.RIVER: [0.0, 0.0], Cover.CANAL: [0.0, 0.0],
+}
+
+var layout: RegionLayout
+## Land height per layout cell: the plan's heights with river and canal
+## cells filled from their banks (channels are cut at 1 m instead).
+var _land := PackedFloat32Array()
+## Big waters per cell (sea, inland sea, lakes): the surface level, or NO_WATER.
+var _big := PackedFloat32Array()
+## Cover per cell with river and canal cells given their banks' cover
+## (channels are cut from their lines at 1 m, narrower than the cells).
+var _cover := PackedByteArray()
+
+# Segments, as parallel arrays.
+var _ax := PackedFloat32Array()
+var _ay := PackedFloat32Array()
+var _bx := PackedFloat32Array()
+var _by := PackedFloat32Array()
+var _kind := PackedByteArray()
+var _hw := PackedFloat32Array()
+var _level := PackedFloat32Array()
+var _depth := PackedFloat32Array()
+var _bank := PackedFloat32Array()
+var _slope := PackedFloat32Array()
+var _rad := PackedFloat32Array()
+var _buckets := {}  # Vector2i -> Array[int]
+
+var _relief := FastNoiseLite.new()
+var _dune := FastNoiseLite.new()
+var _warp := FastNoiseLite.new()
+var _tint := FastNoiseLite.new()
+
+
+func _init(p_layout: RegionLayout) -> void:
+	layout = p_layout
+	for f in [_relief, _dune, _warp, _tint]:
+		f.seed = layout.seed_value + [_relief, _dune, _warp, _tint].find(f) * 101
+		f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_relief.frequency = 1.0 / 9.0
+	_dune.frequency = 1.0 / 45.0
+	_dune.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_dune.fractal_octaves = 3
+	_warp.frequency = 1.0 / 40.0
+	_tint.frequency = 1.0 / 70.0
+	_make_land()
+	_make_segments()
+
+
+func size_m() -> Vector2:
+	return layout.size
+
+
+# -- the land raster ------------------------------------------------------------------------
+
+func _is_channel_cell(c: int) -> bool:
+	return c == Cover.RIVER or c == Cover.CANAL
+
+
+func _make_land() -> void:
+	var w := layout.w
+	var h := layout.h
+	var cov := layout.cover
+	_land = layout.height.duplicate()
+	_cover = cov.duplicate()
+	_big.resize(w * h)
+	_big.fill(WorldData.NO_WATER)
+	for k in w * h:
+		match cov[k]:
+			Cover.SEA, Cover.INLAND_SEA:
+				_big[k] = 0.0
+			Cover.LAKE:
+				_big[k] = BOEZEM
+	# Fill river and canal cells from the land beside them, front by front.
+	var done := PackedByteArray()
+	done.resize(w * h)
+	var queued := PackedByteArray()
+	queued.resize(w * h)
+	var front := PackedInt32Array()
+	for k in w * h:
+		var c := cov[k]
+		done[k] = 0 if _is_channel_cell(c) else 1
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for k in w * h:
+		if done[k] == 0:
+			var cx := k % w
+			var cy := k / w
+			for d: Vector2i in dirs:
+				var nx: int = cx + d.x
+				var ny: int = cy + d.y
+				if nx >= 0 and ny >= 0 and nx < w and ny < h and done[ny * w + nx] == 1 and not (cov[ny * w + nx] in RegionLayout.WATER_COVERS):
+					front.append(k)
+					queued[k] = 1
+					break
+	while not front.is_empty():
+		var vals := PackedFloat32Array()
+		vals.resize(front.size())
+		for i in front.size():
+			var k := front[i]
+			var cx := k % w
+			var cy := k / w
+			var total := 0.0
+			var n := 0
+			for d: Vector2i in dirs:
+				var nx: int = cx + d.x
+				var ny: int = cy + d.y
+				if nx >= 0 and ny >= 0 and nx < w and ny < h:
+					var j := ny * w + nx
+					if done[j] == 1 and not (cov[j] in [Cover.SEA, Cover.INLAND_SEA, Cover.LAKE]):
+						total += _land[j]
+						n += 1
+						_cover[k] = _cover[j]
+			vals[i] = total / n if n > 0 else _land[k]
+		var next := PackedInt32Array()
+		for i in front.size():
+			_land[front[i]] = vals[i]
+			done[front[i]] = 1
+		for k in front:
+			var cx := k % w
+			var cy := k / w
+			for d: Vector2i in dirs:
+				var nx: int = cx + d.x
+				var ny: int = cy + d.y
+				if nx >= 0 and ny >= 0 and nx < w and ny < h:
+					var j := ny * w + nx
+					if done[j] == 0 and queued[j] == 0:
+						queued[j] = 1
+						next.append(j)
+		front = next
+	# A foreland along open water: low land within ~50 m of the sea or the
+	# inland sea is kept just above it (the dikes stand behind).
+	for k in w * h:
+		if cov[k] != Cover.SEA and cov[k] != Cover.INLAND_SEA:
+			continue
+		var cx := k % w
+		var cy := k / w
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var nx := cx + dx
+				var ny := cy + dy
+				if nx < 0 or ny < 0 or nx >= w or ny >= h:
+					continue
+				var j := ny * w + nx
+				if not (cov[j] in RegionLayout.WATER_COVERS) and _land[j] < 0.4:
+					_land[j] = 0.4
+
+
+## The land height (no channels or ditches) at a point, bilinear.
+func land_at(x: float, y: float) -> float:
+	var fx := clampf(x / layout.cell - 0.5, 0.0, layout.w - 1.001)
+	var fy := clampf(y / layout.cell - 0.5, 0.0, layout.h - 1.001)
+	var ix := int(fx)
+	var iy := int(fy)
+	var tx := fx - ix
+	var ty := fy - iy
+	var k := iy * layout.w + ix
+	var a := _land[k]
+	var b := _land[k + 1]
+	var c := _land[k + layout.w]
+	var d := _land[k + layout.w + 1]
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
+
+
+## Big-water level near a point: the highest of the four cells around it.
+func _big_at(x: float, y: float) -> float:
+	var fx := clampf(x / layout.cell - 0.5, 0.0, layout.w - 1.001)
+	var fy := clampf(y / layout.cell - 0.5, 0.0, layout.h - 1.001)
+	var k := int(fy) * layout.w + int(fx)
+	return maxf(maxf(_big[k], _big[k + 1]), maxf(_big[k + layout.w], _big[k + layout.w + 1]))
+
+
+## The great river's level: higher upstream (east).
+func great_level(x: float) -> float:
+	return 0.2 + 0.8 * x / layout.size.x
+
+
+# -- segments -------------------------------------------------------------------------------
+
+func _add(a: Vector2, b: Vector2, kind: int, hw: float, level: float, depth: float, bank: float, slope: float, rad: float) -> void:
+	var i := _ax.size()
+	_ax.append(a.x)
+	_ay.append(a.y)
+	_bx.append(b.x)
+	_by.append(b.y)
+	_kind.append(kind)
+	_hw.append(hw)
+	_level.append(level)
+	_depth.append(depth)
+	_bank.append(bank)
+	_slope.append(slope)
+	_rad.append(rad)
+	var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(rad, rad)
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(rad, rad)
+	for by in range(floori(lo.y / BUCKET), floori(hi.y / BUCKET) + 1):
+		for bx in range(floori(lo.x / BUCKET), floori(hi.x / BUCKET) + 1):
+			var key := Vector2i(bx, by)
+			if not _buckets.has(key):
+				_buckets[key] = []
+			_buckets[key].append(i)
+
+
+func _add_line(pts: PackedVector2Array, kind: int, hw: float, level: float, depth: float, bank: float, slope: float, rad: float) -> void:
+	for i in pts.size() - 1:
+		_add(pts[i], pts[i + 1], kind, hw, level, depth, bank, slope, rad)
+
+
+func _make_segments() -> void:
+	for wt: Dictionary in layout.waters:
+		var pts: PackedVector2Array = wt["points"]
+		var id: String = wt["id"]
+		var kind: String = wt["kind"]
+		if kind == "great_river":
+			_add_line(pts, F_GREAT, 0.0, 0.0, 4.5, 0.0, 4.0, layout.breede_half(0.0) + 30.0)
+			continue
+		var p: Array = CHANNELS.get(id, CHANNELS.get(kind, []))
+		if p.is_empty():
+			continue  # the estuary is drawn as sea in the plan
+		var hw: float = p[0]
+		var slope: float = p[4]
+		_add_line(pts, F_CHANNEL, hw, p[1], p[2], p[3], slope, maxf(p[3], hw + slope * 3.0) + 2.0)
+	for tc: Dictionary in layout.town_canals:
+		_add_line(tc["points"], F_QUAY, 10.0, BOEZEM, 2.0, 0.0, 0.3, 14.0)
+	# Ditches: along both long edges of every strip and plot (strips don't
+	# quite abut, so each keeps its own), across the back, and down the
+	# middle of the wide peat strips.
+	for pc: Dictionary in layout.parcels:
+		var poly: PackedVector2Array = pc["poly"]
+		var r := 1.3 + 1.2 * 1.6 + 1.0
+		_add(poly[0], poly[3], F_DITCH, 1.3, 0.0, 0.7, 0.0, 1.2, r)
+		_add(poly[1], poly[2], F_DITCH, 1.3, 0.0, 0.7, 0.0, 1.2, r)
+		_add(poly[2], poly[3], F_DITCH, 1.3, 0.0, 0.7, 0.0, 1.2, r)
+		if pc["kind"] == "cope":
+			_add((poly[0] + poly[1]) * 0.5, (poly[2] + poly[3]) * 0.5, F_DITCH, 1.0, 0.0, 0.6, 0.0, 1.2, r)
+	for rd: Dictionary in layout.roads:
+		var pts: PackedVector2Array = rd["points"]
+		match String(rd["kind"]):
+			"dike":
+				var crest := _dike_crest(pts, String(rd.get("name", "")))
+				_add_line(pts, F_DIKE, 3.0, crest, 0.0, 0.0, 2.5, 3.0 + 2.5 * 6.0)
+			"road", "grid":
+				_add_line(pts, F_ROAD, 2.5, 0.3, 0.0, 0.0, 2.0, 4.5)
+			"towpath":
+				_add_line(pts, F_ROAD, 1.3, 0.2, 0.0, 0.0, 2.0, 3.0)
+			"track":
+				_add_line(pts, F_ROAD, 1.6, 0.05, 1.0, 0.0, 2.0, 2.5)  # depth 1: a track
+
+
+## A dike's crest: a metre or so above the highest ground and water it
+## stands between; the sea dikes higher.
+func _dike_crest(pts: PackedVector2Array, dike_name: String) -> float:
+	var tops := PackedFloat32Array()
+	for i in range(0, pts.size(), 4):
+		var p := pts[i]
+		var top := -INF
+		for o in [Vector2(40, 0), Vector2(-40, 0), Vector2(0, 40), Vector2(0, -40), Vector2.ZERO]:
+			top = maxf(top, land_at(p.x + o.x, p.y + o.y))
+		tops.append(top)
+	tops.sort()
+	var crest := tops[tops.size() / 2] + 0.8
+	if dike_name.contains("Binnenzee"):
+		crest = maxf(crest, 2.2)
+	# Dikes along the great river stand well above its water.
+	var mid := pts[pts.size() / 2]
+	if absf(absf(mid.y - layout.breede_y(mid.x)) - 580.0) < 40.0:
+		crest = maxf(crest, great_level(mid.x) + 2.6)
+	return crest
+
+
+# -- filling a chunk ------------------------------------------------------------------------
+
+func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedByteArray, water: PackedFloat32Array) -> bool:
+	var cs := TerrainWorld.CELL_SIZE
+	var sx := layout.size.x
+	var sy := layout.size.y
+	var count := n * n
+	var ref := PackedFloat32Array()
+	ref.resize(count)
+	var base_g := PackedByteArray()
+	base_g.resize(count)
+	var bank := PackedFloat32Array()
+	bank.resize(count)
+	bank.fill(-INF)
+	var dmin := PackedFloat32Array()
+	dmin.resize(count)
+	dmin.fill(INF)
+	var raise := PackedFloat32Array()
+	raise.resize(count)
+	raise.fill(-INF)
+	var carve_big := PackedFloat32Array()
+	carve_big.resize(count)
+	carve_big.fill(INF)
+	var carve_small := PackedFloat32Array()
+	carve_small.resize(count)
+	carve_small.fill(INF)
+	var road_g := PackedByteArray()  # 0 none, else the ground kind
+	road_g.resize(count)
+	var on_road := PackedByteArray()
+	on_road.resize(count)
+	var quay := PackedByteArray()
+	quay.resize(count)
+	water.fill(WorldData.NO_WATER)
+	var big := PackedFloat32Array()
+	big.resize(count)
+
+	# The land and its cover.
+	for j in n:
+		var y := minf((z0 + j) * cs, sy)
+		for i in n:
+			var x := minf((x0 + i) * cs, sx)
+			var k := j * n + i
+			var land := land_at(x, y)
+			ref[k] = land
+			var wx := x + 10.0 * _warp.get_noise_2d(x, y)
+			var wy := y + 10.0 * _warp.get_noise_2d(y + 500.0, x)
+			var cc := layout.cell_of(Vector2(clampf(wx, 0.0, sx - 1.0), clampf(wy, 0.0, sy - 1.0)))
+			var c := _cover[layout.idx(cc.x, cc.y)]
+			var e := land + 0.05 * _relief.get_noise_2d(x, y)
+			if c == Cover.DUNE:
+				e += 2.2 * _dune.get_noise_2d(x, y)
+			elif c == Cover.DUNE_VALLEY or c == Cover.GEEST or c == Cover.HEATH or c == Cover.WOOD:
+				e += 0.35 * _dune.get_noise_2d(x, y)
+			heights[k] = e
+			base_g[k] = c
+			water[k] = _big_at(x, y)
+			big[k] = water[k]
+
+	# Features.
+	var seen := {}
+	var b0 := Vector2i(floori(x0 * cs / BUCKET), floori(z0 * cs / BUCKET))
+	var b1 := Vector2i(floori((x0 + n) * cs / BUCKET), floori((z0 + n) * cs / BUCKET))
+	for by in range(b0.y, b1.y + 1):
+		for bx in range(b0.x, b1.x + 1):
+			for s: int in _buckets.get(Vector2i(bx, by), []):
+				if seen.has(s):
+					continue
+				seen[s] = true
+				_apply_segment(s, x0, z0, n, ref, big, bank, dmin, raise, carve_big, carve_small, road_g, on_road, quay, water)
+
+	# Combine: ditches down, then river banks up over them (ditches stop at
+	# the bank), roads and dikes up, channels down (small channels not under
+	# a road: the road crosses on a dam).
+	var wet := false
+	for k in count:
+		var e := heights[k]
+		e = minf(e, dmin[k])
+		e = maxf(e, bank[k])
+		e = maxf(e, raise[k])
+		e = minf(e, carve_big[k])
+		if on_road[k] == 0:
+			e = minf(e, carve_small[k])
+		heights[k] = e
+		var g := base_g[k]
+		var lv := water[k]
+		if lv != WorldData.NO_WATER:
+			wet = true
+		if lv != WorldData.NO_WATER and lv - e > 0.3:
+			if not (g in [Cover.SEA, Cover.INLAND_SEA, Cover.LAKE]):
+				g = BED
+		elif lv != WorldData.NO_WATER and lv > e - 0.3 and not (g in [Cover.TOWN, Cover.BEACH, Cover.DUNE, Cover.SEA, Cover.INLAND_SEA]):
+			g = REED  # the shallows and the waterline
+		elif road_g[k] != 0:
+			g = road_g[k]
+		elif quay[k] != 0:
+			g = QUAY
+		ground[k] = g
+	return wet
+
+
+func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, big: PackedFloat32Array,
+		bank: PackedFloat32Array, dmin: PackedFloat32Array, raise: PackedFloat32Array,
+		carve_big: PackedFloat32Array, carve_small: PackedFloat32Array, road_g: PackedByteArray,
+		on_road: PackedByteArray, quay: PackedByteArray, water: PackedFloat32Array) -> void:
+	var cs := TerrainWorld.CELL_SIZE
+	var ax := _ax[s]
+	var ay := _ay[s]
+	var vx := _bx[s] - ax
+	var vy := _by[s] - ay
+	var l2 := maxf(vx * vx + vy * vy, 1e-6)
+	var rad := _rad[s]
+	var kind := _kind[s]
+	var hw := _hw[s]
+	var level := _level[s]
+	var depth := _depth[s]
+	var slope := _slope[s]
+	var bnk := _bank[s]
+	var i0 := maxi(0, ceili((minf(ax, ax + vx) - rad) / cs) - x0)
+	var i1 := mini(n - 1, floori((maxf(ax, ax + vx) + rad) / cs) - x0)
+	var j0 := maxi(0, ceili((minf(ay, ay + vy) - rad) / cs) - z0)
+	var j1 := mini(n - 1, floori((maxf(ay, ay + vy) + rad) / cs) - z0)
+	for j in range(j0, j1 + 1):
+		var py := (z0 + j) * cs
+		for i in range(i0, i1 + 1):
+			var px := (x0 + i) * cs
+			var t := clampf(((px - ax) * vx + (py - ay) * vy) / l2, 0.0, 1.0)
+			var dx := px - (ax + t * vx)
+			var dy := py - (ay + t * vy)
+			var d := sqrt(dx * dx + dy * dy)
+			if d > rad:
+				continue
+			var k := j * n + i
+			# Where a channel runs into open water, the open water's level wins.
+			var open := big[k] != WorldData.NO_WATER
+			match kind:
+				F_CHANNEL, F_QUAY:
+					if d < bnk:
+						bank[k] = maxf(bank[k], level + 0.35)
+					var prof := level - depth + maxf(0.0, d - (hw - slope * depth)) / slope
+					if hw > 30.0:
+						carve_big[k] = minf(carve_big[k], prof)
+					else:
+						carve_small[k] = minf(carve_small[k], prof)
+					if d <= hw + 1.0 and not open:
+						water[k] = maxf(water[k], level)
+					if kind == F_QUAY and d < hw + 2.5:
+						quay[k] = 1
+				F_GREAT:
+					var ghw := layout.breede_half(px)
+					var glv := great_level(px)
+					var gp := glv - depth + maxf(0.0, d - (ghw - slope * depth)) / slope
+					carve_big[k] = minf(carve_big[k], gp)
+					if d <= ghw + 2.0 and not open:
+						water[k] = maxf(water[k], glv)
+				F_DITCH:
+					var lv := ref[k] - DITCH_DROP
+					var dp := lv - depth + maxf(0.0, d - (hw - slope * depth)) / slope
+					dmin[k] = minf(dmin[k], dp)
+					if d <= hw + 0.5 and not open:
+						water[k] = maxf(water[k], lv)
+				F_DIKE:
+					var crest := level
+					raise[k] = maxf(raise[k], crest - maxf(0.0, d - hw) / slope)
+					if d < hw + 1.0:
+						on_road[k] = 1
+					if d < 1.6:
+						road_g[k] = ROAD
+					elif road_g[k] == 0 and crest - maxf(0.0, d - hw) / slope > ref[k] + 0.08:
+						road_g[k] = DIKE
+				F_ROAD:
+					var top := ref[k] + level
+					raise[k] = maxf(raise[k], top - maxf(0.0, d - hw) / slope)
+					if d < hw + 0.5:
+						on_road[k] = 1
+					if d < hw:
+						road_g[k] = TRACK if depth > 0.5 else ROAD
+
+
+# -- looks ----------------------------------------------------------------------------------
+
+func ground_colour(ground: int, _h: float, x := 0.0, z := 0.0) -> Color:
+	var c: Color = COLOURS.get(ground, GRASS)
+	# A slow patchwork over the meadows and fields (hay and grazing, wetter
+	# and drier ground), so the green isn't one flat colour.
+	if ground in [Cover.PEAT, Cover.DRAINED, Cover.CLAY, Cover.BASIN, Cover.FLOODPLAIN, Cover.GEEST, Cover.LEVEE, DIKE, Cover.HEATH, Cover.ES]:
+		var t := _tint.get_noise_2d(x, z)
+		c = c.lightened(maxf(t, 0.0) * 0.12).darkened(maxf(-t, 0.0) * 0.1)
+	return c
+
+
+func steep_colour() -> Color:
+	return COLOURS[Cover.DUNE]
+
+
+func ground_name(ground: int) -> String:
+	return NAMES.get(ground, "")
+
+
+func density(ground: int, kind: int) -> float:
+	return DENSITY[ground][kind] if DENSITY.has(ground) else (1.0 if kind == 0 else 0.0)
+
+
+func has_ground() -> bool:
+	return true

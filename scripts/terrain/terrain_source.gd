@@ -34,8 +34,8 @@ func fill(_x0: int, _z0: int, _n: int, heights: PackedFloat32Array, ground: Pack
 	return false
 
 
-## The ground's colour before slope and edit tints.
-func ground_colour(_ground: int, h: float) -> Color:
+## The ground's colour before slope and edit tints, at world x, z.
+func ground_colour(_ground: int, h: float, _x := 0.0, _z := 0.0) -> Color:
 	var c := GRASS.lerp(DRY_GRASS, clampf((h - 12.0) / 14.0, 0.0, 1.0))
 	return SAND if h < 1.2 else c
 
@@ -47,6 +47,11 @@ func steep_colour() -> Color:
 
 func ground_name(_ground: int) -> String:
 	return ""
+
+
+## True if the source gives ground kinds (vegetation then uses density()).
+func has_ground() -> bool:
+	return false
 
 
 ## Grass (kind 0) or tree (kind 1) density 0..1 on a ground kind, or -1 to

@@ -225,8 +225,47 @@ On the Dutch side:
 
 Render the map with
 `xvfb-run -a godot --path . -s tools/region_map.gd -- out.png [seed]`;
-the current one is `docs/region/region_map.png`. The 3D terrain is to be
-built from this layout chunk by chunk (the next step).
+the current one is `docs/region/region_map.png`.
+
+### Walking the region
+
+`scenes/region.tscn` is the region in 3D, walkable end to end (open it and
+press **F6**). You start on the Amel dike just south of Zijlmonde, in the
+start zone; the HUD names the nearest place, the zone, the ground and its
+height above sea level. Zones are not locked yet.
+
+The ground is made at 1 m from the layout, 32 m at a time as you walk
+(`RegionGround`, about 4 ms a chunk), and only near you; the rest of the
+16 km is a coarse far view from the same plan, so the water and land
+run to the horizon. What the 1 m ground adds to the 16 m plan:
+
+- **Channels** cut to their width from their lines (the Amel 48 m, the
+  canals 22 m, the side streams 12 m), with sloping banks, and quays in
+  Zijlmonde's canal rings.
+- **Ditches** along both long edges of every peat strip and drained plot,
+  and down the middle of the wide peat strips.
+- **Dikes** with a road on the crest: low kades along the Amel and round
+  the Wijde, the higher Binnenzee and river dikes. Roads, towpaths and
+  sand tracks. Where a road meets a ditch or a small channel it crosses on
+  a dam for now (bridges come with the props).
+- **Water levels**, so the polders hang together: the sea and the
+  Binnenzee at 0 m; the boezem (the Amel, the Spaar, the canals and the
+  lakes, the waters the mills pump into) at −0.6 m; the ditches about half
+  a metre below their fields, so below the boezem; the peat fields just
+  above it at about −0.3 m and the drained Wijde at −4.2 m; the Lecht and
+  the great river higher, behind their dikes. Approximately right for
+  Rijnland and Amstelland in the 17th century, not measured.
+- **Ground kinds** and their colours: peat meadow, sea clay, drained clay,
+  dunes and dune valleys, the old ridges, heath, woods, open fields, reed
+  at the water's edge, dike grass, roads, quays, town ground.
+
+Known limits of this step: towns and villages are flat raised ground
+(streets and buildings are milestone 3), crossings are dams, the one tree
+model is a pine (willows, orchards and elms to come), farms and mills are
+not placed yet, and the scene takes about 8 s to build (5 s of it the
+layout, to be cached). `tools/region_shot.gd` renders it from given
+viewpoints; `docs/region/region_3d.jpg` is the start, the Amel's strips
+from above, the Wijde's ring canal, the dunes, the heath and the Lecht.
 
 ## Interface
 
@@ -276,8 +315,13 @@ through the tools, the visit and furnishing. For the career they check the
 taste curves, district lag and nudges, the judges reading the timeline,
 listings, buyers and offers, credit and interest, selling, commissions and
 saving; `tests/career_smoke.gd` plays the loop through the board and the
-renovation scene (buy, work, view, wait, sell, then a commission). CI runs
-all four on every push.
+renovation scene (buy, work, view, wait, sell, then a commission). For the
+region they check the layout (bands, towns, rivers, field sizes, farms,
+zones) and the 1 m ground (water in the Amel over a deep bed, dikes above
+the fields, ditches below the boezem, the drained lake, the sea level,
+the town dry, chunks the same every time and quick, the whole map on a
+terrain without making it all); `tests/region_smoke.gd` loads the region
+scene, walks and streams. CI runs all five on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 
@@ -318,8 +362,11 @@ ground). Plants follow loaded chunks; the navmesh covers only the nearest 96 m.
 ## Layout
 
 ```
-scenes/            main.tscn (world), player.tscn
-scripts/terrain/   TerrainWorld (heights, edits, soil, save data), TerrainChunk (mesh + collision)
+scenes/            main.tscn (world), player.tscn, region.tscn (the region, walkable)
+scripts/terrain/   TerrainWorld (heights, edits, soil, save data), TerrainChunk (mesh + collision),
+                   TerrainSource and its kinds (NoiseSource, WorldDataSource)
+scripts/region/    RegionLayout (the 16 m plan), RegionGround (1 m ground from it),
+                   RegionFar (the far view), region_world, region_hud
 scripts/player/    Player (third-person controller)
 scripts/tools/     ToolController (aiming, dig/raise/flatten/build)
 scripts/building/  BuildingPlacer (catalogue, validity, levelling, footprint locks)
@@ -338,9 +385,13 @@ tests/             headless test suite, screenshot tool
 One global height grid (1 m spacing), split into 32 m chunks. Each chunk has an
 `ArrayMesh` and a `HeightMapShape3D`. Heights come in two layers:
 
-- **base**: the authored world, from `WorldData` (without one, a small noise
-  island for tests).
-- **delta**: the player's edits. Only chunks with edits are saved.
+- **base**: from a `TerrainSource`, made one chunk at a time when first
+  needed and dropped again when far away, so the grid can be far bigger
+  than memory (the region's 16 km is 256 million vertices). The island's
+  source is its `WorldData`; the region's is `RegionGround`; without
+  either, a small noise island for tests.
+- **delta**: the player's edits, kept per chunk only where something was
+  edited. Only those chunks are saved.
 
 Every edit goes through one place (`TerrainWorld._commit`). That function clamps
 to the dig and raise limits, scales the fill to the soil the player can afford,

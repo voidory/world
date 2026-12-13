@@ -607,15 +607,23 @@ func chunk_distance(coord: Vector2i, pos: Vector3) -> float:
 	return p.distance_to(Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)))
 
 
-## Builds every chunk within view_distance of pos right away (use at spawn, so
-## there is ground under the player before the first physics frame).
-func load_around(pos: Vector3) -> void:
+## Builds every chunk within `radius` of pos right away (view_distance if not
+## given). Use at spawn, so there is ground under the player before the first
+## physics frame; streaming builds the rest.
+func load_around(pos: Vector3, radius := -1.0) -> void:
 	_ensure_generated()
 	if not build_visuals:
 		return
-	for coord in all_chunks():
-		if chunk_distance(coord, pos) <= view_distance:
-			_load_chunk(coord)
+	if radius < 0.0:
+		radius = view_distance
+	var s := chunk_cells * CELL_SIZE
+	var r := ceili(radius / s) + 1
+	var c := Vector2i(floori(pos.x / s), floori(pos.z / s))
+	for cz in range(maxi(0, c.y - r), mini(chunks_z - 1, c.y + r) + 1):
+		for cx in range(maxi(0, c.x - r), mini(chunks_x - 1, c.x + r) + 1):
+			var coord := Vector2i(cx, cz)
+			if chunk_distance(coord, pos) <= radius:
+				_load_chunk(coord)
 
 
 func _process(_delta: float) -> void:

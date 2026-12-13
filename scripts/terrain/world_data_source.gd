@@ -31,7 +31,7 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 	return wet
 
 
-func ground_colour(ground: int, _h: float) -> Color:
+func ground_colour(ground: int, _h: float, _x := 0.0, _z := 0.0) -> Color:
 	if ground == WorldData.Biome.LAKE or ground == WorldData.Biome.RIVER:
 		return MUD
 	return WorldData.BIOME_COLOURS[ground]
@@ -39,6 +39,10 @@ func ground_colour(ground: int, _h: float) -> Color:
 
 func ground_name(ground: int) -> String:
 	return data.biome_name(ground)
+
+
+func has_ground() -> bool:
+	return true
 
 
 func density(ground: int, kind: int) -> float:

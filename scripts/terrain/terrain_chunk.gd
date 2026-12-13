@@ -73,7 +73,7 @@ func rebuild() -> void:
 			heights[i] = h
 			verts[i] = Vector3(x, h, z) * TerrainWorld.CELL_SIZE
 			normals[i] = nrm
-			var c := src.ground_colour(world.vertex_biome(ox + x, oz + z), h)
+			var c := src.ground_colour(world.vertex_biome(ox + x, oz + z), h, (ox + x) * TerrainWorld.CELL_SIZE, (oz + z) * TerrainWorld.CELL_SIZE)
 			# Steep ground shows the steep colour; edited ground shows bare dirt.
 			c = c.lerp(steep, smoothstep(0.75, 0.6, nrm.y))
 			colors[i] = c.lerp(DIRT, clampf(absf(world.vertex_delta(ox + x, oz + z)) / 0.25, 0.0, 1.0))
@@ -108,7 +108,7 @@ func rebuild() -> void:
 
 ## Water quads over every cell with a vertex under water. Each corner sits at
 ## its own water level (lakes are flat, rivers slope); a dry corner with no
-## level is tucked just under the ground, so the waterline follows the shore
+## level is tucked under the ground, so the waterline follows the shore
 ## contour instead of the grid.
 func _build_water(n: int, ox: int, oz: int) -> void:
 	var verts := PackedVector3Array()
@@ -129,7 +129,7 @@ func _build_water(n: int, ox: int, oz: int) -> void:
 				continue
 			for k in 4:
 				if y[k] == WorldData.NO_WATER:
-					y[k] = minf(top, world.vertex_height(ox + x + corners[k].x, oz + z + corners[k].y) - 0.05)
+					y[k] = minf(top, world.vertex_height(ox + x + corners[k].x, oz + z + corners[k].y) - 0.25)
 			var s := TerrainWorld.CELL_SIZE
 			var a := Vector3(x * s, y[0], z * s)
 			var b := Vector3((x + 1) * s, y[1], z * s)

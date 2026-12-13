@@ -618,6 +618,10 @@ func _strips_along(base: PackedVector2Array, gap: float, depth: float, widths: A
 	var next_at := 0.0
 	var wmin := float(widths[0])
 	var wmax := float(widths[1])
+	# The strip laid just before on this side: its 16 m cells may overlap the
+	# next strip's edge, which shouldn't stop it (that left every other strip
+	# out where the stream bends).
+	var prev_id := -1
 	for i in range(1, base.size() - 1):
 		var seg := base[i].distance_to(base[i - 1])
 		dist += seg
@@ -645,7 +649,7 @@ func _strips_along(base: PackedVector2Array, gap: float, depth: float, widths: A
 					break
 				var c := cell_of(p)
 				var k := idx(c.x, c.y)
-				if not (cover[k] in on) or parcel[k] >= 0:
+				if not (cover[k] in on) or (parcel[k] >= 0 and parcel[k] != prev_id):
 					blocked = true
 					break
 			if not blocked:
@@ -657,6 +661,7 @@ func _strips_along(base: PackedVector2Array, gap: float, depth: float, widths: A
 		var id := parcels.size()
 		parcels.append({"id": id, "kind": kind, "poly": poly, "base": start, "dir": nrm, "zone": -1})
 		_mark_parcel(poly, id, on)
+		prev_id = id
 
 
 func _mark_parcel(poly: PackedVector2Array, id: int, on: Array) -> void:
@@ -1000,7 +1005,9 @@ func _heights() -> void:
 				Cover.GEEST:
 					e = 1.2 + 1.4 * sin(p.x / 180.0 + _n2(1, p, 800.0)) * 0.5 + 0.6
 				Cover.PEAT, Cover.MARSH:
-					e = -1.0 + 0.25 * _n2(2, p, 400.0)
+					# Just above the boezem (the drained-into waters, -0.6 m),
+					# as the peat polders were before they sank further.
+					e = -0.3 + 0.12 * _n2(2, p, 400.0)
 				Cover.LAKE:
 					e = -3.2
 				Cover.DRAINED:
@@ -1008,7 +1015,7 @@ func _heights() -> void:
 				Cover.RIVER, Cover.CANAL:
 					e = -2.0
 				Cover.FLOODPLAIN:
-					e = 0.6
+					e = 1.4  # above the great river's normal water
 				Cover.LEVEE:
 					e = 1.3
 				Cover.BASIN:
@@ -1016,7 +1023,9 @@ func _heights() -> void:
 				Cover.HEATH, Cover.WOOD, Cover.ES:
 					var east := smoothstep(sand_start(p.y), size.x, p.x)
 					e = 2.0 + 34.0 * east * east + 5.0 * _n2(3, p, 900.0) * east + 1.5 * _n2(4, p, 300.0)
-				Cover.TOWN, Cover.VILLAGE:
+				Cover.TOWN:
+					e = 0.9  # raised ground, quays above the canals
+				Cover.VILLAGE:
 					e = 0.6
 				Cover.CLAY:
 					e = -0.4 + 0.3 * _n2(2, p, 500.0)

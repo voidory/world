@@ -44,7 +44,12 @@ func _run() -> void:
 	ct.run_market()
 	ct.run_advice()
 	test_ui_scripts_load()
-	load("res://tests/region_tests.gd").new(self).run()
+	# A test file that fails to parse must fail the run, not stall it.
+	var region_tests: GDScript = load("res://tests/region_tests.gd")
+	if region_tests and region_tests.can_instantiate():
+		region_tests.new(self).run()
+	else:
+		check(false, "the region tests load")
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

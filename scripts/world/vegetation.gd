@@ -135,7 +135,8 @@ func _place(p: Vector4, min_normal_y: float, kind: int):
 	var x := p.x
 	var z := p.z
 	var biome := terrain.biome_at(x, z)
-	if biome >= 0 and p.w >= DENSITY[biome][kind]:
+	var dens := terrain.source.density(biome, kind) if biome >= 0 else -1.0
+	if dens >= 0.0 and p.w >= dens:
 		return null
 	if terrain.edit_depth_at(x, z) > edit_tolerance or terrain.is_locked(x, z):
 		return null
@@ -158,7 +159,7 @@ func _scatter(coord: Vector2i) -> Dictionary:
 	for i in grass_per_chunk:
 		grass.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.7, 1.4), r.position.y + rng.randf() * r.size.y, rng.randf()))
 	var trees: Array[Vector4] = []
-	for i in (forest_trees_per_chunk if terrain.world_data else trees_per_chunk):
+	for i in (forest_trees_per_chunk if terrain.source.has_ground() else trees_per_chunk):
 		trees.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.3), r.position.y + rng.randf() * r.size.y, rng.randf()))
 	return {"grass": grass, "trees": trees}
 

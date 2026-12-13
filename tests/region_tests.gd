@@ -111,6 +111,94 @@ func run() -> void:
 		if pc["kind"] == "cope" and absf((pc["base"] as Vector2).x - L._nearest_on(amel, pc["base"]).x) < 120.0:
 			amel_zone = amel_zone and pc["zone"] == zs
 	r.check(amel_zone, "both banks of the Amel belong to the start")
+	_ground(L)
+
+
+## RegionGround: the 1 m ground made from the layout.
+func _ground(L: RegionLayout) -> void:
+	print("region ground")
+	var t0 := Time.get_ticks_msec()
+	var g := RegionGround.new(L)
+	r.check(g.size_m() == L.size, "the ground covers the whole map (made in %d ms)" % (Time.get_ticks_msec() - t0))
+	var n := 32
+	var hh := PackedFloat32Array()
+	hh.resize(n * n)
+	var gg := PackedByteArray()
+	gg.resize(n * n)
+	var ww := PackedFloat32Array()
+	ww.resize(n * n)
+	# One point at a time, for cross-sections.
+	var at := func(x: float, y: float) -> Vector3:
+		var h1 := PackedFloat32Array([0.0])
+		var g1 := PackedByteArray([0])
+		var w1 := PackedFloat32Array([0.0])
+		g.fill(roundi(x), roundi(y), 1, h1, g1, w1)
+		return Vector3(h1[0], w1[0], g1[0])
+	# Across the Amel south of Zijlmonde: water in the middle, dry banks, a
+	# dike higher than the fields on each side.
+	var amel: PackedVector2Array = _water(L, "amel")["points"]
+	var p := amel[int(amel.size() * 0.75)]
+	var mid: Vector3 = at.call(p.x, p.y)
+	r.check(is_equal_approx(mid.y, RegionGround.BOEZEM) and mid.y - mid.x > 2.0,
+		"the Amel holds boezem water over a deep bed (%.1f m over %.1f m)" % [mid.y, mid.x])
+	var crest := -INF
+	for dx in range(26, 46):
+		crest = maxf(crest, (at.call(p.x + dx, p.y) as Vector3).x)
+	var field: Vector3 = at.call(p.x + 90, p.y)
+	r.check(crest > field.x + 0.5 and crest > RegionGround.BOEZEM + 0.8,
+		"a dike along the Amel stands above the fields and the water (crest %.2f, field %.2f)" % [crest, field.x])
+	r.check(field.y == WorldData.NO_WATER or field.y < field.x, "the field beside it is dry")
+	# Ditches: walk along a line 250 m east of the river; the ground dips
+	# into water every so often, the water below the boezem (pumped out).
+	var dips := 0
+	var low := true
+	var lv_ok := true
+	for dy in range(-600, 600):
+		var q: Vector3 = at.call(p.x + 250, p.y + dy)
+		var wet := q.y != WorldData.NO_WATER and q.y > q.x
+		if wet and not low:
+			dips += 1
+			lv_ok = lv_ok and q.y < RegionGround.BOEZEM
+		low = wet
+	r.check(dips >= 10 and lv_ok, "ditches cross the peat meadows, their water below the boezem (%d in 1.2 km)" % dips)
+	# The drained lake lies deep, inside a dike.
+	var wijde := L.settlement("wijdemeer")
+	var wp: Vector3 = at.call((wijde["pos"] as Vector2).x + 300, (wijde["pos"] as Vector2).y + 200)
+	r.check(wp.x < -3.5, "the drained Wijde lies deep below sea level (%.1f m)" % wp.x)
+	# The sea, the town.
+	var sea: Vector3 = at.call(200, 4000)
+	r.check(sea.y == 0.0 and sea.x < -1.0, "the North Sea's surface is at 0 m")
+	var zs := L.zijlmonde_site()
+	var town: Vector3 = at.call(zs.x - 250, zs.y + 150)
+	r.check(int(town.z) == RegionLayout.Cover.TOWN and town.x > 0.5 and not (town.y > town.x),
+		"Zijlmonde stands dry on raised ground (%.1f m)" % town.x)
+	# Chunks: deterministic, quick, and no bed shown above the water.
+	var x0 := int(p.x) - 16
+	var z0 := int(p.y) - 16
+	g.fill(x0, z0, n, hh, gg, ww)
+	var h_first := hh.duplicate()
+	t0 = Time.get_ticks_msec()
+	for i in 10:
+		g.fill(x0, z0, n, hh, gg, ww)
+	var per := (Time.get_ticks_msec() - t0) / 10.0
+	r.check(hh == h_first, "a chunk comes out the same every time")
+	r.check(per < 20.0, "a 32 m chunk is made in %.1f ms" % per)
+	var shown := 0
+	for k in n * n:
+		if gg[k] == RegionGround.BED and not (ww[k] > hh[k]):
+			shown += 1
+	r.check(shown == 0, "river bed only under water")
+	# On a TerrainWorld: the whole map, sampled lazily, and edits saved by chunk.
+	var t := TerrainWorld.new()
+	t.source = g
+	t.build_visuals = false
+	r.root.add_child(t)
+	r.check(t.chunks_x == 500 and t.chunks_z == 500, "the terrain spans 500 x 500 chunks of 32 m")
+	r.check(absf(t.get_height(p.x, p.y) - mid.x) < 0.01, "the terrain reads the region's heights")
+	r.check(t.cached_bases() < 20, "only the chunks asked for are made (%d)" % t.cached_bases())
+	t.apply_brush(TerrainWorld.Op.DIG, Vector3(p.x + 90, 0, p.y), 2.0, 0.3, 0.0)
+	r.check(t.export_edits().size() >= 1 and t.get_height(p.x + 90, p.y) < field.x, "digging in the region is saved by chunk")
+	t.free()
 
 
 func _water(L: RegionLayout, id: String) -> Dictionary:
