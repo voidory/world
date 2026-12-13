@@ -5,7 +5,7 @@
   "asking": {"discount": 0.95, "note": "Houses are offered at about what an average local buyer would pay for them as they stand."},
   "interest": {
     "rate": 0.04,
-    "lender": "Mr Pieter Hasselaer, who lends against houses",
+    "lender": "Jacob Ruysdonck, who lends against houses",
     "source": "Holland lowered the interest on its public debt from 5% to 4% in 1655 under Johan de Witt; mortgage credit was little used in the 17th century, so buyers borrowed privately (AEA 2019 conference paper on Amsterdam real estate). The 4% is the game's estimate; check against Homer and Sylla, A History of Interest Rates, and Gelderblom and Jonker (2011). The lender is fictional."
   },
   "credit_for_works": 300,

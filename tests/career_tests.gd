@@ -59,6 +59,7 @@ func run_taste() -> void:
 func run_market() -> void:
 	print("houses for sale and buyers")
 	var c := Career.new()
+	c.save_path = "user://test_career.json"
 	var bad := []
 	var small := HouseData.load_file("res://data/houses/huisje_1620.json", c.kit)
 	for f in small.fixtures:
@@ -107,6 +108,7 @@ func run_market() -> void:
 
 	# Commissions, and keeping it all.
 	var c2 := Career.new()
+	c2.save_path = "user://test_career.json"
 	r.check(c2.commissions().size() == 2, "two commissions open at the start")
 	c2.take_commission("weduwe_corsten")
 	c2.finish_commission(80.0, 9.0)

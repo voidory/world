@@ -20,6 +20,9 @@ const BOARD := "res://scenes/town_board.tscn"
 
 static var current: Career
 
+## Where save() writes (tests point this elsewhere).
+var save_path := SAVE
+
 var taste: Taste
 var market: Market
 var kit: Dictionary
@@ -189,14 +192,15 @@ func apply_dict(d: Dictionary) -> void:
 	job = d.get("job", {})
 
 
-func save(path := SAVE) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
+func save(path := "") -> void:
+	var f := FileAccess.open(path if path != "" else save_path, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(to_dict(), "  "))
 
 
 static func load_saved(path := SAVE) -> Career:
 	var c := Career.new()
+	c.save_path = path
 	if FileAccess.file_exists(path):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if d is Dictionary:

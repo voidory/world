@@ -8,6 +8,7 @@ extends ParchmentUI
 signal invite_pressed
 signal finish_pressed
 signal keep_working
+signal town_pressed
 
 const ICON_DIR := "res://assets/icons/"
 
@@ -32,6 +33,8 @@ var _mode_btn: Button
 var _sel_card: PanelContainer
 var _sel_label: Label
 var _visit: PanelContainer
+## Offer a way back to the town board when the job ends.
+var to_town := false
 var _visit_box: VBoxContainer
 
 
@@ -378,5 +381,11 @@ func show_done(fee: float, rep: float, purse: float, reputation: float) -> void:
 	label("She paid %s. Word of the work goes round the Herenwal (reputation %+d)." % [money(fee), int(round(rep))], 14, INK, _visit_box, false, false, 488)
 	rule(_visit_box)
 	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, INK, _visit_box, true)
-	label("Next: a house of your own to fit out and sell, and tastes that shift town by town. (Phase 3.)", 13, Color(INK, 0.7), _visit_box, false, true, 488)
+	if to_town:
+		var row := HBoxContainer.new()
+		_visit_box.add_child(row)
+		_spacer(row)
+		button("Back to the town", row, true).pressed.connect(func() -> void: town_pressed.emit())
+	else:
+		label("Run the town board (scenes/town_board.tscn) for the whole game: commissions, houses to buy and sell, and taste that moves year by year.", 13, Color(INK, 0.7), _visit_box, false, true, 488)
 	_visit.visible = true

@@ -31,3 +31,8 @@ jobs:
           set -o pipefail
           timeout 300 ./godot --headless --path . -s tests/renovation_smoke.gd 2>&1 | tee reno.log
           ! grep -q "SCRIPT ERROR" reno.log
+      - name: Career smoke run
+        run: |
+          set -o pipefail
+          timeout 300 ./godot --headless --path . -s tests/career_smoke.gd 2>&1 | tee career.log
+          ! grep -q "SCRIPT ERROR" career.log

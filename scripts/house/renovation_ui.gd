@@ -15,6 +15,11 @@ signal plan_toggled
 signal invite_pressed
 signal finish_pressed
 signal keep_working
+## Spec house: show it to buyers, sell to the i-th, wait a season, go back to the board.
+signal buyers_pressed
+signal sell_pressed(i: int)
+signal wait_pressed
+signal town_pressed
 
 const TABS := [["walls", "Walls"], ["openings", "Windows & doors"], ["finishes", "Finishes"],
 	["rooms", "Rooms"], ["fixtures", "Fixtures"], ["facade", "Facade"], ["furnish", "Furnish"]]
@@ -58,6 +63,14 @@ var _goals: VBoxContainer
 var _plan_btn: Button
 var _visit: PanelContainer
 var _visit_box: VBoxContainer
+## A spec house being worked on: {title, street, year, pitch, price, district,
+## lender, rate}; empty for a commission. Set before adding the UI.
+var spec: Dictionary = {}
+## The taste timeline and year to judge by (a career's); null for the defaults.
+var judge_taste: Taste
+var judge_year := -1.0
+## Offer a way back to the town board when a job ends.
+var to_town := false
 
 
 func _init(s: RenovationState, who: Dictionary = {}) -> void:
@@ -70,6 +83,8 @@ func _init(s: RenovationState, who: Dictionary = {}) -> void:
 
 
 func _ready() -> void:
+	if not spec.is_empty():
+		title = "%s · %d" % [spec.get("street", ""), int(spec.get("year", 1663))]
 	_ui = Control.new()
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -108,6 +123,8 @@ func _top_bar() -> void:
 	_plan_btn.tooltip_text = "Show how a house of the 1660s was usually laid out: a guide to follow or to break."
 	_plan_btn.pressed.connect(func(): plan_toggled.emit())
 	for t in TABS:
+		if t[0] == "furnish" and not spec.is_empty():
+			continue
 		var b := LinkButton.new()
 		b.text = t[1]
 		b.underline = LinkButton.UNDERLINE_MODE_NEVER
@@ -129,6 +146,8 @@ func _left() -> void:
 	_ui.add_child(left_column)
 	if not client.is_empty():
 		_commission()
+	elif not spec.is_empty():
+		_spec_card()
 	var c := card(left_column, 300)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
@@ -160,6 +179,20 @@ func _commission() -> void:
 	v.add_child(_goals)
 	button("Invite %s to see it" % String(client["name"]).split(" ")[0], v, true).pressed.connect(
 		func() -> void: invite_pressed.emit())
+
+
+## The spec house: what it is, what it cost, and the door to the buyers.
+func _spec_card() -> void:
+	var c := card(left_column, 300)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	c.add_child(v)
+	label("FOR SALE, YOUR OWN", 12, OXBLOOD, v, true)
+	label(spec["title"], 17, INK, v, true, false, 268)
+	label(spec.get("pitch", ""), 12, Color(INK, 0.75), v, false, true, 268)
+	rule(v)
+	label("Bought for %s on credit from %s, at %d%% a year. Spec houses sell unfurnished." % [money(spec["price"]), spec["lender"], roundi(float(spec["rate"]) * 100.0)], 12, INK, v, false, false, 268)
+	button("Show it to buyers", v, true).pressed.connect(func() -> void: buyers_pressed.emit())
 
 
 func set_plan_shown(on: bool) -> void:
@@ -416,7 +449,7 @@ func refresh() -> void:
 	if _goals != null:
 		for c in _goals.get_children():
 			c.queue_free()
-		var j := RenovationJudge.judge(state.house, client, state.spent)
+		var j := RenovationJudge.judge(state.house, client, state.spent, judge_taste, judge_year)
 		for g: Dictionary in j["goals"]:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 6)
@@ -515,4 +548,80 @@ func show_done(fee: float, rep: float, purse: float, reputation: float) -> void:
 	label("He paid %s. Word of the work goes round the exchange (reputation %+d)." % [money(fee), int(round(rep))], 14, INK, _visit_box, false, false, 508)
 	rule(_visit_box)
 	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, INK, _visit_box, true)
+	_town_button()
+	_visit.visible = true
+
+
+func _town_button() -> void:
+	if to_town:
+		var row := HBoxContainer.new()
+		_visit_box.add_child(row)
+		_spacer(row)
+		button("Back to the town", row, true).pressed.connect(func() -> void: town_pressed.emit())
+
+
+# -- the viewing (spec houses) -----------------------------------------------------------
+
+## Buyers walk through: each says a little and makes an offer.
+func show_viewing(offers: Array, debt: float, year: int, seasons: int) -> void:
+	for c in _visit_box.get_children():
+		c.queue_free()
+	label("THE VIEWING · %d%s" % [year, "" if seasons == 0 else (", %d season%s later" % [seasons, "" if seasons == 1 else "s"])], 12, OXBLOOD, _visit_box, true)
+	if offers.is_empty():
+		label("No one came to look.", 15, INK, _visit_box, false, true)
+	for i in offers.size():
+		var o: Dictionary = offers[i]
+		var b: Dictionary = o["buyer"]
+		rule(_visit_box)
+		var head := HBoxContainer.new()
+		_visit_box.add_child(head)
+		var v := VBoxContainer.new()
+		head.add_child(v)
+		label(String(b["name"]), 16, INK, v, true)
+		label(String(b.get("about", "")), 12, Color(INK, 0.75), v, false, true, 330)
+		_spacer(head)
+		var idx := i
+		button("Sell for %s" % money(o["offer"]), head, i == 0).pressed.connect(func() -> void: sell_pressed.emit(idx))
+		var said := 0
+		var rs: Array = (o["judge"]["reactions"] as Array).duplicate()
+		rs.sort_custom(func(a, c): return a.get("voice", false) and not c.get("voice", false))
+		for r: Dictionary in rs:
+			if said >= 3 or r["tone"] == "note":
+				continue
+			said += 1
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			_visit_box.add_child(row)
+			var tone: String = r["tone"]
+			label("+" if tone == "good" else "−", 14, DELFT if tone == "good" else OXBLOOD, row, true)
+			var voice: bool = r.get("voice", false)
+			label("“%s”" % r["text"] if voice else r["text"], 13, INK, row, false, voice, 470)
+	rule(_visit_box)
+	label("You owe %s: the price and the works, with interest." % money(debt), 14, INK, _visit_box, true, false, 508)
+	var row2 := HBoxContainer.new()
+	_visit_box.add_child(row2)
+	button("Keep working", row2).pressed.connect(func() -> void:
+		_visit.visible = false
+		keep_working.emit())
+	_spacer(row2)
+	button("Wait a season", row2).pressed.connect(func() -> void: wait_pressed.emit())
+	_visit.visible = true
+
+
+## Sold: what came of it.
+func show_sold(res: Dictionary, purse: float, reputation: float) -> void:
+	for c in _visit_box.get_children():
+		c.queue_free()
+	label("SOLD", 12, OXBLOOD, _visit_box, true)
+	label("To %s, for %s" % [res["buyer"], money(res["offer"])], 19, INK, _visit_box, true)
+	var gain: float = res["gain"]
+	var how := "a profit of %s" % money(gain) if gain >= 0.0 else "a loss of %s" % money(-gain)
+	label("The debt paid off (%s), %s. Reputation %+d." % [money(res["owed"]), how, int(round(float(res["reputation"])))], 14, INK, _visit_box, false, false, 508)
+	if float(res["nudge"]) > 0.01:
+		label("The street noticed: taste in %s moves a little on." % spec.get("district", "the district"), 13, Color(INK, 0.75), _visit_box, false, true, 508)
+	elif float(res["nudge"]) < -0.01:
+		label("The street noticed: an old-fashioned house holds taste in %s back a little." % spec.get("district", "the district"), 13, Color(INK, 0.75), _visit_box, false, true, 508)
+	rule(_visit_box)
+	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, INK, _visit_box, true)
+	_town_button()
 	_visit.visible = true

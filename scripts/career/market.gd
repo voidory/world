@@ -43,6 +43,11 @@ func base_value(house: HouseData, district: String) -> float:
 	return floor_area(house) * float(data.get("value_per_m2", 15)) * float(taste.district(district).get("wealth", 1.0))
 
 
+## Who lends the money (fictional).
+func lender() -> String:
+	return String(data.get("interest", {}).get("lender", "a private lender")).split(",")[0]
+
+
 func interest_rate() -> float:
 	return float(data.get("interest", {}).get("rate", 0.04))
 

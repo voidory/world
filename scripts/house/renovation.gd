@@ -3,6 +3,12 @@ extends Node3D
 ## on storey by storey, or seen whole from the street.
 ##
 ## PageUp / PageDown: storey up or down. F: the facade from outside.
+##
+## Run on its own it is the merchant Mol's commission. Opened from the town
+## board (Career.current with a job in hand) it is that job: the commission
+## at the career's year, or a spec house bought on credit, renovated within
+## the lender's allowance and shown to the district's buyers. Spec houses
+## are sold unfurnished.
 
 const KIT := "res://data/building_1660.json"
 const START := "res://data/houses/oude_huis_1600.json"
@@ -26,6 +32,12 @@ var furnished := {}
 var active_room := ""
 var purse := 0.0
 var reputation := 0.0
+## The career this job belongs to; null when the scene runs on its own.
+var career: Career
+## A spec house rather than a commission.
+var spec := false
+## The latest viewing, while it is shown.
+var offers: Array = []
 var storey := 0
 var exterior := false
 var _facing: Array = []
@@ -37,9 +49,24 @@ func _ready() -> void:
 	mats.style = "toy"
 	LookRig.setup_viewport(get_viewport())
 	kit = JSON.parse_string(FileAccess.get_file_as_string(KIT))
-	client = JSON.parse_string(FileAccess.get_file_as_string(CLIENTS))["koopman_mol"]
-	house = HouseData.load_file(client.get("house", START), kit)
-	state = RenovationState.new(house, float(client["budget"]))
+	career = Career.current
+	var budget := 0.0
+	if career != null and career.job.get("kind", "") == "spec":
+		spec = true
+		client = {}
+		var l := career.market.listing(career.job["listing"])
+		var saved: Dictionary = career.job.get("house", {})
+		house = HouseData.from_dict(saved, kit) if not saved.is_empty() else career.market.house_of(l)
+		budget = career.works_allowance()
+	else:
+		client = JSON.parse_string(FileAccess.get_file_as_string(CLIENTS))["koopman_mol"]
+		if career != null:
+			client["year"] = career.year
+		house = HouseData.load_file(client.get("house", START), kit)
+		budget = float(client["budget"])
+	state = RenovationState.new(house, budget)
+	if spec:
+		state.spent = float(career.job.get("works", 0.0))
 	view = HouseView.new(house, mats)
 	add_child(view)
 
@@ -63,6 +90,12 @@ func _ready() -> void:
 	cat = Catalogue.load_file("res://data/catalogue_1660.json")
 	ui = RenovationUI.new(state, client)
 	ui.cat = cat
+	if spec:
+		ui.spec = _spec_info()
+	if career != null:
+		ui.judge_taste = career.taste
+		ui.judge_year = float(career.year)
+		ui.to_town = true
 	add_child(ui)
 	state.changed.connect(_on_changed)
 	tools.hint.connect(ui.set_hint)
@@ -78,6 +111,10 @@ func _ready() -> void:
 	ui.invite_pressed.connect(invite)
 	ui.finish_pressed.connect(finish)
 	ui.keep_working.connect(keep_working)
+	ui.buyers_pressed.connect(show_buyers)
+	ui.sell_pressed.connect(sell)
+	ui.wait_pressed.connect(wait_season)
+	ui.town_pressed.connect(back_to_town)
 	set_storey(0)
 
 
@@ -117,20 +154,80 @@ func toggle_plan() -> void:
 	ui.set_plan_shown(tools.show_plan)
 
 
+func _judge() -> Dictionary:
+	if career != null:
+		return RenovationJudge.judge(house, client, state.spent, career.taste, float(career.year), career.nudge(client.get("district", "")))
+	return RenovationJudge.judge(house, client, state.spent)
+
+
 ## The merchant comes to see the house and says what he thinks.
 func invite() -> Dictionary:
 	tools.enabled = false
-	var j := RenovationJudge.judge(house, client, state.spent)
+	var j := _judge()
 	ui.show_visit(j)
 	return j
 
 
 ## Hand the house over: take the fee, carry the reputation.
 func finish() -> void:
-	var j := RenovationJudge.judge(house, client, state.spent)
-	purse += float(j["fee"])
-	reputation += float(j["reputation"])
+	var j := _judge()
+	if career != null:
+		career.finish_commission(float(j["fee"]), float(j["reputation"]))
+		purse = career.purse
+		reputation = career.reputation
+	else:
+		purse += float(j["fee"])
+		reputation += float(j["reputation"])
 	ui.show_done(float(j["fee"]), float(j["reputation"]), purse, reputation)
+
+
+# -- the spec house ---------------------------------------------------------------------
+
+func _spec_info() -> Dictionary:
+	var l := career.market.listing(career.job["listing"])
+	var d := career.taste.district(career.job["district"])
+	return {"title": l.get("title", "A house"), "street": l.get("street", ""), "year": career.year, "pitch": l.get("pitch", ""), "price": float(career.job["price"]),
+		"district": d.get("name", ""), "lender": career.market.lender(), "rate": career.market.interest_rate()}
+
+
+## Keep the work so far with the job, so the board can send the player back to it.
+func _keep_job() -> void:
+	career.job["works"] = state.spent + state.furniture_spent
+	career.job["house"] = house.to_dict()
+	career.save()
+
+
+## Open the house to the district's buyers: each walks through, says what
+## they think and makes an offer.
+func show_buyers() -> Array:
+	tools.enabled = false
+	_keep_job()
+	offers = career.viewing(house)
+	ui.show_viewing(offers, career.debt(), career.viewing_year(), career.job.get("seasons", 0))
+	return offers
+
+
+## Hold out a season for other buyers; the debt runs on.
+func wait_season() -> Array:
+	career.wait_season()
+	return show_buyers()
+
+
+## Sell to the i-th buyer of the viewing.
+func sell(i: int) -> Dictionary:
+	var o: Dictionary = offers[i]
+	var res := career.sell(float(o["offer"]), float(o["appeal"]), house)
+	res["buyer"] = o["buyer"]["name"]
+	purse = career.purse
+	reputation = career.reputation
+	ui.show_sold(res, purse, reputation)
+	return res
+
+
+func back_to_town() -> void:
+	if career != null and not career.job.is_empty():
+		_keep_job()
+	get_tree().change_scene_to_file(Career.BOARD)
 
 
 func keep_working() -> void:

@@ -19,6 +19,8 @@ var ui: BuildUI
 ## What the player has earned across commissions (session only for now).
 var purse := 0.0
 var reputation := 0.0
+## The career this commission belongs to; null when the scene runs on its own.
+var career: Career
 var _rebake_at := -1.0
 
 
@@ -53,8 +55,11 @@ func _ready() -> void:
 
 	placer = Placer.new(room, furniture, mats, cam)
 	add_child(placer)
+	career = Career.current
 	ui = BuildUI.new(room, placer, client)
+	ui.to_town = career != null
 	add_child(ui)
+	ui.town_pressed.connect(func() -> void: get_tree().change_scene_to_file(Career.BOARD))
 	ui.invite_pressed.connect(invite)
 	ui.finish_pressed.connect(finish)
 	ui.keep_working.connect(keep_working)
@@ -72,8 +77,13 @@ func invite() -> Dictionary:
 ## Hand the house over: take the fee, carry the reputation.
 func finish() -> void:
 	var j := Judge.judge(room, client)
-	purse += float(j["fee"])
-	reputation += float(j["reputation"])
+	if career != null:
+		career.finish_commission(float(j["fee"]), float(j["reputation"]))
+		purse = career.purse
+		reputation = career.reputation
+	else:
+		purse += float(j["fee"])
+		reputation += float(j["reputation"])
 	ui.show_done(float(j["fee"]), float(j["reputation"]), purse, reputation)
 
 
