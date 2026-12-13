@@ -32,5 +32,39 @@
       "chairs_adrift": "The chairs look as if the household has just stood up and walked off. Chairs stand against the walls when no one sits.",
       "garniture": "The porcelain along the cupboard top: just as my mother kept hers."
     }
+  },
+  "koopman_mol": {
+    "name": "Hendrick Jansz Mol",
+    "about": "A grain merchant risen in the Baltic trade, new to the street. A fictional client.",
+    "house": "res://data/houses/oude_huis_1600.json",
+    "address": "Warmoesstraat, Amsterdam",
+    "year": 1663,
+    "quote": "I bought this house for its address, not its rooms. Make it a house a man in my position can receive in: a proper front room, a best room upstairs over the street, the kitchen out of the way, and a front that doesn't look like my grandfather's.",
+    "budget": 1000,
+    "fee": 160,
+    "prefs": {"fashion": 1.0, "norm": 0.4, "show": 0.7},
+    "goals": [
+      {"id": "front_room", "label": "A front room for receiving, warm and lit from the street"},
+      {"id": "best_room", "label": "A best room upstairs over the street, with a fire"},
+      {"id": "kitchen_back", "label": "The kitchen behind, with its hearth"},
+      {"id": "modern_front", "label": "A front in today's fashion"},
+      {"id": "way_through", "label": "A voorhuis at the door, and every room within reach"}
+    ],
+    "lines": {
+      "front_room": "Now this is a room I can receive in. A man can do business by that fire.",
+      "best_room": "The best room over the street, as it should be: let them look up from the canal and see the light.",
+      "kitchen_back": "And the kitchen at the back where it belongs. My mother cooked in the front of the house; my wife will not.",
+      "modern_front": "A front in the new manner. My grandfather would not know it, which is the point.",
+      "old_front_windows": "Leaded glass and shutters: my grandfather's windows.",
+      "stepped_gable": "Steps up the gable, like every bakery in the street.",
+      "bell_gable": "A bell! Bold. The street will look twice.",
+      "sash": "Windows that slide up? I have never seen such a thing. Well: people will talk, and let them.",
+      "gilt_leather": "Gilt leather in the best room. Now they will know who lives here.",
+      "dark_room": "The {what} has no daylight at all. Who is going to live in a cupboard?",
+      "unreachable": "And how does one get into the {what}? Through the wall?",
+      "cold_best": "A best room without a fire is a best room for summer.",
+      "old_hearth": "That great hood in the {what} is from my grandfather's day.",
+      "money_left": "And money left over. You will go far."
+    }
   }
 }

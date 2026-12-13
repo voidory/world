@@ -62,6 +62,8 @@ func _ui_shot(reno: Node3D, out: String, yaw: float) -> void:
 	t._last_floor = Vector3(3.6, 0, 10.85)
 	t.refresh()
 	await _shoot(reno, "%s/reno_ui.png" % out)
+	reno.invite()
+	await _shoot(reno, "%s/reno_visit.png" % out)
 
 
 func _shoot(reno: Node3D, path: String) -> void:

@@ -11,6 +11,10 @@ signal mode_changed(mode: String)
 ## A kind of opening, fixture, finish, use, gable or decoration picked.
 signal picked(id: String, key: String)
 signal undo_pressed
+signal plan_toggled
+signal invite_pressed
+signal finish_pressed
+signal keep_working
 
 const TABS := [["walls", "Walls"], ["openings", "Windows & doors"], ["finishes", "Finishes"],
 	["rooms", "Rooms"], ["fixtures", "Fixtures"], ["facade", "Facade"]]
@@ -44,11 +48,20 @@ var _sel_label: Label
 var _picked_id := ""
 ## Extra content panel on the left, under the house card (the commission in 2d).
 var left_column: VBoxContainer
+## The client, when there is a commission; empty otherwise.
+var client: Dictionary = {}
+var _goals: VBoxContainer
+var _plan_btn: Button
+var _visit: PanelContainer
+var _visit_box: VBoxContainer
 
 
-func _init(s: RenovationState) -> void:
+func _init(s: RenovationState, who: Dictionary = {}) -> void:
 	state = s
 	kit = s.kit
+	client = who
+	if not who.is_empty():
+		title = "%s · %d" % [String(who.get("address", "")).split(",")[0], int(who.get("year", 1663))]
 	name = "RenovationUI"
 
 
@@ -62,6 +75,7 @@ func _ready() -> void:
 	_note()
 	_strip_card()
 	_selection()
+	_visit_card()
 	state.changed.connect(refresh)
 	set_mode("walls")
 	refresh()
@@ -84,6 +98,11 @@ func _top_bar() -> void:
 	up.pressed.connect(func(): storey_step.emit(1))
 	_outside_btn = button("Outside · F", row)
 	_outside_btn.pressed.connect(func(): outside_toggled.emit())
+	_plan_btn = button("Plan · P", row)
+	_plan_btn.toggle_mode = true
+	_plan_btn.button_pressed = true
+	_plan_btn.tooltip_text = "Show how a house of the 1660s was usually laid out: a guide to follow or to break."
+	_plan_btn.pressed.connect(func(): plan_toggled.emit())
 	for t in TABS:
 		var b := LinkButton.new()
 		b.text = t[1]
@@ -104,6 +123,8 @@ func _left() -> void:
 	left_column.position = Vector2(18, 74)
 	left_column.add_theme_constant_override("separation", 10)
 	_ui.add_child(left_column)
+	if not client.is_empty():
+		_commission()
 	var c := card(left_column, 300)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
@@ -116,6 +137,29 @@ func _left() -> void:
 	label("ROOMS ON THIS FLOOR", 12, OXBLOOD, v, true)
 	_rooms = VBoxContainer.new()
 	v.add_child(_rooms)
+
+
+## The merchant's brief: who he is, what he wants, how it stands.
+func _commission() -> void:
+	var c := card(left_column, 300)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	c.add_child(v)
+	label("COMMISSION", 12, OXBLOOD, v, true)
+	label(client["name"], 19, INK, v, true)
+	label(client.get("about", ""), 12, Color(INK, 0.75), v, false, true, 268)
+	rule(v)
+	label("“%s”" % client["quote"], 13, INK, v, false, true, 268)
+	rule(v)
+	_goals = VBoxContainer.new()
+	_goals.add_theme_constant_override("separation", 2)
+	v.add_child(_goals)
+	button("Invite %s to see it" % String(client["name"]).split(" ")[0], v, true).pressed.connect(
+		func() -> void: invite_pressed.emit())
+
+
+func set_plan_shown(on: bool) -> void:
+	_plan_btn.set_pressed_no_signal(on)
 
 
 func _note() -> void:
@@ -358,6 +402,17 @@ func _on_cell(kind: String, id: String, key: String, b: Button) -> void:
 
 
 func refresh() -> void:
+	if _goals != null:
+		for c in _goals.get_children():
+			c.queue_free()
+		var j := RenovationJudge.judge(state.house, client, state.spent)
+		for g: Dictionary in j["goals"]:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			_goals.add_child(row)
+			var done: bool = g["done"]
+			label("◆" if done else "◇", 12, DELFT if done else Color(INK, 0.5), row)
+			label(g["label"], 13, INK if done else Color(INK, 0.7), row, false, false, 250)
 	_spent.text = "%s spent of %s" % [money(state.spent), money(state.budget)] if state.budget > 0.0 else "%s spent" % money(state.spent)
 	for c in _ledger.get_children():
 		c.queue_free()
@@ -375,3 +430,72 @@ func refresh() -> void:
 	for rm in state.house.rooms(storey):
 		var u: Dictionary = uses.get(rm["use"], {})
 		label("%s  ·  %.1f m²" % [u.get("en", "Unnamed room"), rm["area"]], 13, INK, _rooms)
+
+
+# -- the visit ----------------------------------------------------------------------------
+
+func _visit_card() -> void:
+	_visit = card(_ui, 540)
+	_visit.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_visit.anchor_left = 0.5
+	_visit.anchor_right = 0.5
+	_visit.offset_left = -270
+	_visit.offset_right = 270
+	_visit.offset_top = 90
+	_visit_box = VBoxContainer.new()
+	_visit_box.add_theme_constant_override("separation", 8)
+	_visit.add_child(_visit_box)
+	_visit.visible = false
+
+
+func visit_shown() -> bool:
+	return _visit.visible
+
+
+## The client walks through: what he says, what is still missing, what it earns.
+func show_visit(j: Dictionary) -> void:
+	for c in _visit_box.get_children():
+		c.queue_free()
+	label("THE VISIT", 12, OXBLOOD, _visit_box, true)
+	var sat: float = j["satisfaction"]
+	var verdict := "He is delighted." if sat > 0.8 else ("He is pleased." if sat > 0.6 else ("He is polite, no more." if sat > 0.4 else "He is not pleased."))
+	label(client["name"], 19, INK, _visit_box, true)
+	label(verdict, 15, Color(INK, 0.8), _visit_box, false, true)
+	rule(_visit_box)
+	for r: Dictionary in j["reactions"]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_visit_box.add_child(row)
+		var tone: String = r["tone"]
+		label("+" if tone == "good" else ("−" if tone == "bad" else "·"), 15, DELFT if tone == "good" else (OXBLOOD if tone == "bad" else Color(INK, 0.6)), row, true)
+		var voice: bool = r.get("voice", false)
+		label("“%s”" % r["text"] if voice else r["text"], 14, INK, row, false, voice, 480)
+	var missing: Array[String] = []
+	for g: Dictionary in j["goals"]:
+		if not g["done"]:
+			missing.append(String(g["label"]).to_lower())
+	if not missing.is_empty():
+		rule(_visit_box)
+		label("Still wanting: " + "; ".join(missing) + ".", 14, OXBLOOD, _visit_box, false, true, 508)
+	rule(_visit_box)
+	var money_row := HBoxContainer.new()
+	_visit_box.add_child(money_row)
+	label("Fee  %s     Reputation  %+d" % [money(j["fee"]), int(round(j["reputation"]))], 15, INK, money_row, true)
+	_spacer(money_row)
+	button("Keep working", money_row).pressed.connect(func() -> void:
+		_visit.visible = false
+		keep_working.emit())
+	button("Hand over the house", money_row, true).pressed.connect(func() -> void: finish_pressed.emit())
+	_visit.visible = true
+
+
+## The commission is done.
+func show_done(fee: float, rep: float, purse: float, reputation: float) -> void:
+	for c in _visit_box.get_children():
+		c.queue_free()
+	label("COMMISSION COMPLETE", 12, OXBLOOD, _visit_box, true)
+	label("%s's house in the %s" % [client["name"], String(client.get("address", "")).split(",")[0]], 19, INK, _visit_box, true)
+	label("He paid %s. Word of the work goes round the exchange (reputation %+d)." % [money(fee), int(round(rep))], 14, INK, _visit_box, false, false, 508)
+	rule(_visit_box)
+	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, INK, _visit_box, true)
+	_visit.visible = true

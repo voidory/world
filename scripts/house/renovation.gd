@@ -6,6 +6,7 @@ extends Node3D
 
 const KIT := "res://data/building_1660.json"
 const START := "res://data/houses/oude_huis_1600.json"
+const CLIENTS := "res://data/clients_1660.json"
 
 signal storey_changed(s: int, exterior: bool)
 
@@ -18,6 +19,9 @@ var cam: DioramaCamera
 var state: RenovationState
 var tools: RenovationTools
 var ui: RenovationUI
+var client: Dictionary
+var purse := 0.0
+var reputation := 0.0
 var storey := 0
 var exterior := false
 var _facing: Array = []
@@ -29,8 +33,9 @@ func _ready() -> void:
 	mats.style = "toy"
 	LookRig.setup_viewport(get_viewport())
 	kit = JSON.parse_string(FileAccess.get_file_as_string(KIT))
-	house = HouseData.load_file(START, kit)
-	state = RenovationState.new(house, 0.0)
+	client = JSON.parse_string(FileAccess.get_file_as_string(CLIENTS))["koopman_mol"]
+	house = HouseData.load_file(client.get("house", START), kit)
+	state = RenovationState.new(house, float(client["budget"]))
 	view = HouseView.new(house, mats)
 	add_child(view)
 
@@ -51,7 +56,7 @@ func _ready() -> void:
 
 	tools = RenovationTools.new(state, cam)
 	add_child(tools)
-	ui = RenovationUI.new(state)
+	ui = RenovationUI.new(state, client)
 	add_child(ui)
 	state.changed.connect(_on_changed)
 	tools.hint.connect(ui.set_hint)
@@ -62,6 +67,11 @@ func _ready() -> void:
 	ui.mode_changed.connect(set_mode)
 	ui.picked.connect(_on_picked)
 	ui.undo_pressed.connect(state.undo)
+	ui.plan_toggled.connect(toggle_plan)
+	tools.plan_shown.connect(ui.set_plan_shown)
+	ui.invite_pressed.connect(invite)
+	ui.finish_pressed.connect(finish)
+	ui.keep_working.connect(keep_working)
 	set_storey(0)
 
 
@@ -82,6 +92,32 @@ func _on_picked(id: String, key: String) -> void:
 	tools.set_pick(id, key if key in ["floor", "wall"] else "")
 	if tools.mode == "walls" and id != "":
 		tools.wall_kind = id
+
+
+func toggle_plan() -> void:
+	tools.show_plan = not tools.show_plan
+	tools.refresh()
+	ui.set_plan_shown(tools.show_plan)
+
+
+## The merchant comes to see the house and says what he thinks.
+func invite() -> Dictionary:
+	tools.enabled = false
+	var j := RenovationJudge.judge(house, client, state.spent)
+	ui.show_visit(j)
+	return j
+
+
+## Hand the house over: take the fee, carry the reputation.
+func finish() -> void:
+	var j := RenovationJudge.judge(house, client, state.spent)
+	purse += float(j["fee"])
+	reputation += float(j["reputation"])
+	ui.show_done(float(j["fee"]), float(j["reputation"]), purse, reputation)
+
+
+func keep_working() -> void:
+	tools.enabled = true
 
 
 func _on_changed() -> void:

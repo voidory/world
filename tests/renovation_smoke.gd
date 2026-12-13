@@ -74,6 +74,25 @@ func _run() -> void:
 	reno.ui.picked.emit("halsgevel", "gable")
 	expect(h.facade["gable"] == "halsgevel", "a neck gable from the facade strip")
 
+	# The merchant sees it half done, and the plan guide toggles.
+	expect(reno.state.budget == 1000.0, "the merchant's purse sets the budget")
+	var j: Dictionary = reno.invite()
+	expect(reno.ui.visit_shown() and not t.enabled, "inviting him shows the visit and holds the tools")
+	expect(j["goals"].size() == 5 and float(j["fee"]) > 0.0, "he judges the goals and names a fee (%s)" % RenovationState.money(float(j["fee"])))
+	var said := false
+	for r in j["reactions"]:
+		if r["id"] == "stepped_gable" or r["id"] == "old_front_windows":
+			said = true
+	expect(said, "he remarks on the old front")
+	reno.keep_working()
+	expect(t.enabled, "keep working gives the tools back")
+	reno.set_storey(0)
+	var guide: Node = t.get_node("PeriodPlan")
+	expect(t.show_plan and guide.get_child_count() == 5, "the period plan is drawn on the ground floor: four rooms and their outlines")
+	reno.toggle_plan()
+	expect(not t.show_plan and guide.get_child_count() == 0, "and P / the Plan button hides it")
+	reno.toggle_plan()
+
 	var spent: float = reno.state.spent
 	expect(spent > 100.0, "it all cost something (%s)" % RenovationState.money(spent))
 	while reno.state.can_undo():

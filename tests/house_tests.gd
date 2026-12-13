@@ -207,3 +207,100 @@ func run_renovation() -> void:
 	# The budget holds.
 	var poor := RenovationState.new(old_house(), 20.0)
 	r.check(poor.set_facade("gable", "halsgevel").contains("left"), "no neck gable on ƒ20")
+
+
+static func merchant() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/clients_1660.json"))["koopman_mol"]
+
+
+## The renovation the period would have made: a side room off the voorhuis,
+## the best room upstairs, the kitchen behind, a neck gable and casements.
+static func period_renovation(rs: RenovationState) -> Array:
+	var errs := []
+	var h := rs.house
+	errs.append(rs.build_wall(0, Vector2i(14, 0), Vector2i(14, 22), "brick"))
+	errs.append(rs.place_opening({"s": 0, "type": "binnendeur", "wall": "p", "axis": "z", "line": 3.5, "at": 4.4}))
+	errs.append(rs.set_use(0, Vector2i(2, 2), "zijkamer"))
+	errs.append(rs.place_fixture({"s": 0, "type": "schoorsteen_klassiek", "cell": Vector2i(0, 6), "rot": 3}))
+	errs.append(rs.finish_room(0, Vector2i(2, 2), "floor", "marmer"))
+	# The old hearth room becomes the kitchen.
+	for i in h.fixtures.size():
+		if h.fixtures[i]["type"] == "schouw_kap":
+			errs.append(rs.remove_fixture(i))
+			break
+	errs.append(rs.place_fixture({"s": 0, "type": "keukenschouw", "cell": Vector2i(0, 30), "rot": 3}))
+	errs.append(rs.set_use(0, Vector2i(2, 30), "keuken"))
+	# Upstairs: the store over the street becomes the best room.
+	errs.append(rs.set_use(1, Vector2i(10, 4), "zaal"))
+	errs.append(rs.place_fixture({"s": 1, "type": "schoorsteen_klassiek", "cell": Vector2i(21, 8), "rot": 1}))
+	errs.append(rs.finish_room(1, Vector2i(10, 4), "wall", "goudleer"))
+	# The front.
+	errs.append(rs.set_facade("gable", "halsgevel"))
+	for i in h.openings.size():
+		var o: Dictionary = h.openings[i]
+		if o["wall"] == "front" and o["type"] == "kruisvenster_lood":
+			errs.append(rs.swap_opening(i, "kruisvenster_draairaam"))
+	var out := []
+	for e in errs:
+		if e != "":
+			out.append(e)
+	return out
+
+
+func run_judge() -> void:
+	print("renovation judge")
+	var client := merchant()
+	var before := RenovationJudge.judge(old_house(), client)
+	var done_before := []
+	for g in before["goals"]:
+		if g["done"]:
+			done_before.append(g["id"])
+	r.check(done_before == ["way_through"], "the old house only has its voorhuis and a way through (%s)" % str(done_before))
+	r.check(before["satisfaction"] < 0.4, "and leaves him cold (%.2f)" % before["satisfaction"])
+	var ids := []
+	for x in before["reactions"]:
+		ids.append(x["id"])
+	r.check("stepped_gable" in ids and "old_front_windows" in ids, "he sees his grandfather's front (%s)" % str(ids))
+
+	var rs := RenovationState.new(old_house(), float(client["budget"]))
+	var errs := period_renovation(rs)
+	r.check(errs.is_empty(), "the period renovation can be carried out within budget (%s)" % str(errs))
+	var after := RenovationJudge.judge(rs.house, client, rs.spent)
+	var missing := []
+	for g in after["goals"]:
+		if not g["done"]:
+			missing.append(g["id"])
+	r.check(missing.is_empty(), "it meets all his wishes (missing %s)" % str(missing))
+	r.check(after["satisfaction"] > 0.8, "he is delighted (%.2f, spent %s)" % [after["satisfaction"], RenovationState.money(rs.spent)])
+	r.check(after["fee"] > before["fee"], "and pays more for it")
+	var aids := []
+	for x in after["reactions"]:
+		aids.append(x["id"])
+	r.check("gilt_leather" in aids and "plan_usual" in aids, "he notices the gilt leather; the plan is the usual one (%s)" % str(aids))
+
+	# Breaking the plan costs only where it defeats its purpose.
+	var odd := RenovationState.new(old_house(), 2000.0)
+	period_renovation(odd)
+	# The best room at the back instead: remarked on as off the period plan
+	# (and its fire is now in the wrong room).
+	odd.set_use(1, Vector2i(10, 4), "kamer")
+	odd.set_use(1, Vector2i(10, 30), "zaal")
+	var j2 := RenovationJudge.judge(odd.house, client, odd.spent)
+	var ids2 := []
+	for x in j2["reactions"]:
+		ids2.append(x["id"])
+	r.check("plan_off" in ids2, "a best room at the back is remarked on (%s)" % str(ids2))
+	# A room walled off with no door and no window.
+	var shut := RenovationState.new(old_house(), 2000.0)
+	period_renovation(shut)
+	shut.build_wall(0, Vector2i(14, 22), Vector2i(14, 44), "timber")
+	shut.build_wall(0, Vector2i(14, 34), Vector2i(17, 34), "timber")
+	shut.set_use(0, Vector2i(15, 26), "kamer")
+	var j3 := RenovationJudge.judge(shut.house, client, shut.spent)
+	var ids3 := []
+	for x in j3["reactions"]:
+		ids3.append(x["id"])
+	r.check("unreachable" in ids3 and "dark_room" in ids3, "a closet with no door or window is noticed (%s)" % str(ids3))
+	r.check(j3["satisfaction"] < after["satisfaction"] - 0.1, "and costs him satisfaction (%.2f vs %.2f)" % [j3["satisfaction"], after["satisfaction"]])
+	for x in j3["reactions"]:
+		r.check(not String(x["text"]).contains("{"), "no placeholder left in %s" % x["id"])

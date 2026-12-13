@@ -9,6 +9,7 @@ extends Node3D
 ## Openings and fixtures: pick a kind, click to place; with nothing picked,
 ## click one to select it and Delete to take it out. R turns a fixture.
 
+signal plan_shown(on: bool)
 signal hint(text: String)
 ## What the pointer is over or what is picked, for the style note:
 ## {"kind": "opening"|"fixture"|"finish"|"use"|..., "id": String, ...}.
@@ -30,6 +31,8 @@ var wall_kind := "timber"
 var rot := 0
 var rot_by_hand := false
 var enabled := true
+## Show the period plan on the floor: a guide to follow or to break.
+var show_plan := true
 var sel_kind := ""
 var sel_index := -1
 
@@ -38,6 +41,7 @@ var _ghost_mat: StandardMaterial3D
 var _overlay: MeshInstance3D
 var _overlay_mat: StandardMaterial3D
 var _grid: MeshInstance3D
+var _plan: Node3D
 var _drag_from := Vector2i(-1, -1)
 var _drag_remove := false
 var _last_floor := Vector3.ZERO
@@ -77,6 +81,9 @@ func _ready() -> void:
 	_grid = MeshInstance3D.new()
 	_grid.material_override = gm
 	add_child(_grid)
+	_plan = Node3D.new()
+	_plan.name = "PeriodPlan"
+	add_child(_plan)
 	refresh()
 
 
@@ -113,6 +120,7 @@ func _clear_selection() -> void:
 
 func refresh() -> void:
 	_draw_grid()
+	_draw_plan()
 	_update(_last_floor)
 
 
@@ -163,6 +171,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif e is InputEventKey and (e as InputEventKey).pressed and not (e as InputEventKey).echo:
 		match (e as InputEventKey).keycode:
+			KEY_P:
+				show_plan = not show_plan
+				_draw_plan()
+				plan_shown.emit(show_plan)
 			KEY_B:
 				wall_kind = "brick" if wall_kind == "timber" else "timber"
 				_update(_last_floor)
@@ -540,3 +552,61 @@ func _draw_grid() -> void:
 		im.surface_add_vertex(Vector3(house.width, y, j * HouseData.CELL))
 	im.surface_end()
 	_grid.mesh = im
+
+
+
+## The period plan for this storey: outlines and names of the rooms a
+## house of the time usually had, faint, on the floor.
+func _draw_plan() -> void:
+	if _plan == null:
+		return
+	for c in _plan.get_children():
+		_plan.remove_child(c)
+		c.queue_free()
+	var plan: Dictionary = house.kit.get("period_plan", {})
+	var storeys: Array = plan.get("storeys", [])
+	if not show_plan or storey >= storeys.size():
+		return
+	var y := house.base_y(storey) + 0.035
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.16, 0.26, 0.55, 0.55)
+	mat.no_depth_test = true
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uses: Dictionary = house.kit.get("uses", {})
+	for reg in storeys[storey]:
+		var rc: Array = reg["rect"]
+		var x0 := float(rc[0]) * HouseData.CELL + 0.06
+		var z0 := float(rc[1]) * HouseData.CELL + 0.06
+		var x1 := float(rc[2]) * HouseData.CELL - 0.06
+		var z1 := float(rc[3]) * HouseData.CELL - 0.06
+		# A dashed outline: short bars along each side.
+		for side in [[Vector2(x0, z0), Vector2(x1, z0)], [Vector2(x1, z0), Vector2(x1, z1)], [Vector2(x1, z1), Vector2(x0, z1)], [Vector2(x0, z1), Vector2(x0, z0)]]:
+			var a: Vector2 = side[0]
+			var b: Vector2 = side[1]
+			var n := maxi(1, int(a.distance_to(b) / 0.3))
+			for k in n:
+				var p0 := a.lerp(b, float(k) / n)
+				var p1 := a.lerp(b, (float(k) + 0.55) / n)
+				var d := (p1 - p0).normalized()
+				var w := Vector2(-d.y, d.x) * 0.025
+				var q := [p0 - w, p1 - w, p1 + w, p0 + w]
+				for v in [q[0], q[1], q[2], q[0], q[2], q[3]]:
+					im.surface_add_vertex(Vector3(v.x, y, v.y))
+		var l := Label3D.new()
+		l.text = String(uses.get(reg["use"], {}).get("en", reg["use"]))
+		l.font_size = 64
+		l.pixel_size = 0.004
+		l.modulate = Color(0.16, 0.26, 0.55, 0.75)
+		l.outline_size = 0
+		l.no_depth_test = true
+		l.rotation = Vector3(-PI * 0.5, PI, 0)
+		l.position = Vector3((x0 + x1) * 0.5, y + 0.01, (z0 + z1) * 0.5)
+		_plan.add_child(l)
+	im.surface_end()
+	var m := MeshInstance3D.new()
+	m.mesh = im
+	m.material_override = mat
+	_plan.add_child(m)
