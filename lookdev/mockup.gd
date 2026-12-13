@@ -1550,7 +1550,7 @@ func _build_ui(icon_dir: String) -> CanvasLayer:
 	row.add_theme_constant_override("separation", 10)
 	sv.add_child(row)
 	var items := [["chair", "Spaanse stoel", "Walnut, leather · c. 1640–80", "ƒ 18"],
-		["kast", "Kussenkast", "Oak, ebony · c. 1650–1700", "ƒ 140"],
+		["kast", "Kussenkast", "Oak, walnut, ebony · c. 1660–1700", "ƒ 140"],
 		["table", "Table, bulb legs", "Oak · c. 1600–60", "ƒ 35"],
 		["virginal", "Virginal", "Antwerp · 1640s", "ƒ 210"],
 		["chandelier", "Brass crown", "Six lights · c. 1650", "ƒ 60"],
