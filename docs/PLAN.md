@@ -98,7 +98,11 @@ Next, in the order proposed:
    room uses, fixtures and facade, with costs; (d) the period plan, the
    merchant client and a renovation judge; (e) Blender pieces for windows,
    doors, fireplaces, box bed, stairs, gable ornaments; (f) furnishing the
-   renovated rooms.
+   renovated rooms. Steps a–d are done. The judge charges for deviations
+   that defeat light, passage or heat (a dark or unreachable living room,
+   a best room without a fire) and mostly just remarks on ones that are merely
+   unusual (a plan unlike the period's weighs 4% for this client; an old
+   gable kept costs fashion, not comfort).
    **Phase 3**: a spec house to fit out and sell,
    reputation, and taste that drifts within the period by town and
    district (sped up for a short loop). Then decide whether the loop is
