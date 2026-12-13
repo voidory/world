@@ -9,6 +9,8 @@ and its terrain editing, the art direction (`lookdev/`), furnishing a room
 commissions and spec houses with taste that moves year by year (phase 3).
 Towns on the island come next.
 
+**To play it, see [DOWNLOAD.md](DOWNLOAD.md)**: Godot 4.6 and the project, with direct links and steps.
+
 See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the design decisions so far.
 
 ## Running it
