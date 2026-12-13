@@ -1,0 +1,46 @@
+{
+  "about": "A merchant house of c. 1600 in the old plan: a tall voorhuis the full width of the house with a spiral stair in its corner; behind it the binnenhaard, the heated living room with a hooded hearth and a box bed, beside a passage to the yard. Stock upstairs and in the attic, hoisted in through the gable. Stepped gable with sandstone bands.",
+  "width": 6.0,
+  "depth": 11.0,
+  "roof_pitch": 55.0,
+  "storeys": [
+    {"name": "Begane grond", "height": 4.0},
+    {"name": "Verdieping", "height": 3.0},
+    {"name": "Zolder", "height": 0.0}
+  ],
+  "walls": [
+    {"s": 0, "a": [0, 22], "b": [24, 22], "kind": "brick"},
+    {"s": 0, "a": [17, 22], "b": [17, 44], "kind": "timber"},
+    {"s": 1, "a": [0, 24], "b": [24, 24], "kind": "timber"}
+  ],
+  "openings": [
+    {"s": 0, "type": "voordeur_oud", "wall": "front", "axis": "x", "line": 0.0, "at": 5.05},
+    {"s": 0, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 1.1},
+    {"s": 0, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 2.95},
+    {"s": 0, "type": "doorgang", "wall": "p", "axis": "x", "line": 5.5, "at": 5.1},
+    {"s": 0, "type": "binnendeur", "wall": "p", "axis": "z", "line": 4.25, "at": 7.0},
+    {"s": 0, "type": "achterdeur", "wall": "back", "axis": "x", "line": 11.0, "at": 5.1},
+    {"s": 0, "type": "kruisvenster_lood", "wall": "back", "axis": "x", "line": 11.0, "at": 2.1},
+    {"s": 1, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 1.5},
+    {"s": 1, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 4.5},
+    {"s": 1, "type": "doorgang", "wall": "p", "axis": "x", "line": 6.0, "at": 3.0},
+    {"s": 1, "type": "kruisvenster_lood", "wall": "back", "axis": "x", "line": 11.0, "at": 3.0},
+    {"s": 2, "type": "hijsdeur", "wall": "front", "axis": "x", "line": 0.0, "at": 3.0},
+    {"s": 2, "type": "kruisvenster_lood", "wall": "back", "axis": "x", "line": 11.0, "at": 3.0}
+  ],
+  "fixtures": [
+    {"s": 0, "type": "schouw_kap", "cell": [0, 27], "rot": 3},
+    {"s": 0, "type": "bedstede", "cell": [8, 22], "rot": 0},
+    {"s": 0, "type": "spiltrap", "cell": [0, 16], "rot": 0},
+    {"s": 1, "type": "steektrap", "cell": [19, 28], "rot": 0}
+  ],
+  "paint": [
+    {"s": 0, "rect": [0, 0, 24, 22], "floor": "plavuizen", "wall": "witkalk", "use": "voorhuis"},
+    {"s": 0, "rect": [0, 22, 17, 44], "floor": "plavuizen", "wall": "witkalk", "use": "binnenhaard"},
+    {"s": 0, "rect": [17, 22, 24, 44], "floor": "plavuizen", "wall": "witkalk", "use": "gang"},
+    {"s": 1, "rect": [0, 0, 24, 24], "floor": "grenen", "wall": "witkalk", "use": "opslag"},
+    {"s": 1, "rect": [0, 24, 24, 44], "floor": "grenen", "wall": "witkalk", "use": "kamer"},
+    {"s": 2, "rect": [0, 0, 24, 44], "floor": "grenen", "wall": "witkalk", "use": "zolder"}
+  ],
+  "facade": {"gable": "trapgevel", "decor": "speklagen", "door_surround": "none"}
+}

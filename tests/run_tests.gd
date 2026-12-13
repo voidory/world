@@ -33,6 +33,9 @@ func _run() -> void:
 	test_placement_rules()
 	test_judge()
 	test_placer()
+	var ht = load("res://tests/house_tests.gd").new(self)
+	ht.run()
+	ht.run_view(self)
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

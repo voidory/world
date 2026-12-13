@@ -1,0 +1,210 @@
+{
+  "period": "Amsterdam, c. 1600-1670: from the Renaissance house to Dutch classicism",
+  "currency": "guilders (f); renovation prices are estimates for labour and materials together, to be checked against builders' accounts",
+  "costs": {
+    "wall_timber_m": 3, "wall_brick_m": 9, "wall_remove_m": 1,
+    "opening_remove": 2, "note": "per metre of partition, per opening taken out"
+  },
+  "openings": {
+    "kruisvenster_lood": {
+      "name": "Kruisvenster met glas-in-lood", "en": "Cross window with leaded lights",
+      "kind": "window", "width": 1.3, "sill": 0.75, "head": 0.45, "price": 14,
+      "date": "16th c. to c. 1650", "fashion": "old",
+      "note": "An oak frame divided by a mullion and a transom into four lights. The upper two hold leaded glass; the lower two are closed with wooden shutters, opened for air and light. Glass was dear, so only the top was glazed.",
+      "source": "Cross windows with shutters below and leaded glass above: Jaarboek Monumentenzorg 1996. Fairly confident."
+    },
+    "kruisvenster_draairaam": {
+      "name": "Kruiskozijn met draairamen", "en": "Cross window with casements",
+      "kind": "window", "width": 1.3, "sill": 0.7, "head": 0.4, "price": 22,
+      "date": "from the mid-17th century", "fashion": "current",
+      "note": "The same cross frame, now glazed in all four lights with hinged casements of larger panes in wooden bars. More light, and the shutters move to the outside or go.",
+      "source": "Hinged casements, probably developed in France, used in the Netherlands from the mid-17th century, the first ones looking like cross windows: Jaarboek Monumentenzorg 1993. Fairly confident about the date, less about how fast it spread."
+    },
+    "schuifraam": {
+      "name": "Schuifraam", "en": "Sash window",
+      "kind": "window", "width": 1.2, "sill": 0.6, "head": 0.4, "price": 30,
+      "date": "from the 1680s", "fashion": "future",
+      "note": "A window whose lower half slides up. In 1663 no one in Amsterdam has one yet: they come in from the 1680s and take over the north of the country.",
+      "source": "Sash windows used in the Netherlands from the 1680s, mostly north of the rivers: Jaarboek Monumentenzorg 1993. Fairly confident."
+    },
+    "voordeur_oud": {
+      "name": "Plankendeur met bovenlicht", "en": "Plank door with transom light",
+      "kind": "door", "width": 1.0, "height": 2.9, "price": 10, "outer_only": true,
+      "date": "16th-17th century", "fashion": "old",
+      "note": "A heavy door of boards under a barred transom light that lets daylight into the voorhuis when the door is shut. The top half often opened on its own.",
+      "source": "General form of older Dutch street doors seen in paintings of the period (e.g. de Hooch's courtyard views). Fairly confident, from paintings rather than survivals."
+    },
+    "voordeur_klassiek": {
+      "name": "Paneeldeur met omlijsting", "en": "Panelled front door with a classical surround",
+      "kind": "door", "width": 1.1, "height": 3.0, "price": 28, "outer_only": true,
+      "date": "from c. 1640", "fashion": "current",
+      "note": "A panelled door in a stone surround of pilasters and an entablature: the street door as a small temple front, in step with the classical facade above.",
+      "source": "Classical door surrounds belong with Dutch classicist facades (Vingboons, van Campen). Moderately confident about the date for ordinary houses."
+    },
+    "achterdeur": {
+      "name": "Achterdeur", "en": "Back door",
+      "kind": "door", "width": 0.9, "height": 2.1, "price": 6, "outer_only": true,
+      "date": "17th century", "fashion": "plain",
+      "note": "A plain door to the yard, where the pump, the privy and the washing were.",
+      "source": "General. Confident."
+    },
+    "binnendeur": {
+      "name": "Binnendeur", "en": "Panelled inside door",
+      "kind": "door", "width": 0.85, "height": 2.05, "price": 7, "outer": false,
+      "date": "17th century", "fashion": "plain",
+      "note": "A panelled door between rooms. Doors kept the heat of one fire in one room; an open house was a cold house.",
+      "source": "General. Confident."
+    },
+    "doorgang": {
+      "name": "Doorgang", "en": "Open doorway",
+      "kind": "door", "width": 0.9, "height": 2.1, "price": 3, "outer": false,
+      "date": "any", "fashion": "plain",
+      "note": "An opening without a door: cheap, and fine between rooms that share one fire or none.",
+      "source": "General. Confident."
+    },
+    "hijsdeur": {
+      "name": "Hijsdeur", "en": "Hoist door",
+      "kind": "window", "width": 1.0, "sill": 0.1, "head": 0.0, "max_height": 1.6, "price": 8, "attic_only": true,
+      "date": "16th-18th century", "fashion": "plain",
+      "note": "Goods went up the outside of the house on a rope from the hoist beam at the top of the gable and in through these doors to the attic, where merchants stored their stock. Stairs were far too steep for bales.",
+      "source": "Hoist beams and attic storage in Amsterdam merchant houses: general knowledge, visible on most surviving gables. Confident."
+    }
+  },
+  "gables": {
+    "trapgevel": {
+      "name": "Trapgevel", "en": "Stepped gable",
+      "date": "common until c. 1665", "fashion": "old", "price": 0,
+      "note": "The brick gable climbs in steps on both sides to a small top. In 1663 it still lines most streets, but no one building for show chooses it any more.",
+      "source": "Dates for gable types vary between sources; c. 1600-1665 for Amsterdam stepped gables is the common popular dating. Moderately confident."
+    },
+    "halsgevel": {
+      "name": "Halsgevel", "en": "Neck gable",
+      "date": "from 1638", "fashion": "current", "price": 90,
+      "note": "A tall narrow 'neck' rising from shoulders filled with carved sandstone claw pieces, crowned with a pediment. It hides the roof behind a calm, classical front.",
+      "source": "The oldest surviving neck gable is Herengracht 168, designed by Philips Vingboons in 1638: Wikipedia, Philips Vingboons. Confident."
+    },
+    "klokgevel": {
+      "name": "Klokgevel", "en": "Bell gable",
+      "date": "from c. 1660, mostly 18th century", "fashion": "new", "price": 110,
+      "note": "Like a neck gable but with the corners rounded into a bell. In 1663 it is brand new: daring, or a little odd, depending on whom you ask.",
+      "source": "Bell gables c. 1660-1790; 17th-century ones lower than later ones: Grachtenmuseum, 'Architecture in the canal district'. Moderately confident."
+    }
+  },
+  "decor": {
+    "speklagen": {
+      "name": "Speklagen", "en": "Sandstone bands",
+      "date": "c. 1590-1640", "fashion": "old", "price": 0,
+      "note": "Bands of pale sandstone laid through the red brick, like streaks of fat in bacon ('spek'): the cheerful Amsterdam Renaissance of Hendrick de Keyser's generation.",
+      "source": "Speklagen as a feature of the Amsterdam Renaissance: general architectural history. Fairly confident about the period, not exact dates."
+    },
+    "pilasters": {
+      "name": "Pilasters", "en": "Pilasters",
+      "date": "from the 1630s", "fashion": "current", "price": 60,
+      "note": "Flat columns laid on the brick front with capitals and a cornice: the classical orders, learnt from Italian books and brought to Holland by Jacob van Campen and the Vingboons brothers.",
+      "source": "Dutch classicism from the 1630s (van Campen's Mauritshuis, 1633-44; Vingboons' facades): general architectural history. Fairly confident."
+    },
+    "kaal": {
+      "name": "Kaal", "en": "Plain brick",
+      "date": "any", "fashion": "plain", "price": 0,
+      "note": "Plain brick with stone sills: sober and cheap.",
+      "source": "General. Confident."
+    }
+  },
+  "finishes": {
+    "floor": {
+      "plavuizen": {"name": "Plavuizen", "en": "Red floor tiles", "mat": "tiles_red", "price_m2": 1.0, "fashion": "plain",
+        "note": "Square fired clay tiles: hard-wearing and easy to scrub, for kitchens, passages and ordinary front halls.",
+        "source": "General. Confident."},
+      "marmer": {"name": "Marmeren vloer", "en": "Black and white marble", "mat": "marble", "price_m2": 6.0, "fashion": "show",
+        "note": "Squares of black and white marble set corner to corner: the floor of de Hooch's and Vermeer's best rooms. Imported stone, laid in the voorhuis where callers saw it first.",
+        "source": "Seen throughout de Hooch's and Vermeer's interiors; marble was imported. Confident about the look, less about how common it was outside the rich."},
+      "grenen": {"name": "Grenen vloer", "en": "Pine boards", "mat": "planks", "price_m2": 1.5, "fashion": "plain",
+        "note": "Wide boards of Baltic pine on the beams: the ordinary upper floor.",
+        "source": "Baltic timber trade and board floors on upper storeys: general. Fairly confident."},
+      "eiken": {"name": "Eiken vloer", "en": "Oak boards", "mat": "oak", "price_m2": 3.0, "fashion": "show",
+        "note": "Oak boards: harder and dearer than pine, for the best room.",
+        "source": "General. Fairly confident."}
+    },
+    "wall": {
+      "witkalk": {"name": "Witkalk", "en": "Whitewash", "mat": "plaster", "price_m2": 0.1, "fashion": "plain",
+        "note": "Lime wash over plaster, renewed often: the white walls of Dutch painting.",
+        "source": "General. Confident."},
+      "tegelplint": {"name": "Tegelplint", "en": "Whitewash with a tile skirting", "mat": "plaster", "skirting": "delft", "price_m2": 0.6, "fashion": "plain",
+        "note": "A row or two of Delft tiles along the foot of the wall protects it from the mop and the broom.",
+        "source": "Tile skirtings are visible in many de Hooch and Vermeer interiors. Confident."},
+      "goudleer": {"name": "Goudleer", "en": "Gilt leather hangings", "mat": "leather", "price_m2": 5.0, "fashion": "show",
+        "note": "Panels of calfskin silvered, varnished gold and stamped with flowers, nailed to the walls of the best room. Warm, costly and rather grand.",
+        "source": "Gilt leather wall hangings in 17th-century Dutch best rooms (e.g. Vermeer's The Love Letter). Fairly confident."},
+      "lambrisering": {"name": "Lambrisering", "en": "Oak panelling", "mat": "oak", "price_m2": 3.5, "fashion": "current",
+        "note": "Oak panelling to shoulder height or the ceiling, built to the classical rules of base, panel and cornice.",
+        "source": "Classical wainscoting from 1617 (Dordrecht) in the Rijksmuseum (BK-NM-3931). Fairly confident."}
+    }
+  },
+  "fixtures": {
+    "schouw_kap": {
+      "name": "Schouw met kap", "en": "Hooded fireplace on columns",
+      "cells": [9, 4], "needs": "brick", "price": 40, "fashion": "old", "heat": true,
+      "date": "16th to mid-17th century",
+      "note": "An open hearth under a great hood carried on two columns. It heats one room and fills it with the life of the house.",
+      "source": "Early 17th-century room from Het Scheepje (Philadelphia Museum of Art) with sandstone columns. Fairly confident."
+    },
+    "schoorsteen_klassiek": {
+      "name": "Klassieke schoorsteen", "en": "Classical chimneypiece",
+      "cells": [8, 3], "needs": "brick", "price": 70, "fashion": "current", "heat": true,
+      "date": "from the late 1630s",
+      "note": "A shallower chimneypiece with columns, an entablature and a painting set into the overmantel: the fire as architecture, and a place for the best picture in the house.",
+      "source": "Oak chimneypiece designed by Philips Vingboons, 1639, from Joan Huydecoper's house on the Singel (Rijksmuseum). Fairly confident."
+    },
+    "keukenschouw": {
+      "name": "Keukenschouw", "en": "Kitchen hearth",
+      "cells": [8, 4], "needs": "brick", "price": 30, "fashion": "plain", "heat": true, "cook": true,
+      "date": "17th century",
+      "note": "A wide hearth under a hood where peat burned on an iron grate, with pot hooks and a tiled back. The kitchen's heart, and often its only warmth.",
+      "source": "The 17th-century kitchen of Our Lord in the Attic, Amsterdam: open peat fire on an iron grate (Getty case study). Confident."
+    },
+    "bedstede": {
+      "name": "Bedstede", "en": "Box bed",
+      "cells": [7, 5], "needs": "wall", "price": 18, "fashion": "plain", "sleep": true,
+      "date": "16th-18th century",
+      "note": "A bed built into the wall like a cupboard, closed with doors or curtains against the cold. People slept half sitting up, so box beds are short.",
+      "source": "General; people slept in the binnenhaard and the kitchen until late in the 17th century (Volkskundig Bulletin 1993). Fairly confident."
+    },
+    "spiltrap": {
+      "name": "Spiltrap", "en": "Spiral stair",
+      "cells": [6, 6], "needs": "", "price": 25, "fashion": "old", "stair": true,
+      "date": "16th-17th century",
+      "note": "A tight winding stair round a post, tucked into a corner of the voorhuis. It takes little room and less dignity.",
+      "source": "In the older Amsterdam house the upper floors were reached by a spiral stair from the voorhuis: TU Delft study of Amsterdam canal houses (citing Slothouwer 1928, Kok 1946). Fairly confident."
+    },
+    "steektrap": {
+      "name": "Steektrap", "en": "Straight stair",
+      "cells": [4, 12], "needs": "wall", "price": 20, "fashion": "plain", "stair": true,
+      "date": "17th century",
+      "note": "A steep straight stair along a wall, closer to a ladder than to a staircase by modern standards.",
+      "source": "'Steep 17th-century stairs' in Our Lord in the Attic (Getty case study). Fairly confident."
+    }
+  },
+  "uses": {
+    "voorhuis": {"name": "Voorhuis", "en": "Front hall",
+      "note": "Behind the street door: where callers waited and business was done. Once tall and the whole width of the house; by the 1660s narrowed to make room for a side room."},
+    "zijkamer": {"name": "Zijkamer", "en": "Side room",
+      "note": "A room partitioned off the voorhuis at the front. In the second half of the century it grew into the broad front room of the house."},
+    "binnenhaard": {"name": "Binnenhaard", "en": "Inner hearth room",
+      "note": "The heated room behind the voorhuis where the household lived, ate and often slept."},
+    "keuken": {"name": "Keuken", "en": "Kitchen",
+      "note": "Cooking over an open fire. Often behind the voorhuis in the middle of the house, or at the back towards the yard."},
+    "zaal": {"name": "Zaal", "en": "Best room",
+      "note": "The best room, often upstairs at the front over the canal: for receiving, for feasts, for the best furniture."},
+    "kamer": {"name": "Kamer", "en": "Chamber", "note": "A room for sleeping or work."},
+    "gang": {"name": "Gang", "en": "Passage", "note": "A passage beside the back rooms to the yard."},
+    "opslag": {"name": "Opslag", "en": "Store room", "note": "Merchants kept their stock in the house: on the upper floors and in the attic."},
+    "zolder": {"name": "Zolder", "en": "Attic", "note": "Under the roof: storage, drying laundry, servants' beds."}
+  },
+  "sources": [
+    "Madoc 1996 (DBNL): the medieval town house's four rooms - tall voorhuis, low binnenhaard with hangkamer above, attic; a passage beside the binnenhaard to the yard.",
+    "TU Delft (DASH journal): the older Amsterdam house with a tall voorhuis and a spiral stair; the voorhuis shrinks for a zijkamer that grows into a broad front room in the second half of the 17th century.",
+    "Volkskundig Bulletin 1993 (Meertens): kitchen often behind the voorhuis in the middle of the house; sleeping places leave the kitchen towards 1700.",
+    "Jaarboek Monumentenzorg 1993 and 1996 (DBNL): cross windows, casements from the mid-17th century, sashes from the 1680s.",
+    "Getty Conservation Institute, Our Lord in the Attic case study: the kitchen with its peat fire, steep stairs, the canal room."
+  ]
+}

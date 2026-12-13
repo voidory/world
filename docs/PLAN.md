@@ -56,6 +56,10 @@ interface. Its tone is approved; polish continues in the milestones below.
 | Props | Modelled in Blender from Python (`tools/props/`), one documented function per researched piece; exported as glTF and re-shaded with the toy materials at load | No modelling experience needed to add or change a piece; bevels, turnings and mouldings beat the code-built mockup props |
 | Commissions | Full renovation in stages: furnish first (phase 1), then walls, doors, windows, finishes and fixtures (phase 2), then spec houses to sell (phase 3) | Answers to the pre-build questions |
 | Placement | Grid (25 cm, quarter turns) or free (15° turns, backs up to walls), toggled with G | Both, by toggle |
+| Renovation scope | The whole house, every storey, with stairs between them | Answer to the phase 2 questions |
+| Walls | Partitions drawn freely on the 25 cm grid; party walls, facade and back wall fixed. A faint "period plan" shows how houses of the time were usually laid out, so following it or breaking from it is a choice. Deviations cost only when they defeat what the norm was for (light, a way through, heat); otherwise they are remarked on, not penalised | The user's answer: free walls plus a soft nudge towards the period's norm |
+| Facade | Researched choices: gable type, decoration, window and door types, each dated and noted | Keeps the facade in period and teachable |
+| Renovation client | A newly rich merchant buys an old house of c. 1600 and wants it brought up to the 1660s | The renovation then *is* the history lesson (the voorhuis shrinking for a side room, the best room moving upstairs, stepped gables giving way to neck gables, leaded cross windows to casements) |
 | Judging | No pass/fail checklist: goals plus a taste fit, read as reactions in the client's voice; fee and reputation scale with satisfaction | A soft system that later carries taste drift |
 | World size | Today 1 km (1025² heights at 1 m), streamed in 32 m chunks. Several towns need about 2–3 km (proposal) | Generation and streaming scale; distant buildings will need simplified versions |
 | Player changes | Heightmap terraforming (dig trenches, level, fill) plus building. **No tunnels.** | Heightmap is enough; voxels would be a much heavier system |
@@ -87,9 +91,15 @@ Done:
 
 Next, in the order proposed:
 
-1. **Core loop, phases 2 and 3**: (2) renovation in the same room:
-   interior walls and doors, windows and facade, floor and wall finishes,
-   fixtures (fireplace, box bed); (3) a spec house to fit out and sell,
+1. **Core loop, phase 2 (in progress, branch `renovation`)**: the whole
+   house as data (`scripts/house/`, `data/building_1660.json`,
+   `data/houses/`), in steps: (a) house data and builder; (b) build mode
+   across storeys and outside; (c) tools for walls, openings, finishes,
+   room uses, fixtures and facade, with costs; (d) the period plan, the
+   merchant client and a renovation judge; (e) Blender pieces for windows,
+   doors, fireplaces, box bed, stairs, gable ornaments; (f) furnishing the
+   renovated rooms.
+   **Phase 3**: a spec house to fit out and sell,
    reputation, and taste that drifts within the period by town and
    district (sped up for a short loop). Then decide whether the loop is
    fun before towns.

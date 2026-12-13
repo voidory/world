@@ -1,0 +1,39 @@
+extends SceneTree
+## Renders the renovation scene: the house from outside and each storey cut
+## open, for review.
+## godot --path . -s tools/house_shot.gd -- <out_dir> [yaw_deg]
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	create_timer(1500.0).timeout.connect(func() -> void:
+		push_error("house_shot: timed out")
+		quit(1))
+	var args := OS.get_cmdline_user_args()
+	var out := args[0] if args.size() > 0 else "."
+	var yaw := float(args[1]) if args.size() > 1 else -24.5
+	DirAccess.make_dir_recursive_absolute(out)
+	var reno: Node3D = load("res://scenes/renovation.tscn").instantiate()
+	root.add_child(reno)
+	for i in 3:
+		await process_frame
+	reno.cam.yaw = deg_to_rad(yaw)
+	reno.set_exterior(true)
+	await _shoot(reno, "%s/house_outside.png" % out)
+	for s in reno.house.storey_count():
+		reno.cam.yaw = deg_to_rad(yaw)
+		reno.set_storey(s)
+		await _shoot(reno, "%s/house_storey_%d.png" % [out, s])
+	quit()
+
+
+func _shoot(reno: Node3D, path: String) -> void:
+	for i in 3:
+		await process_frame
+	reno.rig.bake()
+	for i in 20:
+		await process_frame
+	var err := root.get_viewport().get_texture().get_image().save_png(path)
+	print("saved " if err == OK else "FAILED ", path)
