@@ -196,6 +196,34 @@ data/            taste_1660.json, market_1660.json,
 xvfb-run -a godot --path . -s tools/career_shot.gd -- /tmp/out    # a viewing and the board
 ```
 
+## The region map
+
+The first region, the place the towns and the career will move to, is
+planned as a flat map before any 3D: `data/region_holland.json` (names,
+zones, farm types, sources) and `scripts/region/region_layout.gd`
+(`RegionLayout`, deterministic for a seed, about 2 s). It is a fictional
+16 × 8 km slice of Holland modelled on the real one from the dunes to the
+sandy Gooi:
+
+- **West to east**: beach and dunes; the old dune ridges with Spaarnhem;
+  the Grootmeer and the peat; Zijlmonde where the Amel is dammed at the
+  inland sea (the Binnenzee, along the north edge); the drained Wijde;
+  the winding Lecht with its country houses; heath, woods and village
+  greens on the sand.
+- **Field patterns** from the sources: peat let out in strips of 103–115 m
+  by up to 1250 m at right angles to the streams; the drained lake ruled
+  into 925 m blocks of five 185 m plots.
+- **Farms** of the type each zone had: Holland long houses on the peat,
+  stolps in the drained lake, levee farms and country houses on the
+  river, hall houses on the sand, cottages on the coast.
+- **Six unlock zones**, opened by reputation and a route (the trekvaart
+  barge to Spaarnhem, the ring-dike road into the Wijde, and so on).
+
+Render the map with
+`xvfb-run -a godot --path . -s tools/region_map.gd -- out.png [seed]`;
+the current one is `docs/region/region_map.png`. The 3D terrain is to be
+built from this layout chunk by chunk (the next step).
+
 ## Interface
 
 Every screen (furnishing, renovation, the town board, the island HUD) uses

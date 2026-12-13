@@ -1,0 +1,1001 @@
+class_name RegionLayout
+extends RefCounted
+## The layout of a whole region (data/region_holland.json): where the sea,
+## dunes, peat, lakes, rivers, towns, villages, roads, field patterns and
+## farms are, and which unlock zone each place belongs to. A coarse plan
+## (16 m cells plus vector features), deterministic for a seed; the 3D
+## terrain is to be built from it chunk by chunk.
+##
+## Coordinates are metres: x east, y south (north is y = 0, the top of the
+## map). Heights are metres above mean sea level.
+##
+## The land runs in bands from the North Sea (west) inland (east):
+## beach and dunes, the old dune ridges (geest), the peat with its lakes,
+## the river Lecht with its levees and basins, then the sand. An inland
+## sea (the Binnenzee) runs along the north edge, and the towns sit where
+## the waters meet it. The field patterns follow the sources in the data:
+## cope strips at right angles to the peat streams, a ruled grid in the
+## drained lake.
+
+enum Cover { SEA, INLAND_SEA, BEACH, DUNE, DUNE_VALLEY, GEEST, PEAT, LAKE, DRAINED, RIVER,
+	CANAL, FLOODPLAIN, LEVEE, BASIN, HEATH, WOOD, ES, TOWN, VILLAGE, MARSH }
+
+const WATER_COVERS := [Cover.SEA, Cover.INLAND_SEA, Cover.LAKE, Cover.RIVER, Cover.CANAL]
+
+var data: Dictionary
+var seed_value := 1663
+var size := Vector2(16000, 8000)
+var cell := 16.0
+var w := 0
+var h := 0
+
+## Rasters, w * h, row-major from the north-west corner.
+var cover := PackedByteArray()
+var height := PackedFloat32Array()
+var zone := PackedByteArray()
+var parcel := PackedInt32Array()
+
+## Vector features.
+## waters: {id, name, kind (river|canal|ringvaart), points, width}
+var waters: Array = []
+## lakes: {id, name, poly, drained}
+var lakes: Array = []
+## roads: {kind (dike|road|towpath|track|grid), points}
+var roads: Array = []
+## parcels: {id, kind (cope|drained|river_strip), poly, base: Vector2, dir: Vector2}
+var parcels: Array = []
+## farms: {pos, dir, type, zone}
+var farms: Array = []
+## settlements: {id, name, kind (town|lint|polder|geest|fishing|river|brink), pos, poly, zone}
+var settlements: Array = []
+## canals inside towns, drawn on the map: {town, points}
+var town_canals: Array = []
+## mills: {pos, kind}
+var mills: Array = []
+## zones from the data, in unlock order: {id, name, order, reputation, ...}
+var zones: Array = []
+
+var _rng := RandomNumberGenerator.new()
+var _n: Array[FastNoiseLite] = []
+var _wijde_poly := PackedVector2Array()
+var _grootmeer := PackedVector2Array()
+var _lecht_x := PackedFloat32Array()  ## the Lecht's x per cell row
+var _amel := PackedVector2Array()
+
+
+static func load_file(path := "res://data/region_holland.json") -> RegionLayout:
+	var r := RegionLayout.new()
+	r.data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	r.seed_value = int(r.data.get("seed", 1663))
+	var s: Array = r.data.get("size_m", [16000, 8000])
+	r.size = Vector2(float(s[0]), float(s[1]))
+	r.cell = float(r.data.get("cell_m", 16))
+	return r
+
+
+## Build everything. Takes a few seconds.
+func generate() -> void:
+	_rng.seed = seed_value
+	_n.clear()
+	for i in 12:
+		var f := FastNoiseLite.new()
+		f.seed = seed_value * 31 + i
+		f.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		f.frequency = 1.0
+		_n.append(f)
+	w = int(size.x / cell)
+	h = int(size.y / cell)
+	cover.resize(w * h)
+	height.resize(w * h)
+	zone.resize(w * h)
+	parcel.resize(w * h)
+	parcel.fill(-1)
+	zones = (data.get("zones", []) as Array).duplicate(true)
+	zones.sort_custom(func(a, b): return int(a["order"]) < int(b["order"]))
+	waters.clear()
+	lakes.clear()
+	roads.clear()
+	parcels.clear()
+	farms.clear()
+	settlements.clear()
+	town_canals.clear()
+	mills.clear()
+	_lecht_line()
+	_base_cover()
+	_lakes()
+	_rivers()
+	_towns()
+	_cope_strips()
+	_drained_grid()
+	_sand()
+	_villages()
+	_roads()
+	_farms()
+	_heights()
+	_zones()
+
+
+# -- bands --------------------------------------------------------------------------------
+
+## A smooth 1D noise in -1..1 with a wavelength in metres.
+func _n1(i: int, t: float, wavelength: float) -> float:
+	return _n[i].get_noise_1d(t / wavelength)
+
+
+func _n2(i: int, p: Vector2, wavelength: float) -> float:
+	return _n[i].get_noise_2d(p.x / wavelength, p.y / wavelength)
+
+
+func coast_x(y: float) -> float:
+	return 700.0 + 160.0 * _n1(0, y, 2500.0)
+
+
+func dune_end(y: float) -> float:
+	return coast_x(y) + 1350.0 + 260.0 * _n1(1, y, 1800.0)
+
+
+func geest_end(y: float) -> float:
+	return dune_end(y) + 1250.0 + 300.0 * _n1(2, y, 2200.0)
+
+
+## The Binnenzee's south shore at x, or -1 where there is no inland sea.
+func shore_y(x: float) -> float:
+	var x0 := 4100.0
+	var x1 := 14300.0
+	if x < x0 or x > x1:
+		return -1.0
+	var ramp := minf(smoothstep(x0, x0 + 700.0, x), 1.0 - smoothstep(x1 - 900.0, x1, x))
+	return ramp * (1050.0 + 280.0 * _n1(3, x, 1600.0) + 160.0 * _n1(4, x, 500.0))
+
+
+func lecht_x(y: float) -> float:
+	var r := clampi(int(y / cell), 0, h - 1)
+	return _lecht_x[r]
+
+
+## Where the peat ends and the river's land begins, and where the sand begins.
+func peat_end(y: float) -> float:
+	return lecht_x(y) - 1150.0 - 200.0 * _n1(5, y, 1500.0)
+
+
+func sand_start(y: float) -> float:
+	return lecht_x(y) + 950.0 + 300.0 * _n1(6, y, 1700.0)
+
+
+## The Lecht winds north from the south edge to the Binnenzee: a meander on
+## top of a slow drift, sampled once per row so the bands can follow it.
+func _lecht_line() -> void:
+	_lecht_x.resize(h)
+	for r in h:
+		var y := (r + 0.5) * cell
+		_lecht_x[r] = 12100.0 + 420.0 * _n1(7, y, 2600.0) + 230.0 * sin(y / 420.0 + 1.3) * (0.6 + 0.4 * _n1(8, y, 1500.0))
+
+
+func idx(cx: int, cy: int) -> int:
+	return cy * w + cx
+
+
+func cell_of(p: Vector2) -> Vector2i:
+	return Vector2i(clampi(int(p.x / cell), 0, w - 1), clampi(int(p.y / cell), 0, h - 1))
+
+
+func centre_of(cx: int, cy: int) -> Vector2:
+	return Vector2((cx + 0.5) * cell, (cy + 0.5) * cell)
+
+
+func cover_at(p: Vector2) -> int:
+	var c := cell_of(p)
+	return cover[idx(c.x, c.y)]
+
+
+func is_water(p: Vector2) -> bool:
+	return cover_at(p) in WATER_COVERS
+
+
+func _base_cover() -> void:
+	for cy in h:
+		var y := (cy + 0.5) * cell
+		var cx0 := coast_x(y)
+		var de := dune_end(y)
+		var ge := geest_end(y)
+		var pe := peat_end(y)
+		var ss := sand_start(y)
+		var lx := lecht_x(y)
+		for cx in w:
+			var x := (cx + 0.5) * cell
+			var p := Vector2(x, y)
+			var c := Cover.PEAT
+			var sy := shore_y(x)
+			if x < cx0:
+				c = Cover.SEA
+			elif x < cx0 + 110.0:
+				c = Cover.BEACH
+			elif x < de:
+				c = Cover.DUNE_VALLEY if _n2(9, p, 260.0) < -0.35 and x > cx0 + 450.0 else Cover.DUNE
+			elif y < sy:
+				c = Cover.INLAND_SEA
+			elif y < sy + 70.0 and x > ge:
+				c = Cover.MARSH
+			elif x < ge:
+				c = Cover.GEEST
+			elif x < pe:
+				c = Cover.PEAT
+			elif x < ss:
+				var d := absf(x - lx)
+				c = Cover.FLOODPLAIN if d < 160.0 else (Cover.LEVEE if d < 520.0 + 120.0 * _n2(10, p, 900.0) else Cover.BASIN)
+			else:
+				c = Cover.HEATH
+			cover[idx(cx, cy)] = c
+
+
+# -- waters -------------------------------------------------------------------------------
+
+## A blob outline: an ellipse with a noisy radius.
+func _blob(c: Vector2, r: Vector2, noise_i: int, rough := 0.22, n := 72) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n:
+		var a := TAU * i / n
+		var k := 1.0 + rough * _n[noise_i].get_noise_2d(cos(a) * 1.6 + c.x * 0.001, sin(a) * 1.6 + c.y * 0.001)
+		out.append(c + Vector2(cos(a) * r.x, sin(a) * r.y) * k)
+	return out
+
+
+func _fill_poly(poly: PackedVector2Array, value: int, only: Array = []) -> void:
+	var bb := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		bb = bb.expand(p)
+	var a := cell_of(bb.position)
+	var b := cell_of(bb.end)
+	for cy in range(a.y, b.y + 1):
+		for cx in range(a.x, b.x + 1):
+			if Geometry2D.is_point_in_polygon(centre_of(cx, cy), poly):
+				var i := idx(cx, cy)
+				if only.is_empty() or cover[i] in only:
+					cover[i] = value
+
+
+func _lakes() -> void:
+	# The Grootmeer, between the geest and the Amel.
+	var gc := Vector2(5350, 4700)
+	_grootmeer = _blob(gc, Vector2(1250, 1650), 11, 0.18)
+	lakes.append({"id": "grootmeer", "name": data["waters"]["grootmeer"]["name"], "poly": _grootmeer, "drained": false})
+	_fill_poly(_grootmeer, Cover.LAKE, [Cover.PEAT, Cover.GEEST])
+	# Smaller peat lakes in the south, where peat digging ate the land.
+	var made := 0
+	var tries := 0
+	while made < 3 and tries < 60:
+		tries += 1
+		var p := Vector2(_rng.randf_range(geest_end(6500) + 500, peat_end(6500) - 600), _rng.randf_range(5600, 7600))
+		if p.distance_to(gc) < 2400.0 or absf(p.x - 7900.0) < 900.0:
+			continue
+		var r := Vector2(_rng.randf_range(260, 520), _rng.randf_range(220, 420))
+		var poly := _blob(p, r, 11, 0.3, 40)
+		lakes.append({"id": "plas_%d" % made, "name": "", "poly": poly, "drained": false})
+		_fill_poly(poly, Cover.LAKE, [Cover.PEAT])
+		made += 1
+	# The Wijde: a drained lake east of the Amel, a ruled polder in a ring dike.
+	var wc := Vector2(9700, 3650)
+	var wp := PackedVector2Array()
+	var n := 48
+	for i in n:
+		var a := TAU * i / n
+		# A squarish blob: superellipse, then a little noise.
+		var cs := cos(a)
+		var sn := sin(a)
+		var e := 0.45
+		var v := Vector2(signf(cs) * pow(absf(cs), e) * 950.0, signf(sn) * pow(absf(sn), e) * 900.0)
+		wp.append(wc + v * (1.0 + 0.07 * _n[11].get_noise_1d(i * 0.7)))
+	_wijde_poly = wp
+	lakes.append({"id": "wijde", "name": "The Wijde", "poly": wp, "drained": true})
+	_fill_poly(wp, Cover.DRAINED, [Cover.PEAT])
+
+
+## A winding line from a to b: points every `step` metres, displaced at
+## right angles by noise, the displacement fading to nothing at both ends.
+func _meander(a: Vector2, b: Vector2, amp: float, wavelength: float, noise_i: int, step := 24.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var length := a.distance_to(b)
+	var n := maxi(int(length / step), 2)
+	var nrm := (b - a).normalized().orthogonal()
+	for i in n + 1:
+		var t := float(i) / n
+		var fade := sin(PI * t)
+		var off := amp * fade * (0.7 * _n1(noise_i, t * length, wavelength) + 0.3 * _n1(noise_i, t * length + 999.0, wavelength * 0.37))
+		out.append(a.lerp(b, t) + nrm * off)
+	return out
+
+
+func _stamp_line(points: PackedVector2Array, width: float, value: int, keep: Array = []) -> void:
+	var r := width * 0.5
+	var rc := int(ceil(r / cell)) + 1
+	for i in points.size() - 1:
+		var a := points[i]
+		var b := points[i + 1]
+		var steps := maxi(int(a.distance_to(b) / (cell * 0.5)), 1)
+		for s in steps + 1:
+			var p := a.lerp(b, float(s) / steps)
+			var c := cell_of(p)
+			for dy in range(-rc, rc + 1):
+				for dx in range(-rc, rc + 1):
+					var cx := c.x + dx
+					var cy := c.y + dy
+					if cx < 0 or cy < 0 or cx >= w or cy >= h:
+						continue
+					if centre_of(cx, cy).distance_to(p) <= maxf(r, cell * 0.55):
+						var k := idx(cx, cy)
+						if not (cover[k] in keep):
+							cover[k] = value
+
+
+func _rivers() -> void:
+	var W: Dictionary = data["waters"]
+	# The Amel: from the south edge to its dam at the Binnenzee.
+	var mouth_x := 7650.0
+	var mouth := Vector2(mouth_x, shore_y(mouth_x) - 40.0)
+	_amel = _meander(Vector2(7950, size.y + 20), mouth, 380.0, 1100.0, 0)
+	waters.append({"id": "amel", "name": W["amel"]["name"], "kind": "river", "points": _amel, "width": 48.0})
+	_stamp_line(_amel, 48.0, Cover.RIVER, [Cover.INLAND_SEA])
+	# The Lecht, from the south edge to the Binnenzee, through its own band.
+	var lp := PackedVector2Array()
+	var top := shore_y(lecht_x(1500)) - 40.0
+	var r0 := int(maxf(top, 0.0) / cell)
+	for r in range(h - 1, r0 - 1, -1):
+		lp.append(Vector2(_lecht_x[r], (r + 0.5) * cell))
+	lp = _simplify(lp, 6.0)
+	waters.append({"id": "lecht", "name": W["lecht"]["name"], "kind": "river", "points": lp, "width": 42.0})
+	_stamp_line(lp, 42.0, Cover.RIVER, [Cover.INLAND_SEA])
+	# The Spaar: out of the Grootmeer's north-west shore, past Spaarnhem, to the Binnenzee.
+	var lake_exit := _poly_point_towards(_grootmeer, Vector2(3000, 2600))
+	var sp := spaarnhem_site()
+	var sm := Vector2(4700, shore_y(4700) - 30.0)
+	var spaar := _meander(lake_exit, sp, 120.0, 500.0, 1)
+	var spaar2 := _meander(sp, sm, 200.0, 700.0, 2)
+	for i in range(1, spaar2.size()):
+		spaar.append(spaar2[i])
+	waters.append({"id": "spaar", "name": W["spaar"]["name"], "kind": "river", "points": spaar, "width": 36.0})
+	_stamp_line(spaar, 36.0, Cover.RIVER, [Cover.INLAND_SEA, Cover.LAKE])
+	# The trekvaart: dead straight from Spaarnhem to Zijlmonde's west gate.
+	var zs := zijlmonde_site()
+	var tv := PackedVector2Array([sp + Vector2(120, -40), Vector2(sp.x + 1400, 2350), zs + Vector2(-700, 250)])
+	tv = _densify(tv, 40.0)
+	waters.append({"id": "trekvaart", "name": W["trekvaart"]["name"], "kind": "canal", "points": tv, "width": 22.0})
+	_stamp_line(tv, 22.0, Cover.CANAL, [Cover.INLAND_SEA, Cover.LAKE, Cover.RIVER])
+	# The Wijde's ring canal, just outside its dike.
+	var ring := _offset_poly(_wijde_poly, 70.0)
+	ring.append(ring[0])
+	waters.append({"id": "wijde_ringvaart", "name": "Ringvaart", "kind": "ringvaart", "points": ring, "width": 26.0})
+	_stamp_line(ring, 26.0, Cover.CANAL, [Cover.INLAND_SEA, Cover.RIVER])
+	# Mills on the ring dike, pumping the polder dry.
+	for i in 6:
+		var k := int(float(i) / 6 * _wijde_poly.size())
+		mills.append({"pos": _wijde_poly[k].lerp(ring[k], 0.5), "kind": "polder mill"})
+
+
+func _poly_point_towards(poly: PackedVector2Array, target: Vector2) -> Vector2:
+	var best := poly[0]
+	for p in poly:
+		if p.distance_to(target) < best.distance_to(target):
+			best = p
+	return best
+
+
+func _offset_poly(poly: PackedVector2Array, d: float) -> PackedVector2Array:
+	var c := Vector2.ZERO
+	for p in poly:
+		c += p
+	c /= poly.size()
+	var out := PackedVector2Array()
+	for p in poly:
+		out.append(p + (p - c).normalized() * d)
+	return out
+
+
+func _densify(pts: PackedVector2Array, step: float) -> PackedVector2Array:
+	var out := PackedVector2Array([pts[0]])
+	for i in pts.size() - 1:
+		var n := maxi(int(pts[i].distance_to(pts[i + 1]) / step), 1)
+		for s in range(1, n + 1):
+			out.append(pts[i].lerp(pts[i + 1], float(s) / n))
+	return out
+
+
+func _simplify(pts: PackedVector2Array, tol: float) -> PackedVector2Array:
+	# Keep every few points (the row sampling is already smooth).
+	var out := PackedVector2Array()
+	for i in pts.size():
+		if i % 3 == 0 or i == pts.size() - 1:
+			out.append(pts[i])
+	return out
+
+
+# -- towns --------------------------------------------------------------------------------
+
+## Zijlmonde: behind the Amel's dam on the Binnenzee.
+func zijlmonde_site() -> Vector2:
+	return Vector2(7650, shore_y(7650) + 520.0)
+
+
+## Spaarnhem: on the Spaar at the east edge of the old dune ridges.
+func spaarnhem_site() -> Vector2:
+	var y := 3150.0
+	return Vector2(geest_end(y) + 80.0, y)
+
+
+func _towns() -> void:
+	var T: Dictionary = data["towns"]
+	# Zijlmonde: a half-moon of canal rings round the dam, walled with bastions,
+	# the harbour open to the inland sea on the north.
+	var zc := zijlmonde_site()
+	var zpoly := _bastioned(zc + Vector2(0, -120), Vector2(980, 700), 11, 0.18, true)
+	settlements.append({"id": "zijlmonde", "name": T["zijlmonde"]["name"], "kind": "town", "pos": zc, "poly": zpoly})
+	_fill_poly(zpoly, Cover.TOWN, [Cover.PEAT, Cover.MARSH, Cover.GEEST, Cover.LAKE])
+	# The canal rings: half-ellipses round the old centre at the dam.
+	var dam := Vector2(zc.x, shore_y(zc.x) + 60.0)
+	for k in 3:
+		var rx := 330.0 + 190.0 * k
+		var ry := 250.0 + 140.0 * k
+		var arc := PackedVector2Array()
+		for i in 25:
+			var a := PI * i / 24.0
+			arc.append(dam + Vector2(-cos(a) * rx, sin(a) * ry))
+		town_canals.append({"town": "zijlmonde", "points": arc, "name": ["Oude Kade", "Herenwal", "Tuinen"][k]})
+	# A moat round the walls.
+	var moat := _offset_poly(zpoly, 45.0)
+	moat.append(moat[0])
+	waters.append({"id": "zijlmonde_singel", "name": "", "kind": "moat", "points": moat, "width": 30.0})
+	_stamp_line(moat, 30.0, Cover.CANAL, [Cover.INLAND_SEA, Cover.TOWN])
+	# Spaarnhem: an older round town on its river, medieval walls.
+	var sc := spaarnhem_site()
+	var spoly := _bastioned(sc, Vector2(560, 480), 0, 0.0, false)
+	settlements.append({"id": "spaarnhem", "name": T["spaarnhem"]["name"], "kind": "town", "pos": sc, "poly": spoly})
+	_fill_poly(spoly, Cover.TOWN, [Cover.PEAT, Cover.GEEST, Cover.LAKE, Cover.MARSH])
+	var smoat := _offset_poly(spoly, 40.0)
+	smoat.append(smoat[0])
+	waters.append({"id": "spaarnhem_singel", "name": "", "kind": "moat", "points": smoat, "width": 24.0})
+	_stamp_line(smoat, 24.0, Cover.CANAL, [Cover.TOWN])
+	# Rivers run through the towns: stamp them again over the town cover.
+	for wt in waters:
+		if wt["id"] in ["amel", "spaar"]:
+			_stamp_line(wt["points"], wt["width"], Cover.RIVER, [Cover.INLAND_SEA])
+
+
+## An ellipse with bastions (points pushed out) for a 17th-century town,
+## or plain for an older one. With `harbour`, the north side is left open.
+func _bastioned(c: Vector2, r: Vector2, bastions: int, depth: float, harbour: bool) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := 96
+	for i in n:
+		var a := TAU * i / n
+		var k := 1.0
+		if bastions > 0:
+			var ph := fposmod(a * bastions / TAU, 1.0)
+			k += depth * maxf(0.0, 1.0 - absf(ph - 0.5) * 6.0)
+		var p := c + Vector2(cos(a) * r.x, sin(a) * r.y) * k
+		if harbour:
+			# The waterfront follows the shore of the inland sea.
+			p.y = maxf(p.y, shore_y(p.x) + 25.0)
+		out.append(p)
+	return out
+
+
+# -- field patterns -----------------------------------------------------------------------
+
+## Cope strips: the peat was let out in strips of fixed width running at
+## right angles from a stream, each farmer draining his own strip.
+func _cope_strips() -> void:
+	var P: Dictionary = data["parcels"]
+	var widths: Array = P["cope_width_m"]
+	var depth := float(P["cope_depth_m"])
+	# Along both banks of the Amel.
+	_strips_along(_amel, 30.0, depth, widths, [Cover.PEAT], "cope", 1)
+	_strips_along(_amel, 30.0, depth, widths, [Cover.PEAT], "cope", -1)
+	# Along the Spaar's peat reach and the Grootmeer's east shore stream.
+	for wt in waters:
+		if wt["id"] == "spaar":
+			_strips_along(wt["points"], 25.0, depth * 0.8, widths, [Cover.PEAT], "cope", 1)
+			_strips_along(wt["points"], 25.0, depth * 0.8, widths, [Cover.PEAT], "cope", -1)
+	# Two older side streams (weteringen) off the Amel, westward and eastward.
+	for s in [[0.55, -1], [0.78, 1], [0.32, -1], [0.2, -1], [0.42, 1], [0.66, -1], [0.9, 1]]:
+		var a := _amel[int(float(s[0]) * (_amel.size() - 1))]
+		var dir := Vector2(float(s[1]), 0.15 * _rng.randf_range(-1, 1)).normalized()
+		var b := a + dir * 2400.0
+		var stream := _meander(a, b, 120.0, 600.0, 3)
+		var cut := PackedVector2Array()
+		for p in stream:
+			if cut.is_empty() and cover_at(p) in [Cover.TOWN, Cover.RIVER, Cover.CANAL]:
+				continue  # start outside the town and the river itself
+			if cover_at(p) == Cover.TOWN:
+				break
+			if p.x < geest_end(p.y) + 200 or p.x > peat_end(p.y) - 100 or Geometry2D.is_point_in_polygon(p, _grootmeer) or Geometry2D.is_point_in_polygon(p, _wijde_poly):
+				break
+			cut.append(p)
+		if cut.size() < 10:
+			continue
+		waters.append({"id": "wetering_%d" % waters.size(), "name": "", "kind": "stream", "points": cut, "width": 12.0})
+		_stamp_line(cut, 12.0, Cover.CANAL, [Cover.RIVER, Cover.INLAND_SEA, Cover.TOWN])
+		_strips_along(cut, 15.0, depth, widths, [Cover.PEAT], "cope", 1)
+		_strips_along(cut, 15.0, depth, widths, [Cover.PEAT], "cope", -1)
+	# The Lecht's basins: strips from the levee out across the wet meadow.
+	for wt in waters:
+		if wt["id"] == "lecht":
+			_strips_along(wt["points"], 380.0, 1000.0, widths, [Cover.BASIN, Cover.LEVEE], "river_strip", 1)
+			_strips_along(wt["points"], 380.0, 1000.0, widths, [Cover.BASIN, Cover.LEVEE], "river_strip", -1)
+
+
+## Lay strips along a base line on one side (side = +1 left of travel,
+## -1 right), starting `gap` from it, each `widths` wide, reaching up to
+## `depth` until they meet water, other land or another strip.
+func _strips_along(base: PackedVector2Array, gap: float, depth: float, widths: Array, on: Array, kind: String, side: int) -> void:
+	var dist := 0.0
+	var next_at := 0.0
+	var wmin := float(widths[0])
+	var wmax := float(widths[1])
+	for i in range(1, base.size() - 1):
+		var seg := base[i].distance_to(base[i - 1])
+		dist += seg
+		if dist < next_at:
+			continue
+		var width := _rng.randf_range(wmin, wmax)
+		next_at = dist + width
+		# Tangent smoothed over about 500 m, so neighbouring strips run
+		# parallel in blocks, as laid out, rather than fanning with each bend.
+		var a := base[maxi(i - 20, 0)]
+		var b := base[mini(i + 20, base.size() - 1)]
+		var t := (b - a).normalized()
+		var nrm := t.orthogonal() * side
+		var start := base[i] + nrm * gap
+		# Walk out along both long edges and the middle until the land
+		# changes or another strip is reached.
+		var reach := 0.0
+		var step := cell * 0.75
+		var blocked := false
+		while reach < depth and not blocked:
+			for lat in [-0.42, 0.0, 0.42]:
+				var p := start + t * width * float(lat) + nrm * (reach + step)
+				if p.x < 0 or p.y < 0 or p.x >= size.x or p.y >= size.y:
+					blocked = true
+					break
+				var c := cell_of(p)
+				var k := idx(c.x, c.y)
+				if not (cover[k] in on) or parcel[k] >= 0:
+					blocked = true
+					break
+			if not blocked:
+				reach += step
+		if reach < 180.0:
+			continue
+		var half := t * width * 0.5
+		var poly := PackedVector2Array([start - half, start + half, start + half + nrm * reach, start - half + nrm * reach])
+		var id := parcels.size()
+		parcels.append({"id": id, "kind": kind, "poly": poly, "base": start, "dir": nrm, "zone": -1})
+		_mark_parcel(poly, id, on)
+
+
+func _mark_parcel(poly: PackedVector2Array, id: int, on: Array) -> void:
+	var bb := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		bb = bb.expand(p)
+	var a := cell_of(bb.position)
+	var b := cell_of(bb.end)
+	for cy in range(a.y, b.y + 1):
+		for cx in range(a.x, b.x + 1):
+			var k := idx(cx, cy)
+			if parcel[k] < 0 and cover[k] in on and Geometry2D.is_point_in_polygon(centre_of(cx, cy), poly):
+				parcel[k] = id
+
+
+## The drained lake: a ruled grid. Roads every two blocks, waterways
+## halfway, and each block cut into five long plots.
+func _drained_grid() -> void:
+	var P: Dictionary = data["parcels"]
+	var block := float(P["drained_block_m"])
+	var plots := int(P["drained_plots_per_block"])
+	var c := Vector2.ZERO
+	for p in _wijde_poly:
+		c += p
+	c /= _wijde_poly.size()
+	var ang := deg_to_rad(9.0)
+	var u := Vector2(cos(ang), sin(ang))
+	var v := u.orthogonal()
+	var inner := _offset_poly(_wijde_poly, -60.0)
+	var span := 1200.0
+	var origin := c - u * span - v * span
+	var nb := int(ceil(span * 2.0 / block))
+	var plot_w := block / plots
+	# Each column of plots runs across the whole polder; cut it into blocks
+	# and keep the part of each block inside the ring dike (shortened at
+	# the edges, as the real plots were where the ring dike curved).
+	for col in int(span * 2.0 / plot_w):
+		var o0 := origin + u * (col * plot_w)
+		var o1 := o0 + u * plot_w
+		var vin := -1.0
+		var vout := -1.0
+		var vv := 0.0
+		while vv <= span * 2.0:
+			var ins := Geometry2D.is_point_in_polygon(o0 + v * vv, inner) and Geometry2D.is_point_in_polygon(o1 + v * vv, inner)
+			if ins and vin < 0.0:
+				vin = vv
+			if ins:
+				vout = vv
+			vv += 20.0
+		if vin < 0.0:
+			continue
+		for bj in nb:
+			var lo := maxf(bj * block, vin)
+			var hi := minf((bj + 1) * block, vout)
+			if hi - lo < 200.0:
+				continue
+			var poly := PackedVector2Array([o0 + v * lo, o1 + v * lo, o1 + v * hi, o0 + v * hi])
+			var id := parcels.size()
+			# The farm stands at the road end: the block edge on a road line.
+			var road_end := lo if bj % 2 == 1 else hi
+			parcels.append({"id": id, "kind": "drained", "poly": poly, "base": (o0 + o1) * 0.5 + v * road_end, "dir": v * (1.0 if road_end == lo else -1.0), "zone": -1})
+			_mark_parcel(poly, id, [Cover.DRAINED])
+	# Grid roads every two blocks, through the middle, clipped to the polder.
+	for k in range(-1, 2):
+		for axis in [u, v]:
+			var other: Vector2 = v if axis == u else u
+			var a: Vector2 = c + other * (k * block * 2.0 + block * 0.0) - axis * span
+			var line := _densify(PackedVector2Array([a, a + axis * span * 2.0]), 40.0)
+			var clipped := PackedVector2Array()
+			for p in line:
+				if Geometry2D.is_point_in_polygon(p, inner):
+					clipped.append(p)
+			if clipped.size() > 4:
+				roads.append({"kind": "grid", "points": clipped})
+
+
+# -- the sand -----------------------------------------------------------------------------
+
+func _sand() -> void:
+	for cy in h:
+		for cx in w:
+			var k := idx(cx, cy)
+			if cover[k] != Cover.HEATH:
+				continue
+			var p := centre_of(cx, cy)
+			var east := smoothstep(sand_start(p.y) + 400.0, size.x, p.x)
+			var wv := _n2(9, p, 700.0) + 0.6 * east
+			if wv > 0.35:
+				cover[k] = Cover.WOOD
+
+
+# -- villages -----------------------------------------------------------------------------
+
+func _point_on(line: PackedVector2Array, t: float) -> Vector2:
+	return line[clampi(int(t * (line.size() - 1)), 0, line.size() - 1)]
+
+
+func _villages() -> void:
+	for v: Dictionary in data.get("villages", []):
+		var kind: String = v["kind"]
+		var t := float(v.get("at", 0.5))
+		var pos := Vector2.ZERO
+		match String(v["place"]):
+			"amel":
+				# t measured from the mouth.
+				var p := _point_on(_amel, 1.0 - t)
+				pos = p + Vector2(70, 0)
+			"drained":
+				for l in lakes:
+					if l["drained"]:
+						var c := Vector2.ZERO
+						for q in l["poly"]:
+							c += q
+						pos = c / (l["poly"] as PackedVector2Array).size()
+			"geest":
+				var y := t * size.y
+				pos = Vector2((dune_end(y) + geest_end(y)) * 0.5, y)
+			"coast":
+				var y2 := t * size.y
+				pos = Vector2(coast_x(y2) + 330.0, y2)
+			"lecht":
+				var y3 := lerpf(shore_y(lecht_x(1500)), size.y, t)
+				pos = Vector2(lecht_x(y3) + 90.0, y3)
+			"sand":
+				var y4 := t * size.y
+				pos = Vector2(sand_start(y4) + 1300.0 + 300.0 * _n1(10, y4, 900.0), y4)
+		var r := 170.0 if kind in ["lint", "river"] else 210.0
+		var poly := _blob(pos, Vector2(r * (1.6 if kind == "lint" else 1.0), r * (0.7 if kind == "lint" else 1.0)), 10, 0.25, 24)
+		settlements.append({"id": v["id"], "name": v["name"], "kind": kind, "pos": pos, "poly": poly})
+		_fill_poly(poly, Cover.VILLAGE, [Cover.PEAT, Cover.GEEST, Cover.DUNE, Cover.DUNE_VALLEY, Cover.LEVEE, Cover.BASIN, Cover.HEATH, Cover.WOOD, Cover.DRAINED, Cover.FLOODPLAIN])
+		if kind == "brink":
+			# Open fields (the es) on the higher ground beside the village.
+			var es := _blob(pos + Vector2(-380, -120), Vector2(520, 380), 9, 0.3, 32)
+			_fill_poly(es, Cover.ES, [Cover.HEATH, Cover.WOOD])
+		if kind == "polder":
+			mills.append({"pos": pos + Vector2(260, -60), "kind": "corn mill"})
+
+
+func settlement(id: String) -> Dictionary:
+	for s in settlements:
+		if s["id"] == id:
+			return s
+	return {}
+
+
+# -- roads --------------------------------------------------------------------------------
+
+func _roads() -> void:
+	# The Binnenzee dike, all along the inland sea.
+	var sea := PackedVector2Array()
+	var x := 4500.0
+	while x < 14100.0:
+		var sy := shore_y(x)
+		if sy > 0.0:
+			sea.append(Vector2(x, sy + 45.0))
+		x += 40.0
+	roads.append({"kind": "dike", "points": sea, "name": "Binnenzee dike"})
+	# The Amel dikes, both banks: the ribbons the farms stand along.
+	for side in [-1, 1]:
+		roads.append({"kind": "dike", "points": _offset_line(_amel, 34.0 * side)})
+	# The Lecht dikes.
+	for wt in waters:
+		if wt["id"] == "lecht":
+			for side in [-1, 1]:
+				roads.append({"kind": "dike", "points": _offset_line(wt["points"], 210.0 * side)})
+		if wt["id"] == "trekvaart":
+			roads.append({"kind": "towpath", "points": _offset_line(wt["points"], -20.0)})
+		if wt["id"] == "spaar":
+			roads.append({"kind": "road", "points": _offset_line(wt["points"], 30.0)})
+	# The Wijde's ring dike.
+	var ring := _wijde_poly.duplicate()
+	ring.append(ring[0])
+	roads.append({"kind": "dike", "points": ring})
+	# Along the geest, north to south through Heemwijk and Spaarnhem.
+	var gx := func(y: float) -> float: return (dune_end(y) + geest_end(y)) * 0.5 + 120.0
+	var geest_road := PackedVector2Array([Vector2(gx.call(0.0), 0), settlement("heemwijk")["pos"], spaarnhem_site() + Vector2(-200, 0), Vector2(gx.call(5500.0), 5500), Vector2(gx.call(size.y), size.y)])
+	roads.append({"kind": "road", "points": _wiggle(geest_road, 50.0)})
+	# Through the dunes from Spaarnhem to the coast village.
+	roads.append({"kind": "track", "points": _meander(spaarnhem_site() + Vector2(-300, 0), settlement("duinmonde")["pos"], 220.0, 600.0, 4)})
+	# From the Amel dike to the Wijde, and the Binnenzee dike to Lechtsluis.
+	var wv := settlement("wijdemeer")["pos"] as Vector2
+	var amel_y := wv.y
+	var from := _nearest_on(_amel, Vector2(_amel[0].x, amel_y)) + Vector2(40, 0)
+	roads.append({"kind": "road", "points": _densify(PackedVector2Array([from, _poly_point_towards(_wijde_poly, from)]), 40.0)})
+	# On the sand: tracks between the villages and down to the Lecht.
+	var lv := settlement("lechtveen")["pos"] as Vector2
+	var bh := settlement("brinkhoven")["pos"] as Vector2
+	var lf := settlement("laarveld")["pos"] as Vector2
+	var ls := settlement("lechtsluis")["pos"] as Vector2
+	roads.append({"kind": "track", "points": _meander(lv + Vector2(220, 0), bh, 250.0, 700.0, 5)})
+	roads.append({"kind": "track", "points": _meander(bh, lf, 300.0, 800.0, 6)})
+	roads.append({"kind": "track", "points": _meander(ls + Vector2(220, 0), bh, 280.0, 900.0, 7)})
+	roads.append({"kind": "track", "points": _meander(bh, Vector2(size.x, bh.y - 600.0), 300.0, 900.0, 8)})
+	roads.append({"kind": "track", "points": _meander(lf, Vector2(size.x, lf.y + 400.0), 300.0, 900.0, 9)})
+
+
+func _offset_line(pts: PackedVector2Array, d: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in pts.size():
+		var a := pts[maxi(i - 2, 0)]
+		var b := pts[mini(i + 2, pts.size() - 1)]
+		out.append(pts[i] + (b - a).normalized().orthogonal() * d)
+	return out
+
+
+func _wiggle(pts: PackedVector2Array, amp: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in pts.size() - 1:
+		var m := _meander(pts[i], pts[i + 1], amp, 500.0, 10)
+		for j in m.size():
+			if j > 0 or i == 0:
+				out.append(m[j])
+	return out
+
+
+func _nearest_on(pts: PackedVector2Array, p: Vector2) -> Vector2:
+	var best := pts[0]
+	for q in pts:
+		if q.distance_squared_to(p) < best.distance_squared_to(p):
+			best = q
+	return best
+
+
+# -- farms --------------------------------------------------------------------------------
+
+func _farms() -> void:
+	# Peat and river strips: a farm at the head of about every other strip.
+	var n := 0
+	for pc: Dictionary in parcels:
+		var kind: String = pc["kind"]
+		var base: Vector2 = pc["base"]
+		var dir: Vector2 = pc["dir"]
+		if kind == "cope":
+			n += 1
+			if n % 2 == 0 and not _near_settlement(base, 120.0):
+				farms.append({"pos": base + dir * 30.0, "dir": -dir, "type": "langhuis"})
+		elif kind == "river_strip":
+			n += 1
+			if n % 3 == 0 and not _near_settlement(base, 120.0):
+				farms.append({"pos": base + dir * 20.0, "dir": -dir, "type": "riverfarm"})
+		elif kind == "drained":
+			n += 1
+			if n % 2 == 0:
+				farms.append({"pos": base + dir * 40.0, "dir": -dir, "type": "stolp"})
+	# Country houses along the Lecht, on the levee near the water.
+	for wt in waters:
+		if wt["id"] != "lecht":
+			continue
+		var pts: PackedVector2Array = wt["points"]
+		var d := 0.0
+		var next := 300.0
+		var side := 1
+		for i in range(1, pts.size() - 1):
+			d += pts[i].distance_to(pts[i - 1])
+			if d < next:
+				continue
+			next = d + _rng.randf_range(450.0, 800.0)
+			side = -side
+			var t := (pts[i + 1] - pts[i - 1]).normalized()
+			var p := pts[i] + t.orthogonal() * side * 110.0
+			if not _near_settlement(p, 300.0) and p.y > shore_y(p.x) + 300.0:
+				farms.append({"pos": p, "dir": -t.orthogonal() * side, "type": "buitenplaats"})
+	# Hall houses round the village greens on the sand, and a few out on the heath.
+	for s in settlements:
+		if s["kind"] == "brink":
+			var c: Vector2 = s["pos"]
+			var k := 10 + _rng.randi_range(0, 4)
+			for i in k:
+				var a := TAU * i / k + _rng.randf_range(-0.2, 0.2)
+				var p: Vector2 = c + Vector2(cos(a), sin(a)) * _rng.randf_range(120.0, 260.0)
+				farms.append({"pos": p, "dir": (c - p).normalized(), "type": "hallehuis"})
+		if s["kind"] == "fishing":
+			var c2: Vector2 = s["pos"]
+			for i in 18:
+				var p2: Vector2 = c2 + Vector2(_rng.randf_range(-90, 90), _rng.randf_range(-200, 200))
+				farms.append({"pos": p2, "dir": Vector2.LEFT, "type": "cottage"})
+	for i in 40:
+		var p := Vector2(_rng.randf_range(0, size.x), _rng.randf_range(0, size.y))
+		var c := cover_at(p)
+		if c == Cover.HEATH or c == Cover.ES:
+			if not _near_settlement(p, 400.0):
+				farms.append({"pos": p, "dir": Vector2.DOWN.rotated(_rng.randf_range(-1, 1)), "type": "hallehuis"})
+		elif c == Cover.GEEST and not _near_settlement(p, 300.0):
+			farms.append({"pos": p, "dir": Vector2.RIGHT, "type": "geest_farm"})
+	# Small farms along the road on the old dune ridges.
+	for r in roads:
+		if r["kind"] != "road":
+			continue
+		var pts: PackedVector2Array = r["points"]
+		var d := 0.0
+		var next := 0.0
+		for i in range(1, pts.size() - 1):
+			d += pts[i].distance_to(pts[i - 1])
+			if d < next:
+				continue
+			next = d + _rng.randf_range(220.0, 420.0)
+			var t := (pts[i + 1] - pts[i - 1]).normalized()
+			var side := 1.0 if _rng.randf() < 0.5 else -1.0
+			var p := pts[i] + t.orthogonal() * side * 45.0
+			if cover_at(p) == Cover.GEEST and not _near_settlement(p, 150.0):
+				farms.append({"pos": p, "dir": -t.orthogonal() * side, "type": "geest_farm"})
+	# Drop any that landed in water or in a town.
+	farms = farms.filter(func(f): return not is_water(f["pos"]) and cover_at(f["pos"]) != Cover.TOWN)
+
+
+func _near_settlement(p: Vector2, margin: float) -> bool:
+	for s in settlements:
+		var poly: PackedVector2Array = s["poly"]
+		if Geometry2D.is_point_in_polygon(p, poly):
+			return true
+		var c: Vector2 = s["pos"]
+		var r := 0.0
+		for q in poly:
+			r = maxf(r, q.distance_to(c))
+		if p.distance_to(c) < r + margin:
+			return true
+	return false
+
+
+# -- heights ------------------------------------------------------------------------------
+
+func _heights() -> void:
+	for cy in h:
+		for cx in w:
+			var k := idx(cx, cy)
+			var p := centre_of(cx, cy)
+			var e := 0.0
+			match cover[k]:
+				Cover.SEA:
+					e = -2.0 - 0.004 * (coast_x(p.y) - p.x)
+				Cover.INLAND_SEA:
+					e = -3.0
+				Cover.BEACH:
+					e = 1.0
+				Cover.DUNE, Cover.DUNE_VALLEY:
+					var into := (p.x - coast_x(p.y)) / maxf(dune_end(p.y) - coast_x(p.y), 1.0)
+					var ridge := 1.0 - absf(_n2(11, p, 240.0))
+					e = 3.0 + (18.0 * (1.0 - into * 0.6)) * ridge * ridge
+					if cover[k] == Cover.DUNE_VALLEY:
+						e = 2.0 + 1.5 * ridge
+				Cover.GEEST:
+					e = 1.2 + 1.4 * sin(p.x / 180.0 + _n2(1, p, 800.0)) * 0.5 + 0.6
+				Cover.PEAT, Cover.MARSH:
+					e = -1.0 + 0.25 * _n2(2, p, 400.0)
+				Cover.LAKE:
+					e = -3.2
+				Cover.DRAINED:
+					e = -4.2
+				Cover.RIVER, Cover.CANAL:
+					e = -2.0
+				Cover.FLOODPLAIN:
+					e = 0.6
+				Cover.LEVEE:
+					e = 1.3
+				Cover.BASIN:
+					e = -0.3
+				Cover.HEATH, Cover.WOOD, Cover.ES:
+					var east := smoothstep(sand_start(p.y), size.x, p.x)
+					e = 2.0 + 34.0 * east * east + 5.0 * _n2(3, p, 900.0) * east + 1.5 * _n2(4, p, 300.0)
+				Cover.TOWN, Cover.VILLAGE:
+					e = 0.6
+			height[k] = e
+
+
+# -- zones --------------------------------------------------------------------------------
+
+func zone_index(id: String) -> int:
+	for i in zones.size():
+		if zones[i]["id"] == id:
+			return i
+	return -1
+
+
+func _zones() -> void:
+	var z_start := zone_index("zijlmonde")
+	var z_sp := zone_index("spaarnhem")
+	var z_wijde := zone_index("wijde")
+	var z_coast := zone_index("coast")
+	var z_lecht := zone_index("lecht")
+	var z_sand := zone_index("sand")
+	var ring := _offset_poly(_wijde_poly, 120.0)
+	# The start zone reaches west to between the Grootmeer and the Amel.
+	var lake_east := 0.0
+	for p in _grootmeer:
+		lake_east = maxf(lake_east, p.x)
+	for cy in h:
+		var y := (cy + 0.5) * cell
+		var de := dune_end(y)
+		var ge := geest_end(y)
+		var pe := peat_end(y)
+		var ss := sand_start(y)
+		# All of the Amel's peat belongs to the start; the Grootmeer to Spaarnhem.
+		var split := lake_east - 150.0
+		for cx in w:
+			var x := (cx + 0.5) * cell
+			var z := z_start
+			if x < de:
+				z = z_coast
+			elif x < ge or x < split:
+				z = z_sp
+			elif x >= ss:
+				z = z_sand
+			elif x >= pe:
+				z = z_lecht
+			if z == z_start and Geometry2D.is_point_in_polygon(Vector2(x, y), ring):
+				z = z_wijde
+			zone[idx(cx, cy)] = z
+	for s in settlements:
+		var c := cell_of(s["pos"])
+		s["zone"] = zone[idx(c.x, c.y)]
+	for f in farms:
+		var c := cell_of(f["pos"])
+		f["zone"] = zone[idx(c.x, c.y)]
+	for pc in parcels:
+		var c := cell_of(pc["base"])
+		pc["zone"] = zone[idx(c.x, c.y)]
+
+
+## A short summary for tests and the map legend.
+func stats() -> Dictionary:
+	var counts := {}
+	for k in cover:
+		counts[k] = counts.get(k, 0) + 1
+	var ft := {}
+	for f in farms:
+		ft[f["type"]] = ft.get(f["type"], 0) + 1
+	var pk := {}
+	for pc in parcels:
+		pk[pc["kind"]] = pk.get(pc["kind"], 0) + 1
+	return {"cover": counts, "farms": ft, "parcels": pk, "settlements": settlements.size()}

@@ -131,7 +131,13 @@ Next, in the order proposed:
    cards, not a place; the furnishing judge (the widow) ignores the
    timeline; the career has one save slot. Next: play the loop and
    decide whether it is fun before towns.
-2. **The region (replaces "towns and roads")**: (a) a layout generator for
+2. **The region (replaces "towns and roads")**. Step (a) is done (branch
+   `region-map`): `RegionLayout` and `docs/region/region_map.png`. Known
+   limits of (a): towns are outlines with canal rings, not streets and
+   plots; the sand has no field parcels or brook valleys; the geest has no
+   bulb or garden plots; some peat is left without strips (read as wild
+   peat); heights are a coarse plan, not terrain; the inland sea has no
+   harbour works yet. The steps: (a) a layout generator for
    the whole 16 × 8 km region, reviewed as a 2D map before any 3D: zones from
    coast to inland, coastline and dunes, the river and its dikes, polder
    blocks with ditch grids, town and village sites, roads, towpaths and

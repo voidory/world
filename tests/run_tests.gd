@@ -44,6 +44,7 @@ func _run() -> void:
 	ct.run_market()
 	ct.run_advice()
 	test_ui_scripts_load()
+	load("res://tests/region_tests.gd").new(self).run()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
