@@ -91,18 +91,27 @@ Done:
 
 Next, in the order proposed:
 
-1. **Core loop, phase 2 (in progress, branch `renovation`)**: the whole
+1. **Core loop, phase 2 (done on branch `renovation`, not merged)**: the whole
    house as data (`scripts/house/`, `data/building_1660.json`,
    `data/houses/`), in steps: (a) house data and builder; (b) build mode
    across storeys and outside; (c) tools for walls, openings, finishes,
    room uses, fixtures and facade, with costs; (d) the period plan, the
    merchant client and a renovation judge; (e) Blender pieces for windows,
    doors, fireplaces, box bed, stairs, gable ornaments; (f) furnishing the
-   renovated rooms. Steps a–d are done. The judge charges for deviations
+   renovated rooms. All six steps are done. The judge charges for deviations
    that defeat light, passage or heat (a dark or unreachable living room,
    a best room without a fire) and mostly just remarks on ones that are merely
    unusual (a plan unlike the period's weighs 4% for this client; an old
    gable kept costs fashion, not comfort).
+   Known limits of phase 2: windows, inside doors and stairs are still
+   drawn in code (front doors, fireplaces, the box bed and the neck
+   gable's ornaments are Blender models); the bell gable has no stone
+   ornaments yet; fixtures taller than the cut stand above the cut walls
+   (the usual cutaway convention); a room whose walls move loses its
+   furniture without a refund; only rectangular rooms can be furnished;
+   the merchant's judge ignores the furniture; undo covers the building
+   works only; fixture proportions are estimated from paintings, not
+   measured.
    **Phase 3**: a spec house to fit out and sell,
    reputation, and taste that drifts within the period by town and
    district (sped up for a short loop). Then decide whether the loop is

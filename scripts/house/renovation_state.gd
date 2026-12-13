@@ -15,6 +15,8 @@ var budget := 0.0
 var spent := 0.0
 ## What each change cost, newest last: {"what": String, "cost": float}.
 var ledger: Array[Dictionary] = []
+## Spent from the same purse on furniture (kept by the furnishing rooms).
+var furniture_spent := 0.0
 var _undo: Array = []
 
 
@@ -25,7 +27,7 @@ func _init(h: HouseData, budget_guilders := 0.0) -> void:
 
 
 func remaining() -> float:
-	return budget - spent
+	return budget - spent - furniture_spent
 
 
 func costs() -> Dictionary:
@@ -58,7 +60,7 @@ func _charge(what: String, cost: float) -> void:
 
 
 func _afford(cost: float) -> String:
-	if budget > 0.0 and spent + cost > budget + 0.001:
+	if budget > 0.0 and spent + furniture_spent + cost > budget + 0.001:
 		return "That would cost %s and you have %s left." % [money(cost), money(remaining())]
 	return ""
 

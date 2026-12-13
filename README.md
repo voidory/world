@@ -94,6 +94,55 @@ xvfb-run -a godot --path . -s tools/prop_preview.gd -- /tmp/out kussenkast+kastg
 xvfb-run -a godot --path . -s tools/proto_shot.gd -- /tmp/out ui -24.5
 ```
 
+## Renovation (phase 2)
+
+`scenes/renovation.tscn` is the next step of the loop: Hendrick Jansz Mol, a
+(fictional) grain merchant, has bought a house of c. 1600 on the
+Warmoesstraat and wants it brought up to 1663. The whole house is worked on,
+storey by storey, cut open as a diorama, or seen whole from the street.
+
+| Input | Action |
+| --- | --- |
+| Tabs (top bar) | Walls, Windows & doors, Finishes, Rooms, Fixtures, Facade, Furnish |
+| PageUp / PageDown, ▲ ▼ | Storey up / down |
+| F, Outside | The house from the street (the Facade tab goes there too) |
+| P, Plan | The period plan on the floor, on or off |
+| Drag (Walls) | Build a partition along the grid; Shift-drag takes one down; B brick/timber |
+| Click (other tabs) | Put the picked opening, finish, use or fixture there, or select what is there |
+| R / Delete · X | Turn a fixture / take out what is selected |
+| Ctrl+Z, Undo | Undo the last change to the building |
+
+Walls go anywhere on the grid. The faint **period plan** shows how houses of
+the 1660s were usually laid out (side room and narrowed voorhuis at the
+front, kitchen behind, best room upstairs over the street): a guide to
+follow or to break on purpose. **Invite** the merchant and he judges the
+house: his wishes, daylight and heat in the rooms people live in, whether
+every room can be reached, how fashionable the front is. Breaking the norm
+costs only when it defeats its purpose (a dark or unreachable living room,
+a best room without a fire); otherwise it draws a remark. Furniture comes
+from the same purse as the building works. **Furnish** a rectangular room
+by clicking it, then place from the 1660 catalogue with the phase 1 rules.
+
+```
+scripts/house/   HouseData (storeys, walls, openings, fixtures, rooms, rules),
+                 HouseView (builds it: section cuts, gables, fixture models),
+                 RenovationState (costs, ledger, undo), RenovationTools,
+                 RenovationUI, RenovationJudge, renovation.gd (wires them)
+data/            building_1660.json (openings, gables, finishes, fixtures,
+                 uses, period plan, each with a sourced note),
+                 houses/oude_huis_1600.json (the merchant's house)
+tools/props/     fixtures.py: fireplaces, kitchen hearth, box bed, front doors,
+                 gable ornaments
+```
+
+```bash
+xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5            # outside + each storey
+xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5 ui         # the interface and the visit
+xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5 period     # renovated, fixtures close up
+xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5 facade     # the new front
+xvfb-run -a godot --path . -s tools/house_shot.gd -- /tmp/out -24.5 furnish    # a renovated room furnished
+```
+
 ## Tests
 
 ```bash
@@ -111,7 +160,13 @@ save/load round trip. For the build-mode prototype they check the catalogue
 data, the placement rules (walls, doors, windows, the hearth, hosts,
 budget), the judge (a careful room pleases the widow more than a careless
 one) and the placer's snapping. `tests/proto_smoke.gd` runs the whole
-prototype scene headless (place, invite, hand over). CI runs both on every push.
+prototype scene headless (place, invite, hand over). For the renovation they
+check the house data and its rules (walls, openings, fixtures, stairs,
+rooms), the builder (every storey, the cut, gable outlines, fixture models),
+costs and undo, the judge (the old house leaves the merchant cold, a
+period renovation within budget delights him) and turning a house room into
+a room to furnish; `tests/renovation_smoke.gd` drives the renovation scene
+through the tools, the visit and furnishing. CI runs all three on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 

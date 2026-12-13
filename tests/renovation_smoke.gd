@@ -105,6 +105,7 @@ func _run() -> void:
 	expect(pl.held_id == "spaanse_stoel", "a chair picked from the strip is in hand")
 	var uid := room.add("spaanse_stoel", Vector3(1.2, 0, 2.5), 0.0)
 	expect(uid > 0 and reno.furnishing_spent() > 0.0, "and stands in the room (%s)" % RenovationState.money(reno.furnishing_spent()))
+	expect(is_equal_approx(reno.state.remaining(), 1000.0 - reno.state.spent - 6.0), "the chair comes out of the same purse as the works")
 	var fv: FurnitureView = reno.furnished[reno.active_room]["view"]
 	await process_frame
 	expect(fv.get_child_count() == 1 and fv.get_child(0).global_position.distance_to(room.spec.origin + Vector3(1.2, 0, 2.5)) < 0.3,

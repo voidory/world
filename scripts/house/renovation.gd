@@ -172,6 +172,7 @@ func furnish_at(p: Vector3) -> String:
 		add_child(pl)
 		rs.changed.connect(_on_furniture_changed)
 		furnished[key] = {"spec": spec, "state": rs, "view": fv, "placer": pl, "s": storey}
+		_share_purse()
 	_activate(key)
 	var use: String = kit.get("uses", {}).get(rm["use"], {}).get("en", "room")
 	ui.set_hint("Furnishing the %s. Pick a piece below." % use.to_lower())
@@ -223,8 +224,19 @@ func furnishing_spent() -> float:
 	return total
 
 
+## One purse for building and furniture: each room may spend what the
+## works and the other rooms leave.
+func _share_purse() -> void:
+	var total := furnishing_spent()
+	state.furniture_spent = total
+	for k in furnished:
+		var rs: RoomState = furnished[k]["state"]
+		rs.budget = state.budget - state.spent - (total - rs.spent()) if state.budget > 0.0 else INF
+
+
 func _on_furniture_changed() -> void:
-	ui.furnishing_spent = furnishing_spent()
+	_share_purse()
+	ui.furnishing_spent = state.furniture_spent
 	ui.refresh()
 	_rebake_at = Time.get_ticks_msec() / 1000.0 + 0.25
 

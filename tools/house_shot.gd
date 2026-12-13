@@ -36,6 +36,10 @@ func _run() -> void:
 			await _shoot(reno, "%s/facade_%d.png" % [out, int(y)])
 		quit()
 		return
+	if args.size() > 2 and args[2] == "furnish":
+		await _furnish_shot(reno, out, yaw)
+		quit()
+		return
 	if args.size() > 2 and args[2] == "period":
 		await _closeups(reno, out)
 		var errs: Array = load("res://tests/house_tests.gd").period_renovation(reno.state)
@@ -49,6 +53,39 @@ func _run() -> void:
 		reno.set_storey(s)
 		await _shoot(reno, "%s/house_storey_%d.png" % [out, s])
 	quit()
+
+
+## The renovated side room furnished, with the interface, mid-placement.
+func _furnish_shot(reno: Node3D, out: String, yaw: float) -> void:
+	load("res://tests/house_tests.gd").period_renovation(reno.state)
+	reno.set_storey(0)
+	reno.set_mode("furnish")
+	print("furnish: ", reno.furnish_at(Vector3(1.5, 0, 2.0)))
+	var room: RoomState = reno.furnished[reno.active_room]["state"]
+	var w := room.spec.width
+	var d := room.spec.depth
+	var back := RoomSpec.facing_from_wall("back")
+	var street := RoomSpec.facing_from_wall("street")
+	var put := func(id: String, pos: Vector3, rot: float, host := -1, wall := "") -> int:
+		var why := room.can_place(id, pos, rot, host, wall)
+		if why != "":
+			print("  %s: %s" % [id, why])
+			return -1
+		return room.add(id, pos, rot, host, wall)
+	var table: int = put.call("tafel_bolpoten", Vector3(1.55, 0, 3.3), 0.0)
+	put.call("turks_tapijt", Vector3(1.55, 0.76, 3.3), 0.0, table)
+	put.call("spaanse_stoel", Vector3(2.65, 0, 3.3), RoomSpec.facing_from_wall("right"))
+	put.call("spaanse_stoel", Vector3(1.55, 0, 2.45), street)
+	put.call("schilderij_landschap", Vector3(1.55, 1.55, d), 0.0, -1, "back")
+	print("furniture: ", room.pieces.size(), " pieces, ", RenovationState.money(room.spent()))
+	reno.ui.set_mode("furnish")
+	reno.cam.yaw = deg_to_rad(yaw)
+	reno.cam.target = room.spec.origin + Vector3(w * 0.5, 0.6, d * 0.5)
+	reno.cam.distance = 13.0
+	reno.cam.apply()
+	reno.rebuild()
+	reno.ui.show_note({"kind": "piece", "id": "wandkaart"})
+	await _shoot(reno, "%s/reno_furnish.png" % out)
 
 
 ## Each kind of fixture up close, seen from the room it faces.
