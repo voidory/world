@@ -1,0 +1,205 @@
+class_name Career
+extends RefCounted
+## The player's standing between jobs: the year, the purse, reputation,
+## how far each district has been pulled along the taste curve, what has
+## been done, and the job in hand. One shared instance (Career.current)
+## carries it from the town board into a job scene and back; it saves to
+## user://career.json.
+##
+## Jobs: a commission (a client's room or house, paid a fee) or a spec
+## house (bought on credit, renovated, sold to whoever offers most).
+## Each finished job moves the year on (taste years_per_job).
+
+const SAVE := "user://career.json"
+const COMMISSIONS := [
+	{"id": "weduwe_corsten", "scene": "res://scenes/prototype.tscn", "what": "Furnish her voorhuis"},
+	{"id": "koopman_mol", "scene": "res://scenes/renovation.tscn", "what": "Bring his house of 1600 up to date"},
+]
+const RENOVATION := "res://scenes/renovation.tscn"
+const BOARD := "res://scenes/town_board.tscn"
+
+static var current: Career
+
+var taste: Taste
+var market: Market
+var kit: Dictionary
+var clients: Dictionary
+
+var year := 1663
+var purse := 150.0
+var reputation := 0.0
+var nudges := {}
+var done: Array = []
+var history: Array = []
+## The job in hand: {} or {kind: "commission", id} or {kind: "spec", listing,
+## price, works, bought, seasons, house (saved state while working)}.
+var job := {}
+
+
+static func get_or_new() -> Career:
+	if current == null:
+		current = Career.new()
+	return current
+
+
+func _init() -> void:
+	taste = Taste.load_file()
+	kit = JSON.parse_string(FileAccess.get_file_as_string("res://data/building_1660.json"))
+	clients = JSON.parse_string(FileAccess.get_file_as_string("res://data/clients_1660.json"))
+	market = Market.load_file(taste, kit)
+	year = taste.start_year
+
+
+func nudge(district: String) -> float:
+	return float(nudges.get(district, 0.0))
+
+
+## Where a district's taste stands this year.
+func district_year(district: String) -> float:
+	return taste.district_year(district, year, nudge(district))
+
+
+# -- what's on offer ----------------------------------------------------------------------
+
+func commissions() -> Array:
+	var out := []
+	for c in COMMISSIONS:
+		if not c["id"] in done:
+			var who: Dictionary = clients.get(c["id"], {})
+			out.append({"id": c["id"], "scene": c["scene"], "what": c["what"], "client": who,
+				"district": who.get("district", "oude_kade")})
+	return out
+
+
+func listings() -> Array:
+	var out := []
+	for l in market.data["listings"]:
+		var d := taste.district(l["district"])
+		var need := float(d.get("reputation_needed", 0))
+		var x: Dictionary = l.duplicate()
+		x["price"] = market.asking_price(l, year, nudge(l["district"]))
+		x["locked"] = reputation < need
+		x["need"] = need
+		out.append(x)
+	return out
+
+
+# -- commissions ----------------------------------------------------------------------------
+
+func take_commission(id: String) -> Dictionary:
+	for c in commissions():
+		if c["id"] == id:
+			job = {"kind": "commission", "id": id, "scene": c["scene"]}
+			return job
+	return {}
+
+
+func finish_commission(fee: float, rep: float) -> void:
+	var who: Dictionary = clients.get(job.get("id", ""), {})
+	purse += fee
+	reputation += rep
+	done.append(job.get("id", ""))
+	history.append({"year": year, "what": "Commission for %s" % who.get("name", "a client"), "money": fee, "reputation": rep})
+	job = {}
+	year += taste.years_per_job
+	save()
+
+
+# -- spec houses ----------------------------------------------------------------------------
+
+## Buy a listed house on credit. Returns why not, or "".
+func buy(listing_id: String) -> String:
+	for l in listings():
+		if l["id"] == listing_id:
+			if l["locked"]:
+				return "Buyers on the %s won't deal with a designer of your reputation yet (%d needed)." % [taste.district(l["district"])["name"], int(l["need"])]
+			job = {"kind": "spec", "listing": listing_id, "district": l["district"], "price": float(l["price"]),
+				"works": 0.0, "bought": year, "seasons": 0, "house": {}}
+			return ""
+	return "No such house."
+
+
+## How much may be spent on works: the lender's allowance, or the purse if larger.
+func works_allowance() -> float:
+	return maxf(float(market.data.get("credit_for_works", 300)), purse)
+
+
+## Years the debt has run when the house is sold now (the works take a
+## job's time, each wait a season adds one).
+func spec_years() -> float:
+	return float(taste.years_per_job) + float(job.get("seasons", 0))
+
+
+## What is owed on the spec house: price and works with interest.
+func debt() -> float:
+	var principal := float(job.get("price", 0.0)) + float(job.get("works", 0.0))
+	return roundf(principal * (1.0 + market.interest_rate() * spec_years()))
+
+
+## The year the house is shown to buyers.
+func viewing_year() -> int:
+	return int(job.get("bought", year)) + int(spec_years())
+
+
+func viewing(house: HouseData) -> Array:
+	var d: String = job.get("district", "oude_kade")
+	return market.viewing(house, d, viewing_year(), nudge(d), int(job.get("seasons", 0)))
+
+
+## Hold on for other buyers: a season passes and the debt grows.
+func wait_season() -> void:
+	job["seasons"] = int(job.get("seasons", 0)) + 1
+
+
+## Sell to a buyer's offer: pay off the debt, keep the rest (or cover the
+## loss), earn reputation by how the buyer liked it, nudge the district.
+func sell(offer: float, appeal: float, house: HouseData) -> Dictionary:
+	var d: String = job["district"]
+	var owed := debt()
+	var gain := offer - owed
+	var rep := roundf(-2.0 + 8.0 * appeal)
+	var sold_year := viewing_year()
+	var before := nudge(d)
+	nudges[d] = taste.nudge_after_sale(d, house, sold_year, before)
+	purse += gain
+	reputation += rep
+	var l := market.listing(job["listing"])
+	history.append({"year": sold_year, "what": "Sold %s" % String(l.get("title", "a house")).to_lower(), "money": gain, "reputation": rep})
+	var out := {"offer": offer, "owed": owed, "gain": gain, "reputation": rep, "nudge": float(nudges[d]) - before, "district": d}
+	job = {}
+	year = sold_year
+	save()
+	return out
+
+
+# -- saving --------------------------------------------------------------------------------
+
+func to_dict() -> Dictionary:
+	return {"year": year, "purse": purse, "reputation": reputation, "nudges": nudges, "done": done,
+		"history": history, "job": job}
+
+
+func apply_dict(d: Dictionary) -> void:
+	year = int(d.get("year", taste.start_year))
+	purse = float(d.get("purse", 150.0))
+	reputation = float(d.get("reputation", 0.0))
+	nudges = d.get("nudges", {})
+	done = d.get("done", [])
+	history = d.get("history", [])
+	job = d.get("job", {})
+
+
+func save(path := SAVE) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(to_dict(), "  "))
+
+
+static func load_saved(path := SAVE) -> Career:
+	var c := Career.new()
+	if FileAccess.file_exists(path):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if d is Dictionary:
+			c.apply_dict(d)
+	current = c
+	return c

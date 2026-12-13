@@ -563,7 +563,7 @@ func _draw_plan() -> void:
 	for c in _plan.get_children():
 		_plan.remove_child(c)
 		c.queue_free()
-	var plan: Dictionary = house.kit.get("period_plan", {})
+	var plan: Dictionary = house.period_plan()
 	var storeys: Array = plan.get("storeys", [])
 	if not show_plan or storey >= storeys.size():
 		return

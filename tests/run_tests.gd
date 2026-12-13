@@ -41,6 +41,7 @@ func _run() -> void:
 	ht.run_furnish()
 	var ct = load("res://tests/career_tests.gd").new(self)
 	ct.run_taste()
+	ct.run_market()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 

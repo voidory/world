@@ -1,0 +1,52 @@
+{
+  "about": "A small house of c. 1620 in De Tuinen: a front room on the street that served as shop or workshop, a heated back room where the family cooked, ate and slept, one room and a loft upstairs. Leaded windows, a plain stepped gable. The game's estimate of a craftsman's house of the kind built in the Jordaan after 1613.",
+  "width": 5.0,
+  "depth": 8.0,
+  "roof_pitch": 55.0,
+  "storeys": [
+    {"name": "Begane grond", "height": 3.4},
+    {"name": "Verdieping", "height": 2.7},
+    {"name": "Zolder", "height": 0.0}
+  ],
+  "walls": [
+    {"s": 0, "a": [0, 18], "b": [20, 18], "kind": "brick"},
+    {"s": 1, "a": [0, 18], "b": [20, 18], "kind": "timber"}
+  ],
+  "openings": [
+    {"s": 0, "type": "voordeur_oud", "wall": "front", "axis": "x", "line": 0.0, "at": 4.2},
+    {"s": 0, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 1.7},
+    {"s": 0, "type": "doorgang", "wall": "p", "axis": "x", "line": 4.5, "at": 4.2},
+    {"s": 0, "type": "achterdeur", "wall": "back", "axis": "x", "line": 8.0, "at": 4.2},
+    {"s": 0, "type": "kruisvenster_lood", "wall": "back", "axis": "x", "line": 8.0, "at": 1.7},
+    {"s": 1, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 1.3},
+    {"s": 1, "type": "kruisvenster_lood", "wall": "front", "axis": "x", "line": 0.0, "at": 3.7},
+    {"s": 1, "type": "doorgang", "wall": "p", "axis": "x", "line": 4.5, "at": 2.5},
+    {"s": 1, "type": "kruisvenster_lood", "wall": "back", "axis": "x", "line": 8.0, "at": 2.5},
+    {"s": 2, "type": "hijsdeur", "wall": "front", "axis": "x", "line": 0.0, "at": 2.5},
+    {"s": 2, "type": "kruisvenster_lood", "wall": "back", "axis": "x", "line": 8.0, "at": 2.5}
+  ],
+  "fixtures": [
+    {"s": 0, "type": "spiltrap", "cell": [14, 11], "rot": 0},
+    {"s": 1, "type": "steektrap", "cell": [16, 20], "rot": 0}
+  ],
+  "paint": [
+    {"s": 0, "rect": [0, 0, 20, 18], "floor": "plavuizen", "wall": "witkalk", "use": "voorhuis"},
+    {"s": 0, "rect": [0, 18, 20, 32], "floor": "plavuizen", "wall": "witkalk", "use": "opslag"},
+    {"s": 1, "rect": [0, 0, 20, 18], "floor": "grenen", "wall": "witkalk", "use": "kamer"},
+    {"s": 1, "rect": [0, 18, 20, 32], "floor": "grenen", "wall": "witkalk", "use": "opslag"},
+    {"s": 2, "rect": [0, 0, 20, 32], "floor": "grenen", "wall": "witkalk", "use": "zolder"}
+  ],
+  "plan": {
+    "name": "A small house's plan",
+    "note": "A narrow craftsman's house kept the old four rooms: the voorhuis at the street, where the work was done and goods sold, the binnenhaard behind with the open hearth where the cooking was done, a chamber above, and the attic. A guide, not a rule.",
+    "source": "Madoc 1996 (DBNL): the medieval town house's four rooms - voorhuis, binnenhaard with hangkamer above, attic. Simplified, not a surveyed house.",
+    "storeys": [
+      [{"rect": [0, 0, 20, 18], "use": "voorhuis", "why": "The voorhuis at the street: workshop and shop."},
+       {"rect": [0, 18, 20, 32], "use": "binnenhaard", "why": "The hearth room behind, where the family cooked, ate and slept."}],
+      [{"rect": [0, 0, 20, 18], "use": "kamer", "why": "A chamber over the street."},
+       {"rect": [0, 18, 20, 32], "use": "kamer", "why": "A chamber behind, over the hearth room."}],
+      [{"rect": [0, 0, 20, 32], "use": "zolder", "why": "Storage under the roof."}]
+    ]
+  },
+  "facade": {"gable": "trapgevel", "decor": "kaal", "door_surround": "none"}
+}

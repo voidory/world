@@ -256,13 +256,20 @@ static func analyse(house: HouseData, taste: Taste = null, fy := 1661.0) -> Dict
 	var front_rooms := []
 	var best_rooms := []
 	var back_kitchens := []
+	var cooks_in_binnenhaard := false
+	for st in house.period_plan().get("storeys", []):
+		for reg in st:
+			if reg["use"] == "binnenhaard":
+				cooks_in_binnenhaard = true
 	for rm in rooms:
 		var s := int(rm["s"])
 		if s == 0 and rm["use"] == "zijkamer" and rm["front"] and rm["heat"]:
 			front_rooms.append(rm)
 		if s >= 1 and s < house.attic() and rm["use"] == "zaal" and rm["front"] and rm["heat"]:
 			best_rooms.append(rm)
-		if rm["use"] == "keuken" and "keukenschouw" in rm["fixtures"]:
+		# A kitchen with its kitchen hearth, or, where the usual plan for the
+		# house still cooks there, the binnenhaard with its open hearth.
+		if (rm["use"] == "keuken" and "keukenschouw" in rm["fixtures"]) or (cooks_in_binnenhaard and rm["use"] == "binnenhaard" and "schouw_kap" in rm["fixtures"]):
 			var touches_front := false
 			for c in rm["cells"]:
 				if (c as Vector2i).y == 0:
@@ -305,7 +312,7 @@ static func _en(house: HouseData, table: String, id: String) -> String:
 ## regions whose cells are mostly used as the plan has them, and what the
 ## plan has that the house doesn't ("a side room at the front").
 static func plan_match(house: HouseData) -> Dictionary:
-	var plan: Dictionary = house.kit.get("period_plan", {})
+	var plan: Dictionary = house.period_plan()
 	var storeys: Array = plan.get("storeys", [])
 	var uses: Dictionary = house.kit.get("uses", {})
 	var total := 0

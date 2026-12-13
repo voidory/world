@@ -1,0 +1,63 @@
+{
+  "note": "Houses for sale and the people who might buy them. All prices, means and buyers are the game's values, scaled to the game's other prices, not historical house prices (a canal house cost many thousands of guilders). Buyers are fictional.",
+  "value_per_m2": 15,
+  "offer": {"base": 0.3, "per_appeal": 1.2},
+  "asking": {"discount": 0.95, "note": "Houses are offered at about what an average local buyer would pay for them as they stand."},
+  "interest": {
+    "rate": 0.04,
+    "lender": "Mr Pieter Hasselaer, who lends against houses",
+    "source": "Holland lowered the interest on its public debt from 5% to 4% in 1655 under Johan de Witt; mortgage credit was little used in the 17th century, so buyers borrowed privately (AEA 2019 conference paper on Amsterdam real estate). The 4% is the game's estimate; check against Homer and Sylla, A History of Interest Rates, and Gelderblom and Jonker (2011). The lender is fictional."
+  },
+  "credit_for_works": 300,
+  "listings": [
+    {"id": "huisje_tuinen", "house": "res://data/houses/huisje_1620.json", "district": "tuinen",
+     "title": "A craftsman's house in De Tuinen", "street": "Rozengang",
+     "pitch": "Small and sound, but let out as a store for years: the hearth is gone and the back room holds sacks. The people of De Tuinen want a warm back room and a way through more than the latest gable."},
+    {"id": "huis_oude_kade", "house": "res://data/houses/oude_huis_1600.json", "district": "oude_kade",
+     "title": "An old merchant house on the Oude Kade", "street": "Oude Kade",
+     "pitch": "A house of 1600 in the old plan, like the one Mol bought: new money is buying these and bringing them up to date."},
+    {"id": "huis_spaarnhem", "house": "res://data/houses/huisje_1620.json", "district": "spaarnhem_markt",
+     "title": "A small house by the Grote Markt, Spaarnhem", "street": "Kruisstraat",
+     "pitch": "A day's boat from Zijlmonde: an older town, a few years behind the great port."},
+    {"id": "huis_herenwal", "house": "res://data/houses/oude_huis_1600.json", "district": "herenwal",
+     "title": "An unfashionable house on the Herenwal", "street": "Herenwal",
+     "pitch": "On the best canal, and the worst house on it. Buyers here want the newest of everything, and can pay for it."}
+  ],
+  "buyers": {
+    "tuinen": [
+      {"name": "Teunis Ruitenberg", "about": "A silk weaver whose workshop is growing.", "prefs": {"fashion": 0.2, "norm": 0.8, "show": 0.1}, "means": 1.0,
+       "goals": [{"id": "way_through", "label": "A way from the street to the yard"}, {"id": "kitchen_back", "label": "The hearth behind, the front room free for the looms"}],
+       "lines": {"way_through": "I can carry a bolt from the street to the yard without moving the furniture. Good.", "stepped_gable": "The gable? It keeps the rain off."}},
+      {"name": "Grietje Lambrechts", "about": "A widow who keeps a small shop.", "prefs": {"fashion": 0.3, "norm": 0.7, "show": 0.2}, "means": 0.9,
+       "goals": [{"id": "kitchen_back", "label": "A warm kitchen behind the shop"}, {"id": "way_through", "label": "Every room within reach"}],
+       "lines": {"dark_room": "A room with no window? I'd be paying for candles all day."}},
+      {"name": "Arent Kuyper", "about": "A cooper's son, newly married, with a little money from his wife's side.", "prefs": {"fashion": 0.6, "norm": 0.5, "show": 0.3}, "means": 0.85,
+       "goals": [{"id": "modern_front", "label": "A front to show his wife's family"}, {"id": "way_through", "label": "Every room within reach"}],
+       "lines": {"modern_front": "Her father will see that from the end of the street."}}
+    ],
+    "oude_kade": [
+      {"name": "Dirck Vermeulen", "about": "A wine merchant moving up.", "prefs": {"fashion": 0.8, "norm": 0.5, "show": 0.6}, "means": 1.2,
+       "goals": [{"id": "front_room", "label": "A front room to receive in"}, {"id": "best_room", "label": "A best room upstairs with a fire"}, {"id": "kitchen_back", "label": "The kitchen out of sight"}],
+       "lines": {"best_room": "A room upstairs for the feast days. My wife will be pleased."}},
+      {"name": "Neeltje Pauw", "about": "A sugar refiner's widow, sensible with money.", "prefs": {"fashion": 0.5, "norm": 0.7, "show": 0.4}, "means": 1.1,
+       "goals": [{"id": "front_room", "label": "A front room, warm and light"}, {"id": "kitchen_back", "label": "The kitchen behind"}, {"id": "way_through", "label": "Every room within reach"}],
+       "lines": {"money_left": "You didn't spend more than the house needed. I like that."}},
+      {"name": "Willem Oosterhout", "about": "A notary, careful and correct.", "prefs": {"fashion": 0.5, "norm": 0.9, "show": 0.3}, "means": 1.0,
+       "goals": [{"id": "front_room", "label": "A room at the front for clients"}, {"id": "way_through", "label": "A voorhuis at the door"}],
+       "lines": {"plan_usual": "Everything where a man expects it. Clients will feel at home."}}
+    ],
+    "spaarnhem_markt": [
+      {"name": "Claes Bosch", "about": "A brewer from the river side of town.", "prefs": {"fashion": 0.5, "norm": 0.6, "show": 0.5}, "means": 1.1,
+       "goals": [{"id": "front_room", "label": "A front room to do business in"}, {"id": "kitchen_back", "label": "The kitchen behind"}]},
+      {"name": "Maritgen Wouters", "about": "A linen bleacher's widow.", "prefs": {"fashion": 0.4, "norm": 0.7, "show": 0.3}, "means": 1.0,
+       "goals": [{"id": "way_through", "label": "Every room within reach"}, {"id": "kitchen_back", "label": "A warm kitchen behind"}]}
+    ],
+    "herenwal": [
+      {"name": "Joost Verhoef", "about": "A regent's son with a seat on the council to come.", "prefs": {"fashion": 1.0, "norm": 0.4, "show": 0.9}, "means": 1.4,
+       "goals": [{"id": "best_room", "label": "A best room fit for a regent"}, {"id": "modern_front", "label": "The newest front on the canal"}, {"id": "front_room", "label": "A front room to receive in"}],
+       "lines": {"stepped_gable": "Steps? On the Herenwal? My father would never speak to me again."}},
+      {"name": "Aeltje Schuyt", "about": "A merchant's widow with a great deal of money and opinions.", "prefs": {"fashion": 0.8, "norm": 0.6, "show": 0.7}, "means": 1.3,
+       "goals": [{"id": "best_room", "label": "A best room upstairs with a fire"}, {"id": "kitchen_back", "label": "The kitchen out of sight"}, {"id": "front_room", "label": "A front room, warm and light"}]}
+    ]
+  }
+}

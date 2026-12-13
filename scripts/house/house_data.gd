@@ -48,6 +48,7 @@ var fixtures: Array[Dictionary] = []
 ## Stored per cell so that moving a wall leaves the floor where it was.
 var cells: Array[Dictionary] = []
 var facade := {"gable": "trapgevel", "decor": "speklagen", "door_surround": "none"}
+var plan := {}
 var roof_pitch := 55.0
 ## The building catalogue (types of openings, fixtures, finishes, gables).
 var kit: Dictionary = {}
@@ -608,6 +609,13 @@ func opening_cells(o: Dictionary) -> Array[Vector2i]:
 # Saving
 
 
+## The usual plan for a house like this one. A house file may carry its own
+## (a narrow craftsman's house was not laid out like a merchant's); otherwise
+## the kit's period plan.
+func period_plan() -> Dictionary:
+	return plan if not plan.is_empty() else kit.get("period_plan", {})
+
+
 func to_dict() -> Dictionary:
 	var ws := []
 	for w in walls:
@@ -622,7 +630,7 @@ func to_dict() -> Dictionary:
 			layer["%d,%d" % [c.x, c.y]] = cells[s][c]
 		cs.append(layer)
 	return {"width": width, "depth": depth, "storeys": storeys, "walls": ws, "openings": openings,
-		"fixtures": fs, "cells": cs, "facade": facade, "roof_pitch": roof_pitch}
+		"fixtures": fs, "cells": cs, "facade": facade, "roof_pitch": roof_pitch, "plan": plan}
 
 
 static func from_dict(d: Dictionary, kit_data: Dictionary) -> HouseData:
@@ -656,6 +664,7 @@ func apply_dict(d: Dictionary) -> void:
 		h.fixtures.append({"s": int(f["s"]), "type": f["type"], "cell": Vector2i(int(f["cell"][0]), int(f["cell"][1])),
 			"rot": int(f.get("rot", 0))})
 	h.facade = d.get("facade", h.facade).duplicate()
+	h.plan = d.get("plan", {}).duplicate(true)
 	var cs: Array = d.get("cells", [])
 	for s in h.storeys.size():
 		var layer := {}

@@ -54,3 +54,66 @@ func run_taste() -> void:
 	for x in talk:
 		names.append(x["name"])
 	r.check(not talk.is_empty() and talk[0].has("standing"), "the talk of the town names what is coming in and going out (%s)" % ", ".join(names))
+
+
+func run_market() -> void:
+	print("houses for sale and buyers")
+	var c := Career.new()
+	var bad := []
+	var small := HouseData.load_file("res://data/houses/huisje_1620.json", c.kit)
+	for f in small.fixtures:
+		if small.fixture_problem(f) != "":
+			bad.append("%s: %s" % [f["type"], small.fixture_problem(f)])
+	for o in small.openings:
+		if small.opening_problem(o) != "":
+			bad.append("%s: %s" % [o["type"], small.opening_problem(o)])
+	r.check(bad.is_empty(), "the craftsman's house of 1620 keeps the house rules (%s)" % str(bad))
+	r.check(small.rooms(0).size() == 2 and small.rooms(1).size() == 2, "two rooms down, two up")
+
+	var ls := c.listings()
+	var price := {}
+	var locked := {}
+	for l in ls:
+		price[l["id"]] = l["price"]
+		locked[l["id"]] = l["locked"]
+	r.check(price["huisje_tuinen"] < price["huis_oude_kade"] and price["huis_oude_kade"] < price["huis_herenwal"],
+		"prices follow size and district (%s)" % str(price))
+	r.check(locked["huis_herenwal"] and not locked["huisje_tuinen"], "the Herenwal wants a reputation first")
+	r.check(c.buy("huis_herenwal") != "", "and won't sell without one")
+
+	# Buy the small house, renovate a little, show it.
+	r.check(c.buy("huisje_tuinen") == "" and c.job["kind"] == "spec", "a house in De Tuinen bought on credit for %s" % RenovationState.money(c.job["price"]))
+	var house := c.market.house_of(c.market.listing("huisje_tuinen"))
+	var before := c.viewing(house)
+	r.check(before.size() >= 2 and not before[0]["judge"]["reactions"].is_empty(), "buyers come and say what they think (%d)" % before.size())
+	var rs := RenovationState.new(house, c.works_allowance())
+	# The hearth put back and the back room lived in again.
+	var errs := [rs.place_fixture({"s": 0, "type": "schouw_kap", "cell": Vector2i(0, 20), "rot": 3}),
+		rs.set_use(0, Vector2i(10, 24), "binnenhaard"), rs.set_use(1, Vector2i(10, 24), "kamer")]
+	r.check(errs.all(func(e): return e == ""), "a hearth back in the hearth room, the rooms lived in (%s)" % str(errs))
+	c.job["works"] = rs.spent
+	var after := c.viewing(house)
+	var best_before: float = before[0]["offer"]
+	var best_after: float = after[0]["offer"]
+	r.check(best_after > best_before, "the work raises the best offer (%s to %s)" % [RenovationState.money(best_before), RenovationState.money(best_after)])
+	var owed := c.debt()
+	r.check(owed > c.job["price"] + c.job["works"], "interest runs on the debt (%s owed)" % RenovationState.money(owed))
+	c.wait_season()
+	r.check(c.debt() > owed and c.viewing_year() == c.taste.start_year + 3, "waiting a season costs interest and brings other buyers")
+	var purse0 := c.purse
+	var res := c.sell(best_after, after[0]["appeal"], house)
+	r.check(is_equal_approx(c.purse, purse0 + res["gain"]) and c.job.is_empty(), "selling pays off the debt (%s gained)" % RenovationState.money(res["gain"]))
+	r.check(c.year == c.taste.start_year + 3 and c.history.size() == 1, "and the years have passed (%d)" % c.year)
+
+	# Commissions, and keeping it all.
+	var c2 := Career.new()
+	r.check(c2.commissions().size() == 2, "two commissions open at the start")
+	c2.take_commission("weduwe_corsten")
+	c2.finish_commission(80.0, 9.0)
+	r.check(c2.purse == 230.0 and c2.year == 1665 and c2.commissions().size() == 1, "a finished commission pays, moves the year on and closes")
+	c2.nudges["tuinen"] = 1.0
+	c2.save("user://test_career.json")
+	var c3 := Career.load_saved("user://test_career.json")
+	r.check(c3.purse == 230.0 and c3.done == ["weduwe_corsten"] and c3.nudge("tuinen") == 1.0, "the career saves and loads")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
+	Career.current = null
