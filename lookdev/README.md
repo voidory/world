@@ -37,7 +37,7 @@ toy; columns day, night, street).
 - **Moiré** on brick, cobbles, Delft tiles and marble: each procedural
   pattern measures its own screen-space footprint with `fwidth` and fades its
   joints and veins to the average colour once they get finer than a pixel
-  (`aband`, `pfade` in `look_materials.gd`).
+  (`aband`, `pfade` in `scripts/art/look_materials.gd`).
 - **No shadows from omni and spot lights** in script-mode runs: the root
   viewport has no positional shadow atlas unless one is set
   (`get_root().positional_shadow_atlas_size`).

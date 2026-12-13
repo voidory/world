@@ -25,7 +25,7 @@ godot --path . --rendering-method forward_plus -s lookdev/mockup.gd -- <out_dir>
 
 Each shot takes one to two minutes on a software Vulkan renderer (lavapipe).
 `MOCK_DEBUG=sun|spots|nogi|none` isolates the light sources, for lighting work.
-`mesh_kit.gd` (class `MeshKit`) holds the shape builders: lathe, tube,
+`scripts/art/mesh_kit.gd` (class `MeshKit`) holds the shape builders: lathe, tube,
 superellipsoid blob, table carpet drape, pleated cloth, ribbon, extrusion,
 frustum.
 
