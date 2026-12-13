@@ -535,7 +535,9 @@ const BODIES := {
 	ROUGHNESS = 0.95;
 """,
 	"linen": """
-	ALBEDO = vec3(0.92, 0.9, 0.84) * (0.93 + 0.07 * fbm(wuv() * 40.0));
+	vec2 wv = wuv() * 900.0;
+	float weave = 0.5 + 0.5 * sin(wv.x) * sin(wv.y);
+	ALBEDO = vec3(0.86, 0.83, 0.75) * (0.9 + 0.08 * fbm(wuv() * 40.0)) * mix(0.94 + 0.06 * weave, 1.0, pfade(fwidth(wv) / 6.28));
 	ROUGHNESS = 0.9;
 """,
 	"iron": """
@@ -572,7 +574,16 @@ const BODIES := {
 	ROUGHNESS = 1.0;
 """,
 	"paper": """
-	ALBEDO = vec3(0.88, 0.84, 0.72) * (0.9 + 0.1 * fbm(wuv() * 20.0));
+	// A folded letter: three address lines in iron-gall ink, and the fold.
+	vec2 uv = UV;
+	float row = floor(uv.y * 10.0);
+	float inrow = step(abs(fract(uv.y * 10.0) - 0.5), 0.12);
+	float len = 0.45 + 0.35 * hash(vec2(row, 2.0));
+	float ink = inrow * step(3.5, row) * step(row, 5.5) * step(0.22, uv.x) * step(uv.x, 0.22 + len);
+	ink *= step(0.35, hash(floor(vec2(uv.x * 60.0, row))));
+	vec3 c = vec3(0.86, 0.81, 0.68) * (0.9 + 0.1 * fbm(wuv() * 20.0));
+	c *= 1.0 - 0.08 * smoothstep(0.02, 0.0, abs(uv.x - 0.5));
+	ALBEDO = mix(c, vec3(0.2, 0.15, 0.1), ink * 0.85);
 	ROUGHNESS = 0.9;
 """,
 	"bread": """

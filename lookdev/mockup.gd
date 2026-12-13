@@ -24,6 +24,7 @@ var env: Environment
 var cam: Camera3D
 var gi: VoxelGI
 var fogs: Array[FogVolume] = []
+var _lead_mats := {}
 var day_lights: Array[Light3D] = []
 var night_lights: Array[Light3D] = []
 var night_only: Array[Node3D] = []
@@ -328,11 +329,13 @@ func _cross_window(x0: float, x1: float, y0: float, y1: float, roundel: bool, sh
 		q.size = Vector2(gw, up_h)
 		var m := _mi(q, Vector3((gx0 + gx1) * 0.5, ty + 0.045 + up_h * 0.5, zf + 0.04), mats.leaded(4, 7, roundel and half == 0))
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lead_shadow(q, m.position, 4, 7)
 		var lo_h := ty - 0.045 - (y0 + fr)
 		var q2 := QuadMesh.new()
 		q2.size = Vector2(gw, lo_h)
 		var m2 := _mi(q2, Vector3((gx0 + gx1) * 0.5, y0 + fr + lo_h * 0.5, zf + 0.04), mats.leaded(4, 9, false))
 		m2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lead_shadow(q2, m2.position, 4, 9)
 		# Casement frame.
 		_bx(Vector3(gx0, y0 + fr, zf + 0.045), Vector3(gx1, y0 + fr + 0.035, zf + 0.075), "oak")
 		_bx(Vector3(gx0, ty - 0.08, zf + 0.045), Vector3(gx1, ty - 0.045, zf + 0.075), "oak")
@@ -376,6 +379,31 @@ func _curtain(x0: float, x1: float, y1: float) -> void:
 	for k in 7:
 		var rx := cw * pow(float(k) / 6.0, 1.8)
 		_mi(MeshKit.blob(Vector3(0.016, 0.016, 0.006), 1.0, 1.0, 8), Vector3(rx, 0.025, 0.0), mats.get_mat("brass"), g)
+
+
+## Transparent glass casts no shadow in Godot, so each leaded light gets a
+## shadow-only twin, cut out with an alpha scissor, that prints the lead
+## cames into the sun patches on the floor.
+func _lead_shadow(q: QuadMesh, pos: Vector3, cols: int, rows: int) -> void:
+	var key := "leadshadow_%d_%d" % [cols, rows]
+	if not _lead_mats.has(key):
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode cull_disabled, unshaded;
+void fragment() {
+	vec2 f = fract(UV * vec2(%d.0, %d.0));
+	float glass = step(0.05, f.x) * step(f.x, 0.95) * step(0.05, f.y) * step(f.y, 0.95);
+	ALBEDO = vec3(0.0);
+	ALPHA = 1.0 - glass;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}
+""" % [cols, rows]
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		_lead_mats[key] = sm
+	var mi := _mi(q, pos + Vector3(0, 0, -0.005), _lead_mats[key])
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
 func _shutter(parent: Node3D, w: float, h: float) -> void:
@@ -1091,37 +1119,54 @@ func _back_room() -> void:
 
 func _setup_lighting() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(8192, true)
+	# Script-mode runs do not apply the project's positional shadow atlas to
+	# the root viewport; without it spot and omni lights cast no shadows.
+	get_root().positional_shadow_atlas_size = 8192
+	get_root().positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	RenderingServer.environment_set_volumetric_fog_volume_size(160, 192)
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
-	# The street faces north: the sun stands behind the house and shines into
-	# the back room; the voorhuis gets sky light only, as painters wanted.
+	# The street faces south-west: in the afternoon the sun falls through the
+	# leaded street windows in long patches across the floor and the table,
+	# the lead cames printed in shadow (see _cross_window). The back room,
+	# behind, gets steady sky light from its own window.
 	sun = DirectionalLight3D.new()
-	sun.look_at_from_position(Vector3.ZERO, Vector3(0.36, -0.5, -0.79), Vector3.UP)
-	sun.light_energy = 3.4
-	sun.light_color = Color(1.0, 0.9, 0.74)
+	sun.look_at_from_position(Vector3.ZERO, Vector3(0.3, -0.52, 0.8), Vector3.UP)
+	sun.light_energy = 3.0
+	sun.light_color = Color(1.0, 0.88, 0.7)
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 0.6
 	sun.directional_shadow_max_distance = 40.0
 	sun.light_volumetric_fog_energy = 2.5
+	sun.light_angular_distance = 0.4
 	root.add_child(sun)
 	day_lights.append(sun)
-	# North sky through the street windows: broad, soft, cool spot lights.
+	# Sky light through the street windows: broad, soft, slightly cool fill.
 	for wx in [1.3, 3.15, 4.85]:
 		var x: float = wx
 		var sl := SpotLight3D.new()
-		sl.look_at_from_position(Vector3(x, 3.4, -2.6), Vector3(x + 0.3, 0.4, 3.0), Vector3.UP)
-		sl.spot_angle = 48.0
-		sl.spot_angle_attenuation = 0.6
-		sl.spot_range = 14.0
-		sl.light_energy = 4.5 if x < 4.0 else 1.2
-		sl.light_color = Color(1.0, 0.97, 0.92)
-		sl.light_size = 0.6
+		sl.look_at_from_position(Vector3(x, 3.3, -1.6), Vector3(x + 0.2, 0.3, 3.0), Vector3.UP)
+		sl.spot_angle = 55.0
+		sl.spot_angle_attenuation = 0.8
+		sl.spot_range = 10.0
+		sl.light_energy = 2.2 if x < 4.0 else 0.8
+		sl.light_color = Color(0.92, 0.95, 1.0)
+		sl.light_size = 0.4
 		sl.shadow_enabled = true
-		sl.light_volumetric_fog_energy = 0.6
+		sl.light_volumetric_fog_energy = 0.3
 		root.add_child(sl)
 		day_lights.append(sl)
+	var bl := SpotLight3D.new()
+	bl.look_at_from_position(Vector3(2.7, 3.0, BZ + BD + 2.2), Vector3(2.9, 0.2, BZ + 0.6), Vector3.UP)
+	bl.spot_angle = 50.0
+	bl.spot_range = 10.0
+	bl.light_energy = 11.0
+	bl.light_color = Color(0.96, 0.97, 1.0)
+	bl.light_size = 0.4
+	bl.shadow_enabled = true
+	root.add_child(bl)
+	day_lights.append(bl)
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := ProceduralSkyMaterial.new()
@@ -1132,12 +1177,12 @@ func _setup_lighting() -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.3
+	env.ambient_light_energy = 0.16
 	env.ambient_light_sky_contribution = 0.55
 	env.ambient_light_color = Color(0.96, 0.86, 0.72)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.85
 	env.ssao_enabled = true
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 2.0
@@ -1167,7 +1212,7 @@ func _setup_lighting() -> void:
 	gi.position = Vector3(W * 0.5, H * 0.5, (BZ + BD) * 0.5)
 	gi.subdiv = VoxelGI.SUBDIV_128
 	root.add_child(gi)
-	for f in [[Vector3(W * 0.5, H * 0.5, D * 0.5), Vector3(W, H, D), 0.035], [Vector3(W * 0.5, H * 0.5, BZ + BD * 0.5), Vector3(W, H, BD), 0.05]]:
+	for f in [[Vector3(W * 0.5, H * 0.5, D * 0.5), Vector3(W, H, D), 0.006], [Vector3(W * 0.5, H * 0.5, BZ + BD * 0.5), Vector3(W, H, BD), 0.025]]:
 		var fv := FogVolume.new()
 		fv.position = f[0]
 		fv.size = f[1]
@@ -1213,13 +1258,15 @@ func _set_time(t: String) -> void:
 		sky.sky_horizon_color = Color(0.78, 0.82, 0.86)
 		sky.ground_horizon_color = Color(0.62, 0.6, 0.56)
 		sky.sky_energy_multiplier = 1.0
-		env.ambient_light_energy = 0.3
-		env.tonemap_exposure = 1.05
+		env.ambient_light_energy = 0.16
+		env.tonemap_exposure = 0.85
 
 
 func _bake() -> float:
 	var t0 := Time.get_ticks_msec()
 	gi.bake()
+	if gi.data:
+		gi.data.energy = 0.75
 	return Time.get_ticks_msec() - t0
 
 
@@ -1617,6 +1664,20 @@ func _run() -> void:
 	print("mockup: %d meshes" % root.find_children("*", "MeshInstance3D", true, false).size())
 	await process_frame
 	print("VoxelGI bake: %.0f ms" % _bake())
+	var dbg := OS.get_environment("MOCK_DEBUG")
+	if dbg != "":
+		for l in day_lights:
+			l.visible = (dbg == "sun" and l is DirectionalLight3D) or (dbg == "spots" and l is SpotLight3D)
+		if dbg == "spots":
+			gi.visible = false
+			env.ambient_light_energy = 0.0
+			env.ssil_enabled = false
+		if dbg == "nogi":
+			for l in day_lights:
+				l.visible = true
+			gi.visible = false
+		await process_frame
+		_bake()
 	if "hero" in shots:
 		# De Hooch's view: from the street windows past the table, through the
 		# doorway into the sunlit back room.
@@ -1625,6 +1686,11 @@ func _run() -> void:
 	if "detail" in shots:
 		_look(Vector3(1.78, 1.1, 2.28), Vector3(2.3, 0.8, 3.15), 34.0, Vector4(0.0, 0.0, 1.35, 0.8))
 		await _shot("%s/mockup_detail.png" % _out)
+	if "side" in shots:
+		# Vermeer's arrangement: windows on the left, light raking across
+		# the table to the fireplace wall.
+		_look(Vector3(0.95, 1.4, 3.75), Vector3(5.0, 1.0, 2.2), 58.0)
+		await _shot("%s/mockup_side.png" % _out)
 	if "evening" in shots:
 		_set_time("evening")
 		await process_frame
@@ -1649,7 +1715,7 @@ func _run() -> void:
 		for l in day_lights:
 			if l is SpotLight3D:
 				l.visible = false
-		env.tonemap_exposure = 0.85
+		env.tonemap_exposure = 0.72
 		env.glow_hdr_threshold = 2.0
 		await process_frame
 		_bake()
