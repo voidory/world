@@ -106,7 +106,7 @@ const TOY := {
 	"delft": [1.0, 0.0, Color(0, 0, 0), 0.2], "marble": [0.6, 0.0, Color(0, 0, 0), 0.1],
 	"wood": [0.35, 0.0, Color(0, 0, 0), 0.12], "ebony": [0.45, 0.0, Color(0, 0, 0), 0.0],
 	"green_paint": [0.6, 0.0, Color(0, 0, 0), 0.4], "cream": [0.4, 0.0, Color(0, 0, 0), 0.5],
-	"carpet": [0.0, 1.0, Color(0, 0, 0), 1.0], "leaves": [0.0, 0.4, Color(0.25, 0.4, 0.08), 0.8],
+	"wool_red": [0.0, 0.8, Color(0, 0, 0), 0.6], "wool_black": [0.0, 0.6, Color(0, 0, 0), 0.5], "skin": [0.15, 0.1, Color(0.5, 0.15, 0.08), 0.0], "carpet": [0.0, 1.5, Color(0, 0, 0), 1.2], "crumb": [0.0, 0.2, Color(0.3, 0.25, 0.1), 0.8], "ash": [0.0, 0.0, Color(0, 0, 0), 0.6], "firebrick": [0.0, 0.0, Color(0, 0, 0), 0.8], "leaves": [0.0, 0.4, Color(0.25, 0.4, 0.08), 0.8],
 	"wax": [0.3, 0.2, Color(0.9, 0.55, 0.25), 0.2], "plaster": [0.0, 0.0, Color(0, 0, 0), 1.2],
 	"brick": [0.0, 0.0, Color(0, 0, 0), 1.0], "brick_buff": [0.0, 0.0, Color(0, 0, 0), 1.0],
 	"stone": [0.0, 0.0, Color(0, 0, 0), 0.8], "cobbles": [0.2, 0.0, Color(0, 0, 0), 0.8],
@@ -140,13 +140,56 @@ const BUMP := """
 
 ## Fragment bodies: set ALBEDO, ROUGHNESS, METALLIC (and maybe EMISSION/ALPHA).
 const BODIES := {
+	"wool_red": """
+	ALBEDO = vec3(0.46, 0.1, 0.07) * (0.85 + 0.2 * fbm(wuv() * 10.0));
+	ROUGHNESS = 1.0;
+""",
+	"wool_black": """
+	ALBEDO = vec3(0.045, 0.04, 0.045) * (0.85 + 0.3 * fbm(wuv() * 12.0));
+	ROUGHNESS = 0.9;
+""",
+	"skin": """
+	ALBEDO = vec3(0.84, 0.62, 0.5) * (0.95 + 0.06 * fbm(wuv() * 30.0));
+	ROUGHNESS = 0.6;
+""",
+	"firebrick": """
+	// The back of the fire opening: small yellow-grey bricks, blackened with
+	// soot that thickens upwards and in the middle where the smoke rises.
+	vec2 p = vec2(wpos.z, wpos.y) / vec2(0.18, 0.045);
+	p.x += step(1.0, mod(floor(p.y), 2.0)) * 0.5;
+	vec2 f = fract(p);
+	vec2 w = fwidth(p);
+	float joint = 1.0 - aband(f.x, 0.04, 0.96, w.x) * aband(f.y, 0.1, 0.9, w.y);
+	vec3 c = vec3(0.36, 0.24, 0.17) * (0.75 + 0.35 * hash(floor(p)));
+	c = mix(c, vec3(0.22, 0.2, 0.18), joint);
+	float soot = (0.25 + 0.75 * smoothstep(0.05, 1.1, wpos.y)) * (1.0 - 0.5 * smoothstep(0.3, 0.9, abs(wpos.z - 3.5)));
+	soot = clamp(soot * (0.9 + 0.4 * fbm(wuv() * 6.0)), 0.0, 0.95);
+	ALBEDO = mix(c, vec3(0.025, 0.022, 0.02), soot);
+	ROUGHNESS = 0.95;
+""",
+	"ash": """
+	vec2 ap = wuv() * 40.0;
+	vec3 c = mix(vec3(0.42, 0.4, 0.38), vec3(0.62, 0.6, 0.57), fbm(ap));
+	float coal = smoothstep(0.66, 0.72, fbm(ap * 2.0 + 5.0));
+	ALBEDO = mix(c, vec3(0.04, 0.035, 0.03), coal);
+	ROUGHNESS = 1.0;
+""",
+	"crumb": """
+	vec2 bp = wuv() * 260.0;
+	float holes = smoothstep(0.58, 0.66, fbm(bp));
+	ALBEDO = vec3(0.9, 0.82, 0.64) * (0.9 + 0.12 * fbm(bp * 0.5)) * (1.0 - holes * 0.4);
+	ROUGHNESS = 0.95;
+""",
 	"plaster": """
+	// Limewash: warm, uneven, greyed by grime near the floor and by candle
+	// and hearth soot under the ceiling.
 	vec2 p = wuv();
-	vec3 c = vec3(0.94, 0.9, 0.82);
+	vec3 c = vec3(0.9, 0.85, 0.76);
 	c *= 0.92 + 0.1 * fbm(p * 1.3);
 	c *= 0.97 + 0.04 * hash(floor(p * 220.0));
-	float grime = smoothstep(0.6, 0.0, wpos.y) * 0.08;
-	ALBEDO = c * (1.0 - grime);
+	float grime = smoothstep(0.7, 0.0, wpos.y) * (0.1 + 0.06 * fbm(p * 4.0));
+	float soot = smoothstep(2.6, 3.8, wpos.y) * (0.1 + 0.08 * fbm(p * 2.0));
+	ALBEDO = c * (1.0 - grime - soot) * vec3(1.0, 0.985, 0.96);
 	ROUGHNESS = 0.92;
 """,
 	"delft": """
@@ -257,64 +300,123 @@ const BODIES := {
 	ROUGHNESS = mix(0.95, 0.6, s);
 """,
 	"carpet": """
-	// A Turkish (Ushak-type) table carpet: madder field with small
-	// lozenge repeats, a central medallion, an indigo main border with a
-	// running motif between ivory guard stripes. Scale is set by the cloth
-	// size in UV, so a 2.6 x 2.0 m carpet gets ~15 cm repeats.
-	vec2 uv = UV;
-	float b = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-	vec3 red = vec3(0.44, 0.07, 0.05);
-	vec3 navy = vec3(0.06, 0.08, 0.2);
-	vec3 gold = vec3(0.7, 0.52, 0.2);
-	vec3 ivory = vec3(0.8, 0.74, 0.6);
-	vec3 green = vec3(0.12, 0.26, 0.2);
-	// Field: a "Lotto" arabesque lattice, yellow on red, the Ushak type
-	// most often painted on Dutch tables. Lines wobble (hand knotting) and
-	// the red shifts in horizontal bands (abrash, from dye lots).
-	vec2 g = uv * vec2(20.0, 15.0);
-	g += (vec2(fbm(uv * 37.0), fbm(uv * 37.0 + 3.1)) - 0.5) * 0.09;
+	// A "Lotto" carpet (Ushak, 16th–17th c.), as painted on Dutch tables:
+	// a yellow arabesque lattice, outlined dark, on brick red, inside a
+	// cartouche border on indigo. Knotted pile: every knot jitters in
+	// colour and position, so motif edges are soft and slightly stepped;
+	// the pile is worn back to the pale warp where the table edge rubs,
+	// and faded in patches. Sizes in metres for the 2.74 x 2.04 m cloth.
+	vec2 sz = vec2(2.74, 2.04);
+	vec2 kn = UV * sz / 0.003;
+	vec2 kid = floor(kn);
+	vec2 jit = vec2(hash(kid + 1.3), hash(kid + 7.7)) - 0.5;
+	// Continuous position, nudged per knot: soft, slightly ragged edges.
+	vec2 m = UV * sz + jit * 0.0045 * (1.0 - pfade(fwidth(kn)));
+	float knot = hash(kid);
+	float bm = min(min(m.x, sz.x - m.x), min(m.y, sz.y - m.y));
+	vec3 red = vec3(0.4, 0.085, 0.05);
+	vec3 yel = vec3(0.8, 0.58, 0.18);
+	vec3 navy = vec3(0.07, 0.09, 0.2);
+	vec3 ivory = vec3(0.82, 0.76, 0.62);
+	vec3 green = vec3(0.16, 0.3, 0.22);
+	vec3 brown = vec3(0.13, 0.07, 0.05);
+	// Field.
+	vec2 g = m / 0.17;
+	g += (vec2(fbm(m * 6.0), fbm(m * 6.0 + 3.1)) - 0.5) * 0.12;
 	vec2 f = fract(g) - 0.5;
 	vec2 a = abs(f);
-	float lw = 0.035;
 	float oct = max(max(a.x, a.y), (a.x + a.y) * 0.7071);
-	float ring = 1.0 - smoothstep(lw * 0.6, lw, abs(oct - 0.19));
+	float leaf = 0.03 + 0.012 * sin(atan(f.y, f.x) * 8.0);
+	float ring = abs(oct - 0.19);
 	vec2 cq = 0.5 - a;
-	float crs = (1.0 - smoothstep(lw * 0.6, lw, min(cq.x, cq.y))) * step(max(cq.x, cq.y), 0.2);
-	float link = (1.0 - smoothstep(lw * 0.5, lw * 0.9, abs(a.x - a.y))) * step(0.15, oct) * step(max(a.x, a.y), 0.33);
-	float barb = (1.0 - smoothstep(lw * 0.4, lw * 0.8, abs(oct - 0.26))) * step(abs(a.x - a.y), 0.06);
-	float lines = clamp(ring + crs + link + barb, 0.0, 1.0);
-	float dotc = 1.0 - smoothstep(0.04, 0.06, length(f));
-	float cdot = 1.0 - smoothstep(0.03, 0.05, length(cq));
-	float abrash = 0.9 + 0.12 * smoothstep(0.3, 0.7, fbm(vec2(uv.y * 5.0, 0.3)));
-	vec3 c = red * abrash * (0.94 + 0.08 * hash(floor(g)));
-	c = mix(c, gold * (0.9 + 0.15 * hash(floor(g) + 7.0)), lines * 0.85);
+	float crs = min(cq.x, cq.y) + step(0.2, max(cq.x, cq.y));
+	float link = abs(a.x - a.y) + step(0.33, max(a.x, a.y)) + step(oct, 0.15);
+	float barb = abs(oct - 0.27) + step(0.06, abs(a.x - a.y));
+	float dl = min(min(ring, crs), min(link * 0.8, barb));
+	float lines = 1.0 - smoothstep(leaf * 0.55, leaf * 1.05, dl);
+	float outline = (1.0 - smoothstep(leaf + 0.01, leaf + 0.022, dl)) - lines;
+	float dotc = 1.0 - smoothstep(0.035, 0.05, length(f));
+	float cdot = 1.0 - smoothstep(0.025, 0.04, length(cq));
+	float abrash = 0.88 + 0.14 * smoothstep(0.3, 0.7, fbm(vec2(m.y * 2.5, 0.3)));
+	vec3 c = red * abrash;
+	c = mix(c, brown, outline * 0.75);
+	c = mix(c, yel, lines);
 	c = mix(c, mix(navy, green, step(0.5, hash(floor(g) + 3.0))), dotc);
 	c = mix(c, ivory * 0.85, cdot * 0.8);
-	float border = step(b, 0.11);
-	// Border: a "kufic" stepped band, gold on indigo, broken by green.
-	float along = (abs(uv.x - 0.5) > abs(uv.y - 0.5) - 0.0) ? uv.y * 34.0 : uv.x * 42.0;
-	float across = clamp((b - 0.03) / 0.06, 0.0, 1.0);
-	float k1 = step(0.5, fract(along)) * step(abs(across - 0.5), 0.32);
-	float k2 = step(abs(fract(along) - 0.25), 0.1) * step(abs(across - 0.5), 0.12);
-	vec3 bc = mix(navy, gold, max(k1 - k2, 0.0) * step(0.03, b) * step(b, 0.09) * 0.85);
-	bc = mix(bc, green, k2 * 0.7 * step(0.03, b) * step(b, 0.09));
-	c = mix(c, bc, border);
-	c = mix(c, ivory, step(abs(b - 0.022), 0.006) + step(abs(b - 0.1), 0.006));
-	c = mix(c, red * 0.8, step(b, 0.012));
-	float pile = 0.88 + 0.18 * hash(floor(uv * 700.0)) - 0.1 * fbm(uv * 30.0);
-	ALBEDO = c * pile;
+	// Border: selvedge, ivory guard, indigo band of cartouches and rosettes,
+	// yellow inner guard with a reciprocal red trefoil.
+	float bw = 0.21;
+	float along = (min(m.x, sz.x - m.x) < min(m.y, sz.y - m.y)) ? m.y : m.x;
+	float ph = fract(along / 0.24) - 0.5;
+	float acr = (bm - 0.045) / 0.12 - 0.5;
+	vec3 bc = navy;
+	float cart = max(abs(ph) / 0.34 + abs(acr) * 0.7, abs(acr) / 0.36);
+	bc = mix(bc, yel, 1.0 - smoothstep(0.93, 1.0, cart));
+	bc = mix(bc, red, 1.0 - smoothstep(0.78, 0.85, cart));
+	bc = mix(bc, yel, (1.0 - smoothstep(0.02, 0.035, abs(acr))) * step(cart, 0.7) * step(abs(ph), 0.2));
+	float ros = length(vec2((abs(ph) - 0.5) * 0.24, acr * 0.12));
+	float petals = 0.025 + 0.008 * cos(atan(acr, abs(ph) - 0.5) * 8.0);
+	bc = mix(bc, ivory, 1.0 - smoothstep(petals, petals + 0.006, ros));
+	bc = mix(bc, red, 1.0 - smoothstep(0.008, 0.012, ros));
+	float guard_o = step(0.016, bm) * step(bm, 0.04);
+	float guard_i = step(0.168, bm) * step(bm, 0.2);
+	bc = mix(bc, ivory, guard_o);
+	bc = mix(bc, red, guard_o * step(length(vec2(fract(along / 0.03) - 0.5, (bm - 0.028) / 0.03)), 0.22));
+	float tre = step(0.0, sin(along / 0.04 * 6.2832) * ((bm - 0.168) / 0.032 - 0.5));
+	bc = mix(bc, mix(yel, red, tre), guard_i);
+	bc = mix(bc, brown, step(abs(bm - 0.168), 0.002) + step(abs(bm - 0.042), 0.002));
+	bc = mix(bc, red * 0.7, step(bm, 0.016));
+	c = mix(c, bc, step(bm, bw));
+	// Knots, wear and fading.
+	// Each knot a tiny rounded tuft: lighter at its tip, darker between.
+	float tuft = 1.0 - length(fract(kn) - 0.5) * 1.4;
+	c *= mix(0.82 + 0.2 * knot + 0.12 * tuft, 1.0, pfade(fwidth(kn)));
+	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	float edge = smoothstep(0.95, 0.65, wn.y) * smoothstep(0.1, 0.35, wn.y) * step(0.62, wpos.y);
+	float worn = 0.22 * smoothstep(0.58, 0.8, fbm(m * 1.6)) + 0.85 * edge * (0.5 + 0.6 * fbm(m * 18.0));
+	worn = clamp(worn, 0.0, 1.0);
+	vec3 warp = vec3(0.6, 0.5, 0.38) * (0.85 + 0.2 * step(0.5, fract(kn.x)));
+	c = mix(c, mix(c * 0.85, warp, 0.6), worn);
+	float lum = dot(c, vec3(0.3, 0.55, 0.15));
+	c = mix(c, vec3(lum) * vec3(1.05, 0.97, 0.85), 0.06 + 0.08 * smoothstep(0.75, 1.0, wn.y));
+	float row = 1.0 - 0.07 * (1.0 - pfade(fwidth(kn))) * smoothstep(0.3, 0.5, abs(fract(kn.y) - 0.5));
+	ALBEDO = c * row;
 	ROUGHNESS = 1.0;
 """,
 	"canvas": """
-	vec2 uv = UV;
-	float hz = 0.62 + 0.04 * sin(uv.x * 7.0);
-	vec3 sky = mix(vec3(0.33, 0.42, 0.5), vec3(0.8, 0.78, 0.68), smoothstep(0.0, hz, uv.y));
-	float cloud = smoothstep(0.5, 0.8, fbm(uv * vec2(4.0, 7.0)));
-	sky = mix(sky, vec3(0.9, 0.88, 0.8), cloud * 0.7);
-	vec3 land = vec3(0.22, 0.2, 0.12) * (0.7 + 0.5 * fbm(uv * 12.0));
-	vec3 c = uv.y < hz ? sky : land;
-	ALBEDO = c * 0.85;
-	ROUGHNESS = 0.6;
+	// A tonal river landscape (after van Goyen and Ruisdael): low land, a
+	// church spire and a windmill against a great sky, a band of water.
+	vec2 uv = vec2(UV.x, 1.0 - UV.y);
+	float hz = 0.3 + 0.015 * sin(uv.x * 9.0);
+	// A Dutch sky: grey-blue above, warm haze at the horizon, heaped cumulus
+	// lit from above-left.
+	vec3 sky = mix(vec3(0.74, 0.71, 0.6), vec3(0.42, 0.48, 0.52), smoothstep(hz, 1.0, uv.y));
+	vec2 cp = uv * vec2(2.4, 3.6) + vec2(0.3, 1.7);
+	float d = fbm(cp) + 0.5 * fbm(cp * 2.3) - 0.35 * (uv.y - hz);
+	float dup = fbm(cp + vec2(-0.05, 0.09)) + 0.5 * fbm((cp + vec2(-0.05, 0.09)) * 2.3) - 0.35 * (uv.y + 0.025 - hz);
+	float cl = smoothstep(0.52, 0.72, d) * smoothstep(hz, hz + 0.06, uv.y);
+	vec3 ccol = mix(vec3(0.5, 0.5, 0.46), vec3(0.93, 0.88, 0.76), smoothstep(-0.04, 0.05, d - dup));
+	sky = mix(sky, ccol, cl);
+
+	vec3 land = mix(vec3(0.24, 0.22, 0.13), vec3(0.42, 0.38, 0.24), smoothstep(0.0, hz, uv.y)) * (0.8 + 0.4 * fbm(uv * vec2(9.0, 30.0)));
+	float sunlit = smoothstep(0.5, 0.7, fbm(vec2(uv.x * 3.0, 1.0)));
+	land = mix(land, land * 1.5 + vec3(0.06, 0.05, 0.0), sunlit * step(0.12, uv.y));
+	float water = step(abs(uv.y - 0.08 - 0.03 * sin(uv.x * 5.0)), 0.025);
+	land = mix(land, sky * 0.75, water);
+	vec3 c = uv.y > hz ? sky : land;
+	float spire = step(abs(uv.x - 0.7), 0.012) * step(hz, uv.y) * step(uv.y, hz + 0.09);
+	spire = max(spire, step(abs(uv.x - 0.7), 0.012 * (hz + 0.16 - uv.y) / 0.07) * step(hz + 0.09, uv.y) * step(uv.y, hz + 0.16));
+	spire = max(spire, step(abs(uv.x - 0.68), 0.035) * step(hz, uv.y) * step(uv.y, hz + 0.04));
+	vec2 wm = uv - vec2(0.25, hz + 0.05);
+	float mill = step(abs(wm.x), 0.012) * step(-0.05, wm.y) * step(wm.y, 0.01);
+	float blades = max(step(abs(wm.x - wm.y), 0.003), step(abs(wm.x + wm.y), 0.003)) * step(length(wm), 0.06);
+	c = mix(c, vec3(0.16, 0.14, 0.11), clamp(spire + mill + blades, 0.0, 1.0));
+	// Old varnish: a warm yellowing and a faint craquelure.
+	vec2 cq = uv * 90.0;
+	float crack = 1.0 - smoothstep(0.0, 0.035, abs(fbm(cq) - 0.5)) * 0.6;
+	c *= vec3(1.0, 0.95, 0.82) * mix(1.0, crack, 0.35 * (1.0 - pfade(fwidth(cq) * 0.5)));
+	ALBEDO = c;
+	ROUGHNESS = 0.22;
 """,
 	"gilt": """
 	ALBEDO = vec3(0.7, 0.52, 0.22) * (0.8 + 0.3 * fbm(wuv() * 40.0));
@@ -350,7 +452,14 @@ const BODIES := {
 	ROUGHNESS = 0.9;
 """,
 	"bark": """
-	ALBEDO = vec3(0.24, 0.2, 0.16) * (0.7 + 0.4 * fbm(vec2(wpos.x * 30.0, wpos.y * 3.0)));
+	// Split oak logs, charred black and cracked where the fire has had them.
+	vec2 bp = vec2(wpos.x * 30.0 + wpos.z * 30.0, wpos.y * 3.0);
+	vec3 c = vec3(0.24, 0.2, 0.16) * (0.7 + 0.4 * fbm(bp));
+	float char = smoothstep(0.35, 0.6, fbm(wpos.xz * 9.0) + (0.25 - wpos.y) * 1.5);
+	vec2 ck = wpos.xz * 70.0 + wpos.y * 40.0;
+	float cracks = 1.0 - smoothstep(0.0, 0.06, abs(fract(ck.x + 0.3 * fbm(ck * 0.2)) - 0.5) - 0.42);
+	vec3 burnt = mix(vec3(0.03, 0.028, 0.026), vec3(0.32, 0.3, 0.28), cracks * 0.6);
+	ALBEDO = mix(c, burnt, char);
 	ROUGHNESS = 0.95;
 """,
 	"dark": """
@@ -475,46 +584,126 @@ const BODIES := {
 	ROUGHNESS = 0.85;
 """,
 	"canvas_sea": """
+	// A tonal marine (after de Vlieger and van de Velde): low horizon, a
+	// great sky, a grey-green sea with whitecaps, ships under sail.
 	vec2 uv = vec2(UV.x, 1.0 - UV.y);
-	float hz = 0.34;
-	vec3 sky = mix(vec3(0.62, 0.62, 0.55), vec3(0.42, 0.48, 0.52), uv.y);
-	float cloud = smoothstep(0.45, 0.75, fbm(uv * vec2(3.0, 5.0) + 2.0));
-	sky = mix(sky, vec3(0.85, 0.82, 0.72), cloud * 0.8);
-	vec3 sea = vec3(0.28, 0.3, 0.26) * (0.7 + 0.5 * fbm(vec2(uv.x * 30.0, uv.y * 4.0)));
+	float hz = 0.27;
+	// A Dutch sky: grey-blue above, warm haze at the horizon, heaped cumulus
+	// lit from above-left.
+	vec3 sky = mix(vec3(0.74, 0.71, 0.6), vec3(0.42, 0.48, 0.52), smoothstep(hz, 1.0, uv.y));
+	vec2 cp = uv * vec2(2.4, 3.6) + vec2(0.3, 1.7);
+	float d = fbm(cp) + 0.5 * fbm(cp * 2.3) - 0.35 * (uv.y - hz);
+	float dup = fbm(cp + vec2(-0.05, 0.09)) + 0.5 * fbm((cp + vec2(-0.05, 0.09)) * 2.3) - 0.35 * (uv.y + 0.025 - hz);
+	float cl = smoothstep(0.52, 0.72, d) * smoothstep(hz, hz + 0.06, uv.y);
+	vec3 ccol = mix(vec3(0.5, 0.5, 0.46), vec3(0.93, 0.88, 0.76), smoothstep(-0.04, 0.05, d - dup));
+	sky = mix(sky, ccol, cl);
+
+	vec3 sea = mix(vec3(0.22, 0.25, 0.21), vec3(0.42, 0.44, 0.38), smoothstep(0.0, hz, uv.y));
+	sea *= 0.85 + 0.3 * fbm(vec2(uv.x * 14.0, uv.y * 40.0));
+	float cap = smoothstep(0.72, 0.8, fbm(vec2(uv.x * 30.0, uv.y * 90.0))) * smoothstep(hz, 0.02, uv.y);
+	sea = mix(sea, vec3(0.8, 0.78, 0.7), cap * 0.7);
+	sea = mix(sea, vec3(0.62, 0.6, 0.52), smoothstep(0.012, 0.0, abs(uv.y - hz + 0.004)) * 0.5);
 	vec3 c = uv.y > hz ? sky : sea;
-	vec2 sp = (uv - vec2(0.55, 0.38)) * vec2(1.0, 1.0);
-	float hull = step(abs(sp.x), 0.09 - sp.y * 0.6) * step(-0.05, sp.y) * step(sp.y, 0.0);
-	float sail = step(abs(sp.x - 0.01), 0.06 * (1.0 - sp.y * 4.0)) * step(0.0, sp.y) * step(sp.y, 0.22) * step(0.004, abs(fract(sp.x * 30.0) - 0.5));
-	c = mix(c, vec3(0.2, 0.15, 0.1), hull);
-	c = mix(c, vec3(0.82, 0.78, 0.66), sail);
-	ALBEDO = c * 0.85;
-	ROUGHNESS = 0.55;
+	for (int i = 0; i < 3; i++) {
+		vec3 sp = i == 0 ? vec3(0.62, hz + 0.01, 1.0) : (i == 1 ? vec3(0.24, hz + 0.004, 0.45) : vec3(0.86, hz + 0.002, 0.28));
+		vec2 q = (uv - sp.xy) / sp.z * vec2(1.46, 1.0);
+		float hull = step(abs(q.x - 0.01), 0.075 + q.y * 1.2) * step(-0.028, q.y) * step(q.y, 0.0);
+		hull = max(hull, step(0.05, q.x) * step(q.x, 0.09) * step(q.y, 0.025) * step(-0.02, q.y));
+		float masts = 0.0;
+		float sails = 0.0;
+		for (int m = 0; m < 3; m++) {
+			float mx = -0.045 + float(m) * 0.045;
+			float mh = m == 1 ? 0.2 : 0.16;
+			masts += step(abs(q.x - mx), 0.0025) * step(0.0, q.y) * step(q.y, mh);
+			for (int k = 0; k < 2; k++) {
+				float y0 = 0.025 + float(k) * 0.07;
+				float w = (k == 0 ? 0.032 : 0.024) * (1.0 + 0.25 * sin((q.y - y0) * 40.0));
+				sails += step(abs(q.x - mx - 0.006), w) * step(y0, q.y) * step(q.y, y0 + 0.055);
+			}
+		}
+		sails = clamp(sails, 0.0, 1.0);
+		vec3 sailc = mix(vec3(0.86, 0.8, 0.66), vec3(0.55, 0.52, 0.45), smoothstep(-0.02, 0.06, q.x));
+		float refl = step(abs(q.x), 0.08) * step(-0.07, q.y) * step(q.y, -0.028) * (0.5 + 0.5 * sin(q.y * 300.0));
+		c = mix(c, c * 0.6, refl * 0.5);
+		c = mix(c, sailc, sails);
+		c = mix(c, vec3(0.12, 0.09, 0.07), clamp(hull + masts, 0.0, 1.0));
+	}
+	// Old varnish: a warm yellowing and a faint craquelure.
+	vec2 cq = uv * 90.0;
+	float crack = 1.0 - smoothstep(0.0, 0.035, abs(fbm(cq) - 0.5)) * 0.6;
+	c *= vec3(1.0, 0.95, 0.82) * mix(1.0, crack, 0.35 * (1.0 - pfade(fwidth(cq) * 0.5)));
+	ALBEDO = c;
+	ROUGHNESS = 0.22;
 """,
 	"canvas_still": """
+	// A breakfast piece: dark ground, a table edge, a roemer, a peeled
+	// lemon on a pewter dish, a loaf.
 	vec2 uv = vec2(UV.x, 1.0 - UV.y);
-	vec3 c = vec3(0.12, 0.1, 0.07) * (0.8 + 0.4 * fbm(uv * 4.0));
+	vec3 c = vec3(0.1, 0.09, 0.06) * (0.8 + 0.4 * fbm(uv * 4.0));
+	c += vec3(0.08, 0.07, 0.04) * smoothstep(0.6, 0.0, length(uv - vec2(0.65, 0.6)));
 	float table = step(uv.y, 0.3);
-	c = mix(c, vec3(0.35, 0.3, 0.22), table);
-	float glass = smoothstep(0.1, 0.09, length((uv - vec2(0.38, 0.45)) * vec2(1.6, 0.8)));
-	c = mix(c, vec3(0.55, 0.6, 0.45), glass * 0.6);
-	float lem = smoothstep(0.08, 0.07, length((uv - vec2(0.62, 0.33)) * vec2(1.0, 1.6)));
-	c = mix(c, vec3(0.85, 0.66, 0.15), lem);
-	float dish = smoothstep(0.02, 0.0, abs(length((uv - vec2(0.55, 0.3)) * vec2(0.6, 2.4)) - 0.15));
-	c = mix(c, vec3(0.6, 0.6, 0.6), dish * 0.8);
+	c = mix(c, vec3(0.3, 0.26, 0.18) * (0.8 + 0.3 * fbm(uv * vec2(20.0, 3.0))), table);
+	vec2 gq = (uv - vec2(0.36, 0.48)) * vec2(1.0, 0.55);
+	float glass = step(length(gq), 0.11) * step(0.38, uv.y);
+	c = mix(c, mix(vec3(0.3, 0.38, 0.25), vec3(0.7, 0.76, 0.6), smoothstep(0.05, -0.08, gq.x)), glass * 0.7);
+	c = mix(c, vec3(0.9, 0.92, 0.85), step(length(gq - vec2(-0.05, 0.04)), 0.012) * glass);
+	float stem = step(abs(uv.x - 0.36), 0.02) * step(0.3, uv.y) * step(uv.y, 0.4);
+	c = mix(c, vec3(0.3, 0.38, 0.25), stem);
+	vec2 dq = (uv - vec2(0.62, 0.3)) * vec2(0.55, 2.4);
+	float dish = step(length(dq), 0.15);
+	c = mix(c, mix(vec3(0.35, 0.35, 0.33), vec3(0.75, 0.74, 0.7), smoothstep(0.1, -0.1, dq.x)), dish);
+	vec2 lq = (uv - vec2(0.64, 0.34)) * vec2(1.0, 1.5);
+	float lem = step(length(lq), 0.065);
+	c = mix(c, mix(vec3(0.55, 0.38, 0.06), vec3(0.95, 0.78, 0.25), smoothstep(0.04, -0.05, lq.x)), lem);
+	float peel = step(abs(uv.y - 0.27 - 0.03 * sin(uv.x * 40.0)), 0.008) * step(0.66, uv.x) * step(uv.x, 0.8);
+	c = mix(c, vec3(0.85, 0.66, 0.15), peel);
+	vec2 bq = (uv - vec2(0.18, 0.36)) * vec2(1.0, 1.6);
+	float loaf = step(length(bq), 0.1);
+	c = mix(c, mix(vec3(0.3, 0.17, 0.07), vec3(0.65, 0.42, 0.2), smoothstep(0.06, -0.06, bq.x)), loaf);
+	// Old varnish: a warm yellowing and a faint craquelure.
+	vec2 cq = uv * 90.0;
+	float crack = 1.0 - smoothstep(0.0, 0.035, abs(fbm(cq) - 0.5)) * 0.6;
+	c *= vec3(1.0, 0.95, 0.82) * mix(1.0, crack, 0.35 * (1.0 - pfade(fwidth(cq) * 0.5)));
 	ALBEDO = c;
-	ROUGHNESS = 0.5;
+	ROUGHNESS = 0.22;
 """,
 	"canvas_portrait": """
+	// A burgher's portrait: dark ground lighter behind the lit side of the
+	// head, black coat, a flat white collar (bef), long hair, a three-
+	// quarter face modelled by light from the left.
 	vec2 uv = vec2(UV.x, 1.0 - UV.y);
-	vec3 c = vec3(0.1, 0.09, 0.07) * (0.8 + 0.3 * fbm(uv * 3.0));
-	float body = step(length((uv - vec2(0.5, 0.0)) * vec2(1.0, 1.1)), 0.48);
-	c = mix(c, vec3(0.05, 0.045, 0.04), body);
-	float collar = smoothstep(0.02, 0.0, abs(length((uv - vec2(0.5, 0.46)) * vec2(1.0, 2.4)) - 0.2)) + step(length((uv - vec2(0.5, 0.46)) * vec2(1.0, 2.4)), 0.19) * step(uv.y, 0.47);
-	c = mix(c, vec3(0.88, 0.86, 0.8), clamp(collar, 0.0, 1.0));
-	float face = step(length((uv - vec2(0.5, 0.62)) * vec2(1.25, 0.95)), 0.13);
-	c = mix(c, vec3(0.78, 0.6, 0.48) * (0.85 + 0.2 * fbm(uv * 30.0)), face);
+	vec2 p = uv * vec2(0.8, 1.0);
+	vec3 c = vec3(0.08, 0.07, 0.05) * (0.85 + 0.3 * fbm(uv * 3.0));
+	c += vec3(0.1, 0.08, 0.05) * exp(-dot(uv - vec2(0.3, 0.7), uv - vec2(0.3, 0.7)) * 9.0);
+	float coat = step(length((p - vec2(0.4, -0.06)) * vec2(1.0, 1.35)), 0.38);
+	c = mix(c, vec3(0.035, 0.03, 0.03) * (0.8 + 0.5 * smoothstep(0.2, 0.0, p.x - 0.3)), coat);
+	vec2 hc = p - vec2(0.385, 0.6);
+	float hair = step(length(hc * vec2(1.0, 0.82)), 0.165) * step(0.38, uv.y);
+	c = mix(c, vec3(0.13, 0.08, 0.05) * (0.7 + 0.6 * fbm(vec2(uv.x * 40.0, uv.y * 6.0))), hair);
+	vec2 cc = uv - vec2(0.48, 0.405);
+	float collar = step(abs(cc.x), 0.12 + (0.04 - cc.y) * 0.9) * step(-0.07, cc.y) * step(cc.y, 0.04);
+	vec3 linen = vec3(0.9, 0.88, 0.82) * (0.8 + 0.25 * smoothstep(0.1, -0.08, cc.x));
+	linen *= 1.0 - 0.15 * smoothstep(0.004, 0.0, abs(cc.x));
+	c = mix(c, linen, collar);
+	vec2 fq = (p - vec2(0.37, 0.615)) / vec2(0.09, 0.125);
+	float face = step(length(fq), 1.0);
+	float lit = smoothstep(0.7, -0.5, fq.x) * (1.0 - 0.25 * smoothstep(0.3, 1.0, length(fq)));
+	vec3 flesh = mix(vec3(0.42, 0.27, 0.19), vec3(0.88, 0.7, 0.56), lit);
+	flesh = mix(flesh, vec3(0.8, 0.5, 0.42), 0.25 * exp(-dot(fq - vec2(-0.35, -0.2), fq - vec2(-0.35, -0.2)) * 6.0));
+	float eyes = step(length((fq - vec2(-0.38, 0.18)) * vec2(1.0, 2.0)), 0.13) + step(length((fq - vec2(0.3, 0.18)) * vec2(1.3, 2.0)), 0.11);
+	float brows = step(abs(fq.y - 0.36 - 0.05 * cos(fq.x * 3.0)), 0.035) * step(abs(fq.x + 0.04), 0.65);
+	float nose = smoothstep(0.08, 0.0, abs(fq.x - 0.08 + fq.y * 0.15)) * step(-0.3, fq.y) * step(fq.y, 0.15);
+	float mouth = step(abs(fq.y + 0.5), 0.03) * step(abs(fq.x + 0.02), 0.26);
+	float tache = step(abs(fq.y + 0.4), 0.04) * step(abs(fq.x + 0.02), 0.3) * 0.6;
+	flesh = mix(flesh, vec3(0.1, 0.06, 0.04), clamp(eyes + brows * 0.8 + mouth * 0.7 + tache, 0.0, 1.0));
+	flesh = mix(flesh, flesh * 0.65, nose);
+	c = mix(c, flesh, face);
+	// Old varnish: a warm yellowing and a faint craquelure.
+	vec2 cq = uv * 90.0;
+	float crack = 1.0 - smoothstep(0.0, 0.035, abs(fbm(cq) - 0.5)) * 0.6;
+	c *= vec3(1.0, 0.95, 0.82) * mix(1.0, crack, 0.35 * (1.0 - pfade(fwidth(cq) * 0.5)));
 	ALBEDO = c;
-	ROUGHNESS = 0.5;
+	ROUGHNESS = 0.22;
 """,
 	"velvet": """
 	ALBEDO = vec3(0.1, 0.22, 0.14) * (0.85 + 0.25 * fbm(wuv() * 20.0));
@@ -537,7 +726,7 @@ const BODIES := {
 	"linen": """
 	vec2 wv = wuv() * 900.0;
 	float weave = 0.5 + 0.5 * sin(wv.x) * sin(wv.y);
-	ALBEDO = vec3(0.86, 0.83, 0.75) * (0.9 + 0.08 * fbm(wuv() * 40.0)) * mix(0.94 + 0.06 * weave, 1.0, pfade(fwidth(wv) / 6.28));
+	ALBEDO = vec3(0.8, 0.77, 0.69) * (0.9 + 0.08 * fbm(wuv() * 40.0)) * mix(0.94 + 0.06 * weave, 1.0, pfade(fwidth(wv) / 6.28));
 	ROUGHNESS = 0.9;
 """,
 	"iron": """
@@ -546,12 +735,25 @@ const BODIES := {
 	ROUGHNESS = 0.6;
 """,
 	"fireback": """
-	vec2 uv = UV;
-	vec2 g = (uv - vec2(0.5, 0.45)) * vec2(1.0, 1.2);
-	float relief = smoothstep(0.02, 0.0, abs(length(g) - 0.3)) + step(fbm(g * 6.0), 0.45 - length(g)) ;
-	ALBEDO = vec3(0.06, 0.055, 0.05) * (1.0 + clamp(relief, 0.0, 1.0) * 0.8) * (0.7 + 0.5 * fbm(uv * 30.0));
-	METALLIC = 0.4;
-	ROUGHNESS = 0.7;
+	// Cast-iron fireback with an arched top and a relief: a moulded border,
+	// a shield under a crown and the date. Height field shading only.
+	vec2 q = vec2(wpos.z - 3.5, wpos.y - 0.03);
+	float hgt = 0.0;
+	float frame = smoothstep(0.03, 0.0, abs(max(abs(q.x) - 0.44, abs(q.y - 0.4) - 0.36)));
+	vec2 sh = (q - vec2(0.0, 0.4)) * vec2(1.0, 0.8);
+	float shield = smoothstep(0.012, 0.0, abs(max(abs(sh.x) - 0.15 + max(-sh.y, 0.0) * 0.6, abs(sh.y) - 0.17)));
+	float charge = step(length(sh - vec2(0.0, 0.02)), 0.06) * 0.7;
+	vec2 cr = q - vec2(0.0, 0.66);
+	float crown = step(abs(cr.x), 0.12) * step(0.0, cr.y) * step(cr.y, 0.03 + 0.04 * step(0.5, fract(cr.x * 16.0)));
+	float date = step(abs(q.y - 0.12), 0.025) * step(abs(q.x), 0.12) * step(0.4, fract(q.x * 33.0));
+	hgt = clamp(frame + shield + charge + crown + date * 0.8, 0.0, 1.0);
+	float soot = smoothstep(0.1, 0.8, q.y);
+	vec3 iron = mix(vec3(0.09, 0.075, 0.065), vec3(0.04, 0.035, 0.03), soot) * (0.75 + 0.5 * fbm(q * 30.0));
+	iron = mix(iron, vec3(0.2, 0.16, 0.13), hgt * 0.75);
+	iron = mix(iron, vec3(0.25, 0.12, 0.06), 0.25 * smoothstep(0.6, 0.85, fbm(q * 12.0)) * (1.0 - soot));
+	ALBEDO = iron;
+	METALLIC = 0.35;
+	ROUGHNESS = mix(0.8, 0.5, hgt);
 """,
 	"mirror": """
 	ALBEDO = vec3(0.75, 0.74, 0.7);
@@ -584,14 +786,25 @@ const BODIES := {
 	float len = 0.45 + 0.35 * hash(vec2(row, 2.0));
 	float ink = inrow * step(3.5, row) * step(row, 5.5) * step(0.22, uv.x) * step(uv.x, 0.22 + len);
 	ink *= step(0.35, hash(floor(vec2(uv.x * 60.0, row))));
-	vec3 c = vec3(0.86, 0.81, 0.68) * (0.9 + 0.1 * fbm(wuv() * 20.0));
-	c *= 1.0 - 0.08 * smoothstep(0.02, 0.0, abs(uv.x - 0.5));
+	vec3 c = vec3(0.8, 0.74, 0.6) * (0.9 + 0.1 * fbm(wuv() * 20.0));
+	c *= 1.0 - 0.18 * smoothstep(0.05, 0.0, abs(uv.x - 0.5)) * step(uv.x, 0.5);
+	c *= 1.0 - 0.08 * smoothstep(0.5, 0.0, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)) * 10.0);
 	ALBEDO = mix(c, vec3(0.2, 0.15, 0.1), ink * 0.85);
 	ROUGHNESS = 0.9;
 """,
 	"bread": """
-	ALBEDO = vec3(0.6, 0.38, 0.17) * (0.8 + 0.35 * fbm(wuv() * 25.0));
-	ROUGHNESS = 0.8;
+	// Crust: deep brown where it rose highest, paler in the cracks, dusted
+	// with flour; pores in the surface.
+	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	vec2 bp = wuv() * 60.0;
+	vec3 c = mix(vec3(0.62, 0.42, 0.2), vec3(0.4, 0.22, 0.08), smoothstep(0.2, 0.95, wn.y));
+	c *= 0.8 + 0.35 * fbm(bp);
+	float pores = smoothstep(0.62, 0.7, fbm(bp * 3.0));
+	c *= 1.0 - pores * 0.25;
+	float flour = smoothstep(0.6, 0.75, fbm(wuv() * 18.0 + 4.0)) * smoothstep(0.5, 1.0, wn.y);
+	c = mix(c, vec3(0.86, 0.82, 0.74), flour * 0.5);
+	ALBEDO = c;
+	ROUGHNESS = 0.85;
 """,
 	"broom": """
 	ALBEDO = vec3(0.6, 0.5, 0.28) * (0.75 + 0.4 * fbm(vec2(wpos.x * 200.0, wpos.y * 4.0)));
@@ -619,6 +832,8 @@ const BODIES := {
 
 ## Plain colours for the "flat" style (one colour per material).
 const FLAT := {
+	"wool_red": Color(0.46, 0.1, 0.07), "wool_black": Color(0.05, 0.04, 0.05), "skin": Color(0.84, 0.62, 0.5),
+	"crumb": Color(0.88, 0.8, 0.62), "ash": Color(0.5, 0.48, 0.46), "firebrick": Color(0.2, 0.16, 0.13),
 	"plaster": Color(0.9, 0.88, 0.82), "delft": Color(0.8, 0.82, 0.88), "marble": Color(0.6, 0.6, 0.6),
 	"wood": Color(0.25, 0.15, 0.08), "planks": Color(0.45, 0.3, 0.18), "brick": Color(0.5, 0.2, 0.12),
 	"brick_buff": Color(0.6, 0.45, 0.28), "stone": Color(0.7, 0.7, 0.65), "cobbles": Color(0.38, 0.36, 0.33),
@@ -709,8 +924,8 @@ func roemer() -> Material:
 void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5);
 	ALBEDO = mix(vec3(0.07, 0.15, 0.06), vec3(0.42, 0.58, 0.26), rim);
-	ROUGHNESS = 0.05;
-	SPECULAR = 0.9;
+	ROUGHNESS = 0.09;
+	SPECULAR = 0.35;
 }
 """
 	var sm := ShaderMaterial.new()
@@ -734,9 +949,12 @@ void fragment() {
 	vec2 f = fract(p);
 	vec2 w = fwidth(p);
 	float lead = 1.0 - aband(f.x, 0.05, 0.95, w.x) * aband(f.y, 0.05, 0.95, w.y);
-	vec3 tint = vec3(0.78, 0.84, 0.8) * (0.94 + 0.1 * hash(cell));
-	vec3 c = tint;
-	float a = 0.16 + 0.06 * hash(cell + 3.0);
+	vec3 tint = vec3(0.74, 0.82, 0.76) * (0.92 + 0.12 * hash(cell));
+	float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+	float rim = 1.0 - smoothstep(0.05, 0.2, e);
+	float seed = step(0.93, hash(floor(p * 9.0))) * (1.0 - smoothstep(0.0, 0.25, length(fract(p * 9.0) - 0.5)));
+	vec3 c = tint * (1.0 - 0.3 * rim) + seed * 0.25;
+	float a = 0.16 + 0.06 * hash(cell + 3.0) + 0.22 * rim;
 	if (%s) {
 		vec2 g = UV - vec2(0.5, 0.62);
 		g.x *= 0.62;

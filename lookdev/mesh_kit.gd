@@ -133,9 +133,17 @@ static func _sp(x: float, e: float) -> float:
 ## of half-size `top` at height `h`, with `cloth` half-size, hanging with
 ## folds and pooling on the floor. Centred on the origin; the top is y = h.
 static func drape(top: Vector2, h: float, cloth: Vector2, res := 72, folds := 7.0, seed := 1) -> ArrayMesh:
+	return _grid_mesh(drape_points(top, h, cloth, res, folds, seed), true)
+
+
+## The drape's grid of points. A heavy wool carpet: it rolls over the table
+## edge on a generous radius, hangs in irregular folds that deepen towards the
+## corners (where the surplus cloth gathers into deep cones), and its weight
+## makes it pool and buckle on the floor.
+static func drape_points(top: Vector2, h: float, cloth: Vector2, res := 72, folds := 7.0, seed := 1) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var phase := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
+	var phase := [rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU]
 	var nx := res
 	var nz := int(res * cloth.y / cloth.x)
 	var pts := []
@@ -145,35 +153,84 @@ static func drape(top: Vector2, h: float, cloth: Vector2, res := 72, folds := 7.
 			var u := float(i) / nx
 			var v := float(j) / nz
 			var flat := Vector2((u * 2.0 - 1.0) * cloth.x, (v * 2.0 - 1.0) * cloth.y)
-			# Distance past the table edge, measured along the cloth.
 			var over := Vector2(maxf(absf(flat.x) - top.x, 0.0), maxf(absf(flat.y) - top.y, 0.0))
 			var d := over.length()
 			var p := Vector3(flat.x, h, flat.y)
 			if d > 0.0:
 				var edge := Vector2(clampf(flat.x, -top.x, top.x), clampf(flat.y, -top.y, top.y))
 				var dir := (flat - edge) / d
-				# Round over the edge, then hang. Folds grow with the drop.
-				var bend := 0.035
+				var bend := 0.06
 				var out := minf(d, bend * 0.7)
 				var drop := maxf(d - bend * 0.5, 0.0)
-				var along := edge.x * dir.y - edge.y * dir.x  # position along the edge
-				var corner := clampf(minf(over.x, over.y) * 6.0, 0.0, 1.0)
-				var amp := minf(drop, 0.5) * 0.07 * (1.0 + corner * 1.5)
-				var wav := sin(along * folds + phase[0]) + 0.5 * sin(along * folds * 2.3 + phase[1])
-				out += amp * (0.6 + 0.4 * wav) + corner * drop * 0.25
+				var along := edge.x * dir.y - edge.y * dir.x
+				var corner := clampf(minf(over.x, over.y) * 5.0, 0.0, 1.0)
+				# Folds: irregular (three incommensurate waves), deeper with the
+				# drop and much deeper at the corners.
+				var amp := minf(drop, 0.55) * 0.11 * (1.0 + corner * 2.5)
+				var wav := sin(along * folds + phase[0]) + 0.55 * sin(along * folds * 2.17 + phase[1]) + 0.3 * sin(along * folds * 0.53 + phase[3])
+				out += amp * (0.55 + 0.45 * wav) + corner * drop * 0.32
+				# The hem is not level: heavy cloth sags unevenly.
+				drop *= 1.0 + 0.04 * sin(along * 2.3 + phase[2])
 				p = Vector3(edge.x + dir.x * out, h - drop, edge.y + dir.y * out)
 				var side := Vector2(-dir.y, dir.x)
-				p.x += side.x * amp * 0.5 * cos(along * folds + phase[2])
-				p.z += side.y * amp * 0.5 * cos(along * folds + phase[2])
-				if p.y < 0.006:
-					# Pool on the floor: the rest of the length slides outwards.
-					var extra := 0.006 - p.y
-					p.y = 0.006 + extra * 0.02
-					p.x += dir.x * extra * 0.9
-					p.z += dir.y * extra * 0.9
+				var sw := amp * 0.6 * cos(along * folds + phase[2])
+				p.x += side.x * sw
+				p.z += side.y * sw
+				if p.y < 0.008:
+					# Pool on the floor: the rest slides outwards and buckles.
+					var extra := 0.008 - p.y
+					var buckle := absf(sin(along * folds * 0.8 + phase[1])) * minf(extra, 0.18) * 0.22
+					p.y = 0.008 + buckle + extra * 0.015
+					p.x += dir.x * extra * 0.85
+					p.z += dir.y * extra * 0.85
 			row.append(p)
 		pts.append(row)
-	return _grid_mesh(pts, true)
+	return pts
+
+
+## Knotted fringe on the two short (warp) ends of a drape: bundled warp
+## threads, each a thin strand continuing the cloth outwards, knotted at the
+## root. `pts` from drape_points.
+static func fringe(pts: Array, length := 0.06, every := 2) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nz: int = pts.size() - 1
+	var nx: int = pts[0].size() - 1
+	for end in [[0, 1], [nx, nx - 1]]:
+		for j in range(0, nz + 1, every):
+			var p0: Vector3 = pts[j][end[0]]
+			var p1: Vector3 = pts[j][end[1]]
+			var dir := (p0 - p1).normalized()
+			var jn := mini(j + 1, nz)
+			var jp := maxi(j - 1, 0)
+			var across: Vector3 = (pts[jn][end[0]] - pts[jp][end[0]]).normalized()
+			if p0.y < 0.03:
+				# Lying on the floor: strands spread flat and splay a little.
+				dir = Vector3(dir.x, 0.0, dir.z).normalized()
+			var hw := 0.0022
+			var l := length * (0.85 + 0.3 * fposmod(sin(j * 12.9898) * 43758.5, 1.0))
+			var tip := p0 + dir * l + across * 0.004 * sin(j * 1.7)
+			var a := p0 - across * hw
+			var b := p0 + across * hw
+			var c := tip - across * hw * 0.7
+			var d := tip + across * hw * 0.7
+			var up := dir.cross(across).normalized()
+			if p0.y < 0.03:
+				a.y += 0.002; b.y += 0.002; c.y += 0.002; d.y += 0.002
+			_tri(st, a, b, c, Vector2(0, 0), Vector2(1, 0), Vector2(0, 1))
+			_tri(st, b, d, c, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
+			# Knot: a short thicker band near the root.
+			var k0 := p0 + dir * 0.008
+			var k1 := p0 + dir * 0.014
+			var kw := hw * 1.8
+			var ka := k0 - across * kw + up * 0.0015
+			var kb := k0 + across * kw + up * 0.0015
+			var kc := k1 - across * kw + up * 0.0015
+			var kd := k1 + across * kw + up * 0.0015
+			_tri(st, ka, kb, kc, Vector2(0, 0), Vector2(1, 0), Vector2(0, 1))
+			_tri(st, kb, kd, kc, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
+	st.generate_normals()
+	return st.commit()
 
 
 ## A pleated hanging cloth in the XY plane facing -Z: width w, drop h from

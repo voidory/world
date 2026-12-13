@@ -252,6 +252,9 @@ func _context(be: float) -> void:
 	for k in 4:
 		var bx := -2.0 + k * 3.2
 		_bx(Vector3(bx - 0.08, -0.12, -6.2), Vector3(bx + 0.08, 0.45, -6.04), "stone", null, 0.03)  # bollards
+	_far_side()
+	_neighbour_props(-6.2, -T, be)
+	_neighbour_props(W + T, W + 6.6, be, true)
 	# Slippers left at the doorway and a broom against the wall, after
 	# Samuel van Hoogstraten's "The Slippers".
 	_mi(MeshKit.blob(Vector3(0.05, 0.03, 0.12), 0.6, 0.8, 14), Vector3(3.35, 0.03, D - 0.45), mats.get_mat("serge_red"), null, Vector3(0, 0.5, 0))
@@ -262,6 +265,147 @@ func _context(be: float) -> void:
 	room.add_child(bg)
 	_bx(Vector3(-0.012, 0.25, -0.012), Vector3(0.012, 1.45, 0.012), "oak", bg)
 	_mi(MeshKit.blob(Vector3(0.1, 0.16, 0.04), 0.8, 0.5, 14), Vector3(0, 0.15, 0), mats.get_mat("broom"), bg)
+
+
+## The far side of the canal, seen through the windows: a quay, a row of
+## lindens, and gabled house fronts in brick with white window frames and
+## stone bands, in shade against the afternoon sun.
+func _far_side() -> void:
+	_bx(Vector3(-24, -2.8, -20.4), Vector3(30, -0.3, -20.0), "brick")
+	_bx(Vector3(-24, -0.3, -20.8), Vector3(30, -0.1, -20.0), "stone")
+	_bx(Vector3(-24, -0.45, -26), Vector3(30, -0.12, -20.4), "cobbles")
+	var cols := [Color(0.42, 0.2, 0.14), Color(0.52, 0.3, 0.2), Color(0.36, 0.18, 0.13), Color(0.6, 0.45, 0.32), Color(0.45, 0.24, 0.16), Color(0.32, 0.17, 0.12), Color(0.55, 0.34, 0.24), Color(0.4, 0.22, 0.17)]
+	var x := -20.0
+	var k := 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	while x < 27.0:
+		var w := rng.randf_range(5.2, 7.6)
+		var hgt := rng.randf_range(9.5, 13.5)
+		var m := _facade_mat(cols[k % cols.size()], x, w, hgt)
+		var front := _bx(Vector3(x, -0.12, -34), Vector3(x + w, hgt, -26), "plaster")
+		front.material_override = m
+		var kind := k % 3
+		if kind == 0:
+			# Step gable.
+			for st in 4:
+				var inset := w * (0.1 + 0.1 * st)
+				var b := _bx(Vector3(x + inset, hgt + st * 1.0, -26.35), Vector3(x + w - inset, hgt + (st + 1) * 1.0, -26.0), "plaster")
+				b.material_override = m
+		else:
+			# Spout or bell gable: a triangle, cornice-topped.
+			var gh := w * (0.75 if kind == 1 else 0.6)
+			var tri := PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w * 0.5 + 0.4, gh), Vector2(w * 0.5 - 0.4, gh)])
+			var gm := _mi(MeshKit.extrude(tri, 0.35), Vector3(x, hgt, -26.175), m)
+			gm.set_meta("far", true)
+			_bx(Vector3(x + w * 0.5 - 0.55, hgt + gh, -26.4), Vector3(x + w * 0.5 + 0.55, hgt + gh + 0.12, -25.95), "stone")
+		_bx(Vector3(x - 0.02, hgt - 0.12, -26.1), Vector3(x + w + 0.02, hgt, -25.92), "stone")
+		x += w
+		k += 1
+	# Lindens along the far quay.
+	for tx in [-16.0, -9.5, -3.0, 3.5, 10.0, 16.5, 23.0]:
+		var t: float = tx + rng.randf_range(-0.8, 0.8)
+		var trunk := CylinderMesh.new()
+		trunk.top_radius = 0.16
+		trunk.bottom_radius = 0.24
+		trunk.height = 4.6
+		_mi(trunk, Vector3(t, 2.2, -21.6), mats.get_mat("bark"))
+		for c in 4:
+			var cp := Vector3(t + rng.randf_range(-1.4, 1.4), 5.6 + rng.randf_range(-0.6, 1.4), -21.6 + rng.randf_range(-1.0, 1.0))
+			var r := rng.randf_range(1.6, 2.4)
+			_mi(MeshKit.blob(Vector3(r, r * 0.85, r), 1.0, 1.0, 14), cp, mats.get_mat("leaves"))
+
+
+func _facade_mat(col: Color, x0: float, w: float, gable_y: float) -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+uniform vec3 col;
+uniform float x0;
+uniform float w;
+uniform float gable_y;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float hh(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5); }
+void fragment() {
+	float lx = wp.x - x0;
+	float y = wp.y;
+	vec3 c = col * (0.9 + 0.12 * hh(floor(vec2(lx * 4.5, y * 13.0))));
+	float fy = mod(y, 3.1);
+	float ncol = max(2.0, floor(w / 1.7));
+	float fx = fract(lx / w * ncol);
+	float win = step(abs(fx - 0.5), 0.2) * step(0.55, fy) * step(fy, 2.55);
+	if (y > gable_y) { win *= step(abs(lx / w - 0.5), 0.5 / ncol); }
+	if (y < 3.1) { win = max(win * step(0.5 / ncol * 2.0, abs(lx / w - 0.5)), step(abs(lx / w - 0.5), 0.09) * step(fy, 2.4)); }
+	float inner = step(abs(fx - 0.5), 0.17) * step(0.62, fy) * step(fy, 2.48);
+	if (y < 3.1 && abs(lx / w - 0.5) < 0.09) { inner = step(abs(lx / w - 0.5), 0.075) * step(fy, 2.33); }
+	float bars = inner * (step(abs(fx - 0.5), 0.008) + step(abs(fy - 1.75), 0.025));
+	vec3 glass = mix(vec3(0.08, 0.09, 0.1), vec3(0.3, 0.33, 0.36), smoothstep(0.6, 2.5, fy) * hh(floor(vec2(lx * 1.3, y / 3.1))));
+	c = mix(c, vec3(0.86, 0.85, 0.8), win);
+	c = mix(c, glass, inner);
+	c = mix(c, vec3(0.86, 0.85, 0.8), clamp(bars, 0.0, 1.0));
+	c = mix(c, vec3(0.74, 0.71, 0.64), step(abs(fy - 2.75), 0.07) * (1.0 - win));
+	ALBEDO = c;
+	ROUGHNESS = 0.9;
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("col", Vector3(col.r, col.g, col.b))
+	m.set_shader_parameter("x0", x0)
+	m.set_shader_parameter("w", w)
+	m.set_shader_parameter("gable_y", gable_y)
+	return m
+
+
+## Furniture in the neighbouring houses, so the build-mode cut shows lived-in
+## plots around the commission: a family room on one side, a merchant's
+## ground-floor store on the other.
+func _neighbour_props(x0: float, x1: float, be: float, store := false) -> void:
+	var g := Node3D.new()
+	room.add_child(g)
+	var cx := (x0 + x1) * 0.5
+	if not store:
+		# Table and two benches, a box bed against the party wall, a cupboard,
+		# a hearth with a hood on the outer wall, a cradle.
+		_bx(Vector3(cx - 0.8, 0.7, 2.6), Vector3(cx + 0.8, 0.75, 3.5), "oak", g, 0.01)
+		for lx in [cx - 0.7, cx + 0.62]:
+			for lz in [2.7, 3.32]:
+				_bx(Vector3(lx, 0, lz), Vector3(lx + 0.08, 0.7, lz + 0.08), "oak", g, 0.008)
+		for bz in [2.2, 3.8]:
+			_bx(Vector3(cx - 0.75, 0.4, bz), Vector3(cx + 0.75, 0.45, bz + 0.28), "oak", g, 0.008)
+			for lx in [cx - 0.65, cx + 0.6]:
+				_bx(Vector3(lx, 0, bz + 0.04), Vector3(lx + 0.05, 0.4, bz + 0.24), "oak", g, 0.006)
+		_mi(MeshKit.lathe(PackedVector2Array([Vector2(0, 0), Vector2(0.11, 0.0), Vector2(0.12, 0.012), Vector2(0.11, 0.02), Vector2(0, 0.018)]), 18), Vector3(cx, 0.75, 3.05), mats.get_mat("pewter"), g)
+		var bedx := x1 - 1.6 if x0 > 0 else x0 + 0.3
+		_bx(Vector3(bedx, 0, 5.2), Vector3(bedx + 1.3, 2.3, 6.9), "green_paint", g, 0.012)
+		_bx(Vector3(bedx + 0.2, 0.55, 6.9), Vector3(bedx + 1.1, 1.9, 6.93), "dark", g)
+		_bx(Vector3(cx + 0.4, 0, 0.4), Vector3(cx + 1.8, 1.9, 0.95), "oak", g, 0.015)
+		_bx(Vector3(cx + 0.45, 1.9, 0.35), Vector3(cx + 1.85, 2.0, 1.0), "walnut", g, 0.01)
+		var hx := x0 + 0.02 if x0 < 0 else x1 - 0.72
+		_bx(Vector3(hx, 0, 3.6), Vector3(hx + 0.7, 0.04, 5.0), "slate", g, 0.01)
+		_bx(Vector3(hx, 1.45, 3.45), Vector3(hx + 0.75, 1.6, 5.15), "oak", g, 0.012)
+		_mi(MeshKit.blob(Vector3(0.3, 0.12, 0.45), 1.0, 1.0, 14), Vector3(cx - 1.2, 0.2, 5.6), mats.get_mat("walnut"), g)
+		_mi(MeshKit.blob(Vector3(0.24, 0.05, 0.38), 1.0, 1.0, 14), Vector3(cx - 1.2, 0.3, 5.6), mats.get_mat("linen"), g)
+	else:
+		# A store: casks on their sides, sacks, crates, a counter and scales.
+		var cask := [Vector2(0, -0.42), Vector2(0.24, -0.42), Vector2(0.29, -0.2), Vector2(0.3, 0.0), Vector2(0.29, 0.2), Vector2(0.24, 0.42), Vector2(0, 0.42)]
+		for k in 5:
+			var p := Vector3(cx - 1.6 + (k % 3) * 0.64, 0.3 + (k / 3) * 0.55, 5.6 - (k / 3) * 0.0)
+			if k >= 3:
+				p.x += 0.32
+			_lathe(cask, p, "oak", g, 18, Vector3(PI * 0.5, 0, 0))
+		for k in 6:
+			var sp := Vector3(cx + 0.7 + (k % 3) * 0.48, 0.24, 1.5 + (k / 3) * 0.55)
+			_mi(MeshKit.blob(Vector3(0.22, 0.26, 0.2), 0.8, 0.9, 14), sp, mats.get_mat("linen"), g, Vector3(0, k * 0.7, 0.1 * (k % 2)))
+		for k in 3:
+			var c0 := Vector3(cx - 1.9, 0.0 + k * 0.42, 1.0)
+			if k == 2:
+				c0 += Vector3(0.15, 0, 0.1)
+			_bx(c0, c0 + Vector3(0.7, 0.42, 0.55), "wood", g, 0.01)
+		_bx(Vector3(cx - 0.3, 0, 3.2), Vector3(cx + 1.9, 0.95, 3.8), "oak", g, 0.015)
+		_mi(MeshKit.tube(PackedVector3Array([Vector3(0, 0.95, 0), Vector3(0, 1.4, 0)]), 0.012), Vector3(cx + 0.9, 0, 3.5), mats.get_mat("brass"), g)
+		_bx(Vector3(cx + 0.65, 1.39, 3.49), Vector3(cx + 1.15, 1.41, 3.51), "brass", g)
 
 
 ## Beamed ceiling: main beams (moerbalken) across the room on carved corbels
@@ -278,18 +422,20 @@ func _ceiling(z0: float, z1: float, beams: Array) -> void:
 			g.position = Vector3(side, post_top, z)
 			g.rotation.y = 0.0 if side == 0.0 else PI
 			room.add_child(g)
-			# Profile in (out from the wall, height): post, then an ogee bracket.
-			var poly := PackedVector2Array([Vector2(0, -0.8), Vector2(0.08, -0.8), Vector2(0.08, -0.46)])
-			for k in 9:
-				var a := PI * 0.5 * k / 8.0
-				# Ogee: a hollow then a small roll under the beam.
-				var out := 0.08 + 0.26 * (1.0 - cos(a)) - 0.025 * sin(a * 2.0)
-				poly.append(Vector2(out, -0.46 + 0.42 * sin(a)))
-			poly.append(Vector2(0.36, -0.04))
-			poly.append(Vector2(0.36, 0.0))
+			# Sleutelstuk: a modest curved bracket under the beam end, standing
+			# on a short wall post (muurstijl). Profile in (out from the wall,
+			# height): the post, a small roll, then an S-curve (ogee) that
+			# reaches 0.22 m out to the beam's soffit.
+			var poly := PackedVector2Array([Vector2(0, -0.62), Vector2(0.065, -0.62), Vector2(0.065, -0.36), Vector2(0.085, -0.345), Vector2(0.085, -0.33)])
+			for k in 11:
+				var t := float(k) / 10.0
+				var out := 0.085 + 0.135 * (0.5 - 0.5 * cos(PI * t))
+				poly.append(Vector2(out, -0.33 + 0.29 * t))
+			poly.append(Vector2(0.235, -0.04))
+			poly.append(Vector2(0.235, 0.0))
 			poly.append(Vector2(0.0, 0.0))
-			_mi(MeshKit.extrude(poly, bw * 0.8), Vector3.ZERO, mats.get_mat("wood"), g)
-			_lathe([Vector2(0, -0.07), Vector2(0.025, -0.055), Vector2(0.035, -0.03), Vector2(0.028, 0), Vector2(0, 0)], Vector3(0.04, -0.8, 0), "wood", g, 12)
+			_mi(MeshKit.extrude(poly, 0.15), Vector3.ZERO, mats.get_mat("wood"), g)
+			_lathe([Vector2(0, -0.06), Vector2(0.018, -0.05), Vector2(0.026, -0.028), Vector2(0.02, 0), Vector2(0, 0)], Vector3(0.033, -0.62, 0), "wood", g, 12)
 	# Joists run front to back between the beams and the end walls.
 	var edges: Array[float] = [z0]
 	for bz in beams:
@@ -406,6 +552,14 @@ void fragment() {
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
 
+## An ebony ripple moulding framing a panel: four bevelled strips.
+func _frame(g: Node3D, x0: float, x1: float, y0: float, y1: float, z: float, w: float, proud: float) -> void:
+	_bx(Vector3(x0 - w, y0 - w, z), Vector3(x1 + w, y0, z + proud), "ebony", g, 0.006)
+	_bx(Vector3(x0 - w, y1, z), Vector3(x1 + w, y1 + w, z + proud), "ebony", g, 0.006)
+	_bx(Vector3(x0 - w, y0, z), Vector3(x0, y1, z + proud), "ebony", g, 0.006)
+	_bx(Vector3(x1, y0, z), Vector3(x1 + w, y1, z + proud), "ebony", g, 0.006)
+
+
 func _shutter(parent: Node3D, w: float, h: float) -> void:
 	var x0 := minf(0.0, w)
 	var x1 := maxf(0.0, w)
@@ -507,12 +661,22 @@ func _fireplace() -> void:
 		_bx(Vector3(xw - depth + 0.08, 0.03, zz - 0.06), Vector3(xw, mh, zz + 0.06), "plaster", g)
 		var tz0 := zz + 0.06 if zz < zc else zz - 0.072
 		_bx(Vector3(xw - depth + 0.08, 0.03, tz0), Vector3(xw, mh - 0.05, tz0 + 0.012), "delft_fig", g)
-	# Tiled back and the fireback.
-	_bx(Vector3(xw - 0.012, 0.03, z0 + 0.14), Vector3(xw, mh - 0.05, z1 - 0.14), "delft_fig", g)
-	var fb := QuadMesh.new()
-	fb.size = Vector2(1.04, 0.87)
-	_bx(Vector3(xw - 0.03, 0.03, zc - 0.52), Vector3(xw - 0.012, 0.9, zc + 0.52), "iron", g)
-	_mi(fb, Vector3(xw - 0.032, 0.03 + 0.435, zc), mats.get_mat("fireback"), g, Vector3(0, -PI * 0.5, 0))
+	# The back of the opening: small bricks, sooted black towards the top,
+	# with a cast-iron fireback (arched, in relief) standing against it.
+	_bx(Vector3(xw - 0.02, 0.03, z0 + 0.14), Vector3(xw, mh - 0.05, z1 - 0.14), "firebrick", g)
+	var fbp := PackedVector2Array([Vector2(-0.52, 0.0), Vector2(0.52, 0.0), Vector2(0.52, 0.6)])
+	for k in 13:
+		var t := PI * k / 12.0
+		fbp.append(Vector2(0.52 * cos(t), 0.6 + 0.24 * sin(t)))
+	fbp.append(Vector2(-0.52, 0.6))
+	_mi(MeshKit.extrude(fbp, 0.025), Vector3(xw - 0.035, 0.03, zc), mats.get_mat("fireback"), g, Vector3(0, -PI * 0.5, 0))
+	# Soot creeping up the tiled cheeks and the underside of the mantel.
+	for z in [z0 + 0.14, z1 - 0.14]:
+		var zz: float = z
+		var sq := QuadMesh.new()
+		sq.size = Vector2(depth - 0.1, 0.5)
+		var sm := _mi(sq, Vector3(xw - depth * 0.5 + 0.03, mh - 0.3, zz + (0.015 if zz < zc else -0.015)), _soot_mat(), g, Vector3(0, 0.0 if zz < zc else PI, 0))
+		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Columns.
 	var col := [Vector2(0, 0.05), Vector2(0.085, 0.05), Vector2(0.085, 0.08), Vector2(0.072, 0.1), Vector2(0.068, 0.13),
 		Vector2(0.066, 0.5), Vector2(0.062, 1.0), Vector2(0.056, 1.3), Vector2(0.056, 1.32), Vector2(0.074, 1.35),
@@ -554,24 +718,43 @@ func _fireplace() -> void:
 		Vector2(0.028, 0.24), Vector2(0.032, 0.29), Vector2(0.018, 0.33), Vector2(0.014, 0.36), Vector2(0, 0.37)]
 	for z in [zc - 0.32, zc + 0.32]:
 		var zz: float = z
-		_bx(Vector3(xw - depth + 0.02, 0.1, zz - 0.012), Vector3(xw - 0.08, 0.125, zz + 0.012), "iron", g)
-		_bx(Vector3(xw - 0.1, 0.03, zz - 0.012), Vector3(xw - 0.08, 0.12, zz + 0.012), "iron", g)
-		_lathe(dog, Vector3(xw - depth + 0.02, 0.03, zz), "iron", g, 12)
-		_mi(MeshKit.blob(Vector3(0.04, 0.04, 0.04)), Vector3(xw - depth + 0.02, 0.43, zz), mats.get_mat("brass"), g)
+		var fx := xw - depth + 0.1
+		_bx(Vector3(fx, 0.1, zz - 0.011), Vector3(xw - 0.08, 0.122, zz + 0.011), "iron", g)
+		_bx(Vector3(xw - 0.1, 0.03, zz - 0.011), Vector3(xw - 0.08, 0.12, zz + 0.011), "iron", g)
+		_lathe(dog, Vector3(fx, 0.03, zz), "iron", g, 12, Vector3.ZERO, Vector3(0.85, 0.82, 0.85))
+		_mi(MeshKit.blob(Vector3(0.032, 0.032, 0.032)), Vector3(fx, 0.03 + 0.37 * 0.82 + 0.028, zz), mats.get_mat("brass"), g)
 	var logm := CylinderMesh.new()
 	logm.top_radius = 0.055
 	logm.bottom_radius = 0.06
 	logm.height = 0.85
+	# Two charred logs on the andirons, a split one fallen into the ash.
 	for k in 2:
-		_mi(logm, Vector3(xw - 0.3 - k * 0.14, 0.18 + k * 0.03, zc + k * 0.04), mats.get_mat("bark"), g, Vector3(PI * 0.5, 0.0, 0.0))
-	# Ash bed.
-	_mi(MeshKit.blob(Vector3(0.3, 0.02, 0.45), 1.0, 1.0, 16), Vector3(xw - 0.3, 0.03, zc), mats.get_mat("stone"), g)
+		_mi(logm, Vector3(xw - 0.24 - k * 0.15, 0.178 + k * 0.012, zc + k * 0.05), mats.get_mat("bark"), g, Vector3(PI * 0.5, 0.0, 0.07 * k))
+	var small := CylinderMesh.new()
+	small.top_radius = 0.032
+	small.bottom_radius = 0.04
+	small.height = 0.5
+	_mi(small, Vector3(xw - 0.3, 0.07, zc - 0.05), mats.get_mat("bark"), g, Vector3(PI * 0.5, 0.0, 0.0), Vector3.ONE)
+	g.get_child(g.get_child_count() - 1).rotation = Vector3(PI * 0.5, 0.35, 0.0)
+	# Ash bed, with a few coals still glowing under it by day.
+	_mi(MeshKit.blob(Vector3(0.3, 0.025, 0.46), 1.0, 1.0, 20), Vector3(xw - 0.3, 0.03, zc), mats.get_mat("ash"), g)
+	for k in 5:
+		var cp := Vector3(xw - 0.22 - fposmod(k * 0.37, 0.2), 0.045, zc - 0.2 + k * 0.1)
+		_mi(MeshKit.blob(Vector3(0.025, 0.014, 0.02), 0.7, 1.0, 10), cp, mats.get_mat("ember"), g, Vector3(0, k * 1.3, 0))
 	var embers := _mi(MeshKit.blob(Vector3(0.24, 0.05, 0.38), 0.7, 1.0, 18), Vector3(xw - 0.3, 0.05, zc), mats.get_mat("ember"), g)
 	night_only.append(embers)
-	for k in 5:
+	# Flames in two layers: broad orange tongues behind, small bright ones
+	# in front licking the logs; every billboard has its own shape.
+	var frng := RandomNumberGenerator.new()
+	frng.seed = 7
+	for k in 11:
+		var inner := k >= 7
 		var fq := QuadMesh.new()
-		fq.size = Vector2(0.26, 0.36 - absf(k - 2.0) * 0.05)
-		var f := _mi(fq, Vector3(xw - 0.32 - (k % 2) * 0.06, 0.2 + fq.size.y * 0.5, zc - 0.24 + k * 0.12), _fire_mat(k), g)
+		var hgt := frng.randf_range(0.22, 0.46) if not inner else frng.randf_range(0.12, 0.22)
+		fq.size = Vector2(hgt * frng.randf_range(0.55, 0.85), hgt)
+		var fz := zc + frng.randf_range(-0.3, 0.3)
+		var fxp := xw - 0.3 - frng.randf_range(0.0, 0.12) - (0.06 if inner else 0.0)
+		var f := _mi(fq, Vector3(fxp, 0.17 + hgt * 0.5, fz), _fire_mat(k, inner), g)
 		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		night_only.append(f)
 	var fl := OmniLight3D.new()
@@ -642,33 +825,51 @@ func _kast() -> void:
 		_mi(MeshKit.blob(Vector3(0.08, 0.065, 0.08), 0.8, 1.0, 16), Vector3(c.x, 0.065, c.y), mats.get_mat("walnut"), g)
 	_bx(Vector3(-hw - 0.04, 0.12, 0.0), Vector3(hw + 0.04, 0.3, dp + 0.04), "oak", g, 0.015)
 	_bx(Vector3(-hw - 0.06, 0.28, 0.0), Vector3(hw + 0.06, 0.33, dp + 0.06), "oak", g, 0.015)
-	# Drawer zone with two flat cushions and ring pulls.
+	# Drawer zone: two drawers, each a low walnut cushion in an ebony
+	# ripple moulding, with a brass drop pull.
 	_bx(Vector3(-hw, 0.33, 0.0), Vector3(hw, 0.62, dp), "oak", g, 0.01)
 	for s in [-1.0, 1.0]:
 		var cx: float = s * hw * 0.5
-		_mi(MeshKit.blob(Vector3(0.42, 0.1, 0.03), 0.35, 0.3, 24), Vector3(cx, 0.475, dp), mats.get_mat("ebony"), g)
-		_mi(MeshKit.tube(PackedVector3Array([Vector3(-0.025, 0, 0), Vector3(-0.02, -0.025, 0.004), Vector3(0, -0.035, 0.006), Vector3(0.02, -0.025, 0.004), Vector3(0.025, 0, 0)]), 0.003), Vector3(cx, 0.48, dp + 0.035), mats.get_mat("brass"), g)
+		_bx(Vector3(cx - hw * 0.5 + 0.05, 0.36, dp), Vector3(cx + hw * 0.5 - 0.05, 0.59, dp + 0.012), "oak", g, 0.006)
+		_frame(g, cx - 0.36, cx + 0.36, 0.405, 0.545, dp + 0.012, 0.022, 0.016)
+		_mi(MeshKit.blob(Vector3(0.355, 0.068, 0.026), 0.35, 0.3, 28), Vector3(cx, 0.475, dp + 0.012), mats.get_mat("walnut"), g)
+		_mi(MeshKit.tube(PackedVector3Array([Vector3(-0.025, 0, 0), Vector3(-0.02, -0.025, 0.004), Vector3(0, -0.035, 0.006), Vector3(0.02, -0.025, 0.004), Vector3(0.025, 0, 0)]), 0.003), Vector3(cx, 0.48, dp + 0.045), mats.get_mat("brass"), g)
+		_mi(MeshKit.blob(Vector3(0.012, 0.012, 0.006)), Vector3(cx, 0.483, dp + 0.04), mats.get_mat("brass"), g)
 	_bx(Vector3(-hw - 0.03, 0.62, 0.0), Vector3(hw + 0.03, 0.67, dp + 0.03), "oak", g, 0.012)
-	# Door zone: stiles with narrow cushions, two doors with large cushions.
+	# Door zone: the cushions ("kussens") that give the cupboard its name:
+	# a big bulging walnut panel on each door, framed in ebony, and tall
+	# narrow cushions on the three stiles.
 	_bx(Vector3(-hw, 0.67, 0.0), Vector3(hw, 1.86, dp), "oak", g, 0.01)
 	var door_w := (w - 0.36) * 0.5
 	for s in [-1.0, 1.0]:
 		var cx: float = s * (0.06 + door_w * 0.5)
 		_bx(Vector3(cx - door_w * 0.5, 0.71, dp), Vector3(cx + door_w * 0.5, 1.82, dp + 0.02), "oak", g, 0.012)
-		_bx(Vector3(cx - door_w * 0.5 + 0.06, 0.77, dp + 0.02), Vector3(cx + door_w * 0.5 - 0.06, 1.76, dp + 0.032), "walnut", g, 0.008)
-		_mi(MeshKit.blob(Vector3(door_w * 0.5 - 0.1, 0.44, 0.045), 0.3, 0.3, 28), Vector3(cx, 1.265, dp + 0.032), mats.get_mat("walnut"), g)
-		# Keyhole escutcheon.
-		_mi(MeshKit.blob(Vector3(0.016, 0.028, 0.004), 1.0, 1.0, 10), Vector3(cx - s * (door_w * 0.5 - 0.05), 1.24, dp + 0.022), mats.get_mat("brass"), g)
-	for cx in [-hw + 0.09, 0.0, hw - 0.09]:
+		var cw := door_w * 0.5 - 0.1
+		_frame(g, cx - cw - 0.012, cx + cw + 0.012, 1.265 - 0.452, 1.265 + 0.452, dp + 0.02, 0.03, 0.022)
+		_mi(MeshKit.blob(Vector3(cw, 0.44, 0.055), 0.32, 0.3, 32), Vector3(cx, 1.265, dp + 0.02), mats.get_mat("walnut"), g)
+		# Keyhole escutcheon on the meeting stile side.
+		_mi(MeshKit.blob(Vector3(0.016, 0.028, 0.004), 1.0, 1.0, 10), Vector3(cx - s * (door_w * 0.5 - 0.035), 1.24, dp + 0.022), mats.get_mat("brass"), g)
+	for cx in [-hw + 0.06, 0.0, hw - 0.06]:
 		var x: float = cx
-		_mi(MeshKit.blob(Vector3(0.04, 0.42, 0.03), 0.3, 0.3, 16), Vector3(x, 1.265, dp + 0.015), mats.get_mat("ebony"), g)
-	# Cornice: architrave, a frieze with a long cushion, a deep crown.
+		_frame(g, x - 0.03, x + 0.03, 0.83, 1.7, dp, 0.016, 0.014)
+		_mi(MeshKit.blob(Vector3(0.028, 0.43, 0.024), 0.3, 0.3, 16), Vector3(x, 1.265, dp), mats.get_mat("walnut"), g)
+	# Cornice: architrave, a frieze with a long cushion, then a deep cove and
+	# a projecting top: the heavy crown these cupboards are known for.
 	_bx(Vector3(-hw - 0.03, 1.86, 0.0), Vector3(hw + 0.03, 1.93, dp + 0.03), "oak", g, 0.012)
-	_bx(Vector3(-hw - 0.01, 1.93, 0.0), Vector3(hw + 0.01, 2.08, dp + 0.01), "oak", g, 0.008)
-	_mi(MeshKit.blob(Vector3(hw - 0.12, 0.055, 0.03), 0.3, 0.25, 28), Vector3(0, 2.005, dp + 0.01), mats.get_mat("ebony"), g)
-	_bx(Vector3(-hw - 0.06, 2.08, 0.0), Vector3(hw + 0.06, 2.13, dp + 0.06), "oak", g, 0.015)
-	_bx(Vector3(-hw - 0.1, 2.13, 0.0), Vector3(hw + 0.1, 2.21, dp + 0.1), "oak", g, 0.02)
-	_bx(Vector3(-hw - 0.13, 2.21, 0.0), Vector3(hw + 0.13, 2.26, dp + 0.13), "walnut", g, 0.015)
+	_bx(Vector3(-hw - 0.01, 1.93, 0.0), Vector3(hw + 0.01, 2.1, dp + 0.01), "oak", g, 0.008)
+	_frame(g, -hw + 0.14, hw - 0.14, 1.965, 2.065, dp + 0.01, 0.018, 0.014)
+	_mi(MeshKit.blob(Vector3(hw - 0.14, 0.05, 0.03), 0.3, 0.25, 32), Vector3(0, 2.015, dp + 0.01), mats.get_mat("walnut"), g)
+	_bx(Vector3(-hw - 0.05, 2.1, 0.0), Vector3(hw + 0.05, 2.14, dp + 0.05), "oak", g, 0.012)
+	var cove := PackedVector2Array([Vector2(0, 0)])
+	for k in 9:
+		var t := PI * 0.5 * k / 8.0
+		cove.append(Vector2(0.13 * (1.0 - cos(t)), 0.11 * sin(t)))
+	cove.append(Vector2(0, 0.11))
+	_mi(MeshKit.extrude(cove, w + 0.1 + 0.26), Vector3(0, 2.14, dp + 0.05), mats.get_mat("oak"), g, Vector3(0, -PI * 0.5, 0))
+	for s in [-1.0, 1.0]:
+		_mi(MeshKit.extrude(cove, dp + 0.05), Vector3(s * (hw + 0.05), 2.14, (dp + 0.05) * 0.5), mats.get_mat("oak"), g, Vector3(0, 0.0 if s > 0 else PI, 0))
+	_bx(Vector3(-hw - 0.2, 2.25, 0.0), Vector3(hw + 0.2, 2.31, dp + 0.2), "walnut", g, 0.015)
+	_bx(Vector3(-hw - 0.17, 2.31, 0.0), Vector3(hw + 0.17, 2.33, dp + 0.17), "oak", g, 0.008)
 	# Garniture: three covered jars and two beakers (Chinese porcelain).
 	var jar := [Vector2(0, 0), Vector2(0.06, 0), Vector2(0.062, 0.01), Vector2(0.055, 0.02), Vector2(0.075, 0.06),
 		Vector2(0.11, 0.16), Vector2(0.12, 0.22), Vector2(0.105, 0.3), Vector2(0.07, 0.34), Vector2(0.055, 0.35),
@@ -681,7 +882,7 @@ func _kast() -> void:
 	for i in 5:
 		var prof: Array = jar if i % 2 == 0 else beaker
 		var sc := 1.0 if i == 2 else (0.88 if i % 2 == 0 else 0.95)
-		_lathe(prof, Vector3(xs[i], 2.26, dp * 0.5), "porcelain", g, 24, Vector3(0, i * 0.7, 0), Vector3(sc, sc, sc))
+		_lathe(prof, Vector3(xs[i], 2.33, dp * 0.5), "porcelain", g, 24, Vector3(0, i * 0.7, 0), Vector3(sc, sc, sc))
 
 
 ## A table with bulbous turned legs, covered by a Turkish carpet that falls in
@@ -707,8 +908,10 @@ func _table() -> void:
 	_bx(Vector3(-tw * 0.5 + 0.06, th - 0.15, -td * 0.5 + 0.06), Vector3(tw * 0.5 - 0.06, th - 0.04, td * 0.5 - 0.06), "oak", g, 0.01)
 	_bx(Vector3(-tw * 0.5, th - 0.04, -td * 0.5), Vector3(tw * 0.5, th, td * 0.5), "oak", g, 0.012)
 	# The carpet: lies on the top, hangs in folds, touches the floor.
-	var drape := MeshKit.drape(Vector2(tw * 0.5, td * 0.5), th + 0.004, Vector2(tw * 0.5 + 0.62, td * 0.5 + 0.56), 80, 9.0, 3)
-	var dm := _mi(drape, Vector3.ZERO, mats.get_mat("carpet"), g)
+	var dpts := MeshKit.drape_points(Vector2(tw * 0.5, td * 0.5), th + 0.004, Vector2(tw * 0.5 + 0.62, td * 0.5 + 0.56), 160, 8.0, 3)
+	var dm := _mi(MeshKit._grid_mesh(dpts, true), Vector3.ZERO, mats.get_mat("carpet"), g)
+	# Knotted warp fringe on the two short ends.
+	_mi(MeshKit.fringe(dpts, 0.065, 1), Vector3.ZERO, mats.get_mat("linen"), g)
 	# A linen napkin with a pewter plate, a lemon peeled in a spiral, a
 	# knife; a roemer of white wine; a pewter jug; a letter; a candlestick.
 	var top := th + 0.006
@@ -718,6 +921,7 @@ func _table() -> void:
 	var plate := [Vector2(0, 0), Vector2(0.085, 0), Vector2(0.095, 0.008), Vector2(0.125, 0.014), Vector2(0.135, 0.018),
 		Vector2(0.13, 0.02), Vector2(0.1, 0.013), Vector2(0.085, 0.009), Vector2(0, 0.009)]
 	_lathe(plate, Vector3(-0.2, top + 0.006, 0.2), "pewter", g, 28)
+	_contact(g, Vector3(-0.2, top, 0.2), 0.15)
 	var lemon_pos := Vector3(-0.22, top + 0.05, 0.19)
 	_mi(MeshKit.blob(Vector3(0.045, 0.035, 0.035), 1.0, 1.0, 20, 0.35), lemon_pos, mats.get_mat("lemon"), g, Vector3(0, 0.6, 0.15))
 	_mi(MeshKit.blob(Vector3(0.03, 0.034, 0.034), 1.0, 1.0, 16), lemon_pos + Vector3(0.025, -0.002, 0.018), mats.get_mat("pith"), g, Vector3(0, 0.6, 0.15))
@@ -745,6 +949,7 @@ func _table() -> void:
 		Vector2(0.042, 0.165), Vector2(0.042, 0.135), Vector2(0.033, 0.105), Vector2(0.02, 0.088), Vector2(0, 0.088)]
 	var rp := Vector3(0.12, top, 0.05)
 	_mi(MeshKit.lathe(PackedVector2Array(roemer), 24), rp, mats.roemer(), g)
+	_contact(g, rp, 0.05)
 	var wine := CylinderMesh.new()
 	wine.top_radius = 0.039
 	wine.bottom_radius = 0.03
@@ -763,13 +968,21 @@ func _table() -> void:
 		Vector2(0.052, 0.24), Vector2(0.04, 0.255), Vector2(0.015, 0.262), Vector2(0, 0.265)]
 	var jp := Vector3(0.38, top, -0.12)
 	_lathe(jug, jp, "pewter", g, 24)
+	_contact(g, jp, 0.08)
 	_mi(MeshKit.tube(PackedVector3Array([Vector3(0.05, 0.225, 0), Vector3(0.1, 0.215, 0), Vector3(0.115, 0.17, 0), Vector3(0.1, 0.1, 0), Vector3(0.07, 0.065, 0)]), 0.009), jp, mats.get_mat("pewter"), g)
 	_mi(MeshKit.blob(Vector3(0.012, 0.014, 0.012)), jp + Vector3(0.055, 0.268, 0), mats.get_mat("pewter"), g)
 	# Delft dish with a bread roll; a letter with a red seal.
 	var dish := [Vector2(0, 0), Vector2(0.07, 0), Vector2(0.08, 0.01), Vector2(0.15, 0.025), Vector2(0.155, 0.03), Vector2(0.148, 0.03),
 		Vector2(0.08, 0.015), Vector2(0, 0.014)]
 	_lathe(dish, Vector3(0.36, top, 0.2), "porcelain", g, 28)
-	_mi(MeshKit.blob(Vector3(0.06, 0.035, 0.045), 0.8, 0.9, 18), Vector3(0.36, top + 0.045, 0.2), mats.get_mat("bread"), g, Vector3(0, 0.4, 0))
+	_contact(g, Vector3(0.36, top, 0.2), 0.17)
+	# A round loaf with a slashed top showing the crumb, and a piece torn off.
+	var loaf := Vector3(0.36, top + 0.045, 0.2)
+	_mi(MeshKit.blob(Vector3(0.06, 0.035, 0.045), 0.8, 0.9, 20), loaf, mats.get_mat("bread"), g, Vector3(0, 0.4, 0))
+	_mi(MeshKit.blob(Vector3(0.042, 0.006, 0.007), 1.0, 1.0, 12), loaf + Vector3(0.0, 0.031, 0.0), mats.get_mat("crumb"), g, Vector3(0, 0.4, 0.06))
+	var piece := Vector3(0.3, top + 0.028, 0.29)
+	_mi(MeshKit.blob(Vector3(0.026, 0.016, 0.02), 0.8, 0.9, 14), piece, mats.get_mat("bread"), g, Vector3(0.2, 1.1, 0.3))
+	_mi(MeshKit.blob(Vector3(0.022, 0.004, 0.017), 1.0, 1.0, 12), piece + Vector3(0.002, 0.012, 0.0), mats.get_mat("crumb"), g, Vector3(0.2, 1.1, 0.3))
 	_mi(MeshKit.pleats(0.15, 0.1, 0.002, 0.5, 0.0, 0.0, 12), Vector3(-0.02, top + 0.003, -0.2), mats.get_mat("paper"), g, Vector3(PI * 0.5, 0.35, 0))
 	_mi(MeshKit.blob(Vector3(0.009, 0.003, 0.009), 1.0, 1.0, 10), Vector3(0.055, top + 0.005, -0.25), mats.get_mat("serge_red"), g)
 	# Candlestick.
@@ -778,6 +991,7 @@ func _table() -> void:
 		Vector2(0.016, 0.19), Vector2(0.028, 0.2), Vector2(0.028, 0.215), Vector2(0.016, 0.215), Vector2(0, 0.21)]
 	var sp := Vector3(0.55, top, -0.3)
 	_lathe(stick, sp, "brass", g, 20)
+	_contact(g, sp, 0.09)
 	var candle := CylinderMesh.new()
 	candle.top_radius = 0.011
 	candle.bottom_radius = 0.012
@@ -790,36 +1004,118 @@ func _table() -> void:
 
 ## Hearth flames: additive billboards with a tongue shape cut from noise,
 ## yellow at the root, orange to red at the tips.
-func _fire_mat(seed: int) -> Material:
+func _fire_mat(seed: int, inner := false) -> Material:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
 render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform float seed = 0.0;
+uniform float inner = 0.0;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 13.1) * 43758.5); }
 float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+float fb(vec2 p) { return 0.55 * n(p) + 0.3 * n(p * 2.1 + 1.7) + 0.15 * n(p * 4.3 + 3.1); }
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 }
 void fragment() {
 	float y = 1.0 - UV.y;
-	float w = n(vec2(UV.x * 3.0, y * 3.0)) * 0.5 + n(vec2(UV.x * 7.0, y * 6.0)) * 0.25;
-	float x = (UV.x - 0.5) * 2.0 + (w - 0.35) * 0.9 * y;
-	float width = pow(max(1.0 - y, 0.0), 0.65) * (0.6 + 0.5 * w) * smoothstep(-0.1, 0.25, y) + 0.002;
-	float shape = 1.0 - smoothstep(width * 0.45, width, abs(x));
-	shape *= smoothstep(0.0, 0.1, y) * (1.0 - smoothstep(0.8, 0.98, y));
-	float core = 1.0 - smoothstep(width * 0.1, width * 0.5, abs(x));
-	vec3 col = mix(vec3(0.9, 0.18, 0.02), vec3(1.0, 0.55, 0.12), shape);
-	col = mix(col, vec3(1.0, 0.85, 0.5), core * (1.0 - y));
-	ALBEDO = col * 1.15;
-	ALPHA = clamp(shape * 1.3, 0.0, 1.0);
+	// Warp sideways more the higher the flame goes: tongues lean and twist.
+	float x = (UV.x - 0.5) * 2.0 + (fb(vec2(UV.x * 2.0, y * 2.5 - seed)) - 0.5) * 1.4 * y;
+	float body = 1.0 - smoothstep(0.35, 1.0, abs(x) / max(1.0 - y * 0.85, 0.05));
+	// Tongues: the noise eats the flame from the top, splitting it into tips.
+	float tear = fb(vec2(x * 2.2 + seed, y * 3.0 - seed * 0.7));
+	float shape = body * smoothstep(y * 0.95 - 0.05, y * 0.95 + 0.2, tear + 0.35 * (1.0 - y));
+	shape *= smoothstep(0.0, 0.08, y);
+	float core = (1.0 - smoothstep(0.0, 0.5, abs(x))) * (1.0 - smoothstep(0.1, 0.55, y));
+	vec3 col = mix(vec3(0.75, 0.12, 0.02), vec3(1.0, 0.5, 0.1), smoothstep(0.1, 0.6, shape));
+	col = mix(col, vec3(1.0, 0.86, 0.5), core * (0.6 + 0.4 * inner));
+	ALBEDO = col * (1.0 + 0.2 * inner);
+	ALPHA = clamp(shape * 1.6, 0.0, 1.0) * (0.85 + 0.15 * inner);
 }
 """
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	sm.set_shader_parameter("seed", float(seed) * 1.37)
+	sm.set_shader_parameter("inner", 1.0 if inner else 0.0)
 	return sm
+
+
+## A soft contact shadow under a small object standing on cloth: screen-space
+## AO is too coarse at this scale, and without it plates look pasted on.
+var _contact_mat: ShaderMaterial
+func _contact(parent: Node3D, pos: Vector3, radius: float) -> void:
+	if _contact_mat == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode blend_mul, unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+void fragment() {
+	float r = length(UV - 0.5) * 2.0;
+	ALBEDO = vec3(mix(0.45, 1.0, smoothstep(0.35, 1.0, r)));
+}
+"""
+		_contact_mat = ShaderMaterial.new()
+		_contact_mat.shader = sh
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(radius * 2.0, radius * 2.0)
+	var m := _mi(pm, pos + Vector3(0, -0.0005, 0), _contact_mat, parent)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## A maid in the toy style: a turned wooden doll's body, dressed as de Hooch
+## dresses his servants: red wool skirt, black jak, white apron, collar and
+## cap. She carries a pewter jug. About 1.62 m tall.
+func _figure(pos: Vector3, rot_y: float) -> Node3D:
+	var g := _group("maid", pos, rot_y)
+	var skirt := [Vector2(0, 0.0), Vector2(0.29, 0.0), Vector2(0.3, 0.02), Vector2(0.285, 0.2), Vector2(0.25, 0.5), Vector2(0.2, 0.8), Vector2(0.165, 0.94), Vector2(0.15, 0.97), Vector2(0, 0.97)]
+	_lathe(skirt, Vector3.ZERO, "wool_red", g, 28)
+	# Skirt folds: shallow vertical ridges.
+	for k in 10:
+		var a := TAU * k / 10.0 + 0.2
+		var ridge := MeshKit.tube(PackedVector3Array([Vector3(cos(a) * 0.288, 0.04, sin(a) * 0.288), Vector3(cos(a) * 0.245, 0.5, sin(a) * 0.245), Vector3(cos(a) * 0.17, 0.92, sin(a) * 0.17)]), 0.018)
+		_mi(ridge, Vector3.ZERO, mats.get_mat("wool_red"), g)
+	var apron := [Vector2(0.322, 0.07), Vector2(0.285, 0.48), Vector2(0.232, 0.8), Vector2(0.185, 0.95)]
+	_lathe(apron, Vector3.ZERO, "linen", g, 14, Vector3(0, 0.95 - PI * 0.5, 0))
+	g.get_child(g.get_child_count() - 1).mesh = MeshKit.lathe(PackedVector2Array(apron), 14, 1.9)
+	var bodice := [Vector2(0, 0.93), Vector2(0.14, 0.93), Vector2(0.135, 1.02), Vector2(0.15, 1.15), Vector2(0.155, 1.25), Vector2(0.14, 1.33), Vector2(0.09, 1.38), Vector2(0.05, 1.41), Vector2(0, 1.41)]
+	_lathe(bodice, Vector3.ZERO, "wool_black", g, 24, Vector3.ZERO, Vector3(1.0, 1.0, 0.78))
+	var collar := [Vector2(0.045, 1.43), Vector2(0.11, 1.38), Vector2(0.17, 1.31), Vector2(0.185, 1.27), Vector2(0.0, 1.27)]
+	_lathe(collar, Vector3.ZERO, "linen", g, 24, Vector3.ZERO, Vector3(1.0, 1.0, 0.8))
+	_lathe([Vector2(0, 1.4), Vector2(0.04, 1.4), Vector2(0.04, 1.47), Vector2(0, 1.47)], Vector3.ZERO, "skin", g, 12)
+	_mi(MeshKit.blob(Vector3(0.072, 0.095, 0.082), 1.0, 1.0, 20), Vector3(0, 1.535, 0.008), mats.get_mat("skin"), g)
+	_mi(MeshKit.blob(Vector3(0.082, 0.078, 0.088), 1.0, 1.0, 20), Vector3(0, 1.565, -0.014), mats.get_mat("linen"), g)
+	_mi(MeshKit.blob(Vector3(0.012, 0.014, 0.01)), Vector3(0, 1.525, 0.088), mats.get_mat("skin"), g)
+	# Arms: sleeves bent at the elbow, hands together at the waist holding
+	# the jug in front of her.
+	for sx in [-1.0, 1.0]:
+		var arm := PackedVector3Array([Vector3(sx * 0.16, 1.33, 0.0), Vector3(sx * 0.2, 1.18, 0.02), Vector3(sx * 0.19, 1.04, 0.08), Vector3(sx * 0.1, 0.98, 0.2)])
+		_mi(MeshKit.tube(arm, 0.042), Vector3.ZERO, mats.get_mat("wool_black"), g)
+		_mi(MeshKit.blob(Vector3(0.045, 0.02, 0.045)), Vector3(sx * 0.1, 0.98, 0.2), mats.get_mat("linen"), g)
+		_mi(MeshKit.blob(Vector3(0.03, 0.022, 0.04)), Vector3(sx * 0.07, 0.975, 0.24), mats.get_mat("skin"), g)
+	var jug := [Vector2(0, 0), Vector2(0.05, 0), Vector2(0.06, 0.05), Vector2(0.065, 0.09), Vector2(0.055, 0.14), Vector2(0.04, 0.17), Vector2(0.045, 0.19), Vector2(0, 0.19)]
+	_lathe(jug, Vector3(0, 0.88, 0.27), "pewter", g, 18)
+	return g
+
+
+## Soot staining on the tiled cheeks, darker towards the mantel.
+var _soot: ShaderMaterial
+func _soot_mat() -> ShaderMaterial:
+	if _soot == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode blend_mul, unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+void fragment() {
+	float y = 1.0 - UV.y;
+	float edge = smoothstep(0.0, 0.25, UV.x) * smoothstep(1.0, 0.6, UV.x);
+	float d = smoothstep(0.0, 1.0, y) * edge;
+	ALBEDO = vec3(1.0 - 0.75 * d);
+}
+"""
+		_soot = ShaderMaterial.new()
+		_soot.shader = sh
+	return _soot
 
 
 func _flame(parent: Node3D, p: Vector3, energy: float, rng: float) -> void:
@@ -1186,7 +1482,7 @@ func _setup_lighting() -> void:
 		sl.spot_angle = 55.0
 		sl.spot_angle_attenuation = 0.8
 		sl.spot_range = 10.0
-		sl.light_energy = 2.2 if x < 4.0 else 0.8
+		sl.light_energy = 1.5 if x < 4.0 else 0.6
 		sl.light_color = Color(0.92, 0.95, 1.0)
 		sl.light_size = 0.4
 		sl.shadow_enabled = true
@@ -1213,12 +1509,12 @@ func _setup_lighting() -> void:
 	env.sky = Sky.new()
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.16
+	env.ambient_light_energy = 0.08
 	env.ambient_light_sky_contribution = 0.55
 	env.ambient_light_color = Color(0.96, 0.86, 0.72)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.85
+	env.tonemap_exposure = 0.74
 	env.ssao_enabled = true
 	env.ssao_radius = 0.6
 	env.ssao_intensity = 2.0
@@ -1240,6 +1536,11 @@ func _setup_lighting() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.05
+	# Distance haze over the canal: the far houses sit back in the air.
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.7, 0.72, 0.74)
+	env.fog_density = 0.007
+	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	root.add_child(we)
@@ -1289,20 +1590,22 @@ func _set_time(t: String) -> void:
 		sky.sky_energy_multiplier = 0.5
 		env.ambient_light_energy = 0.1
 		env.tonemap_exposure = 0.82
+		env.fog_light_color = Color(0.03, 0.035, 0.06)
 	else:
 		sky.sky_top_color = Color(0.36, 0.52, 0.78)
 		sky.sky_horizon_color = Color(0.78, 0.82, 0.86)
 		sky.ground_horizon_color = Color(0.62, 0.6, 0.56)
 		sky.sky_energy_multiplier = 1.0
-		env.ambient_light_energy = 0.16
-		env.tonemap_exposure = 0.85
+		env.ambient_light_energy = 0.08
+		env.tonemap_exposure = 0.74
+		env.fog_light_color = Color(0.7, 0.72, 0.74)
 
 
 func _bake() -> float:
 	var t0 := Time.get_ticks_msec()
 	gi.bake()
 	if gi.data:
-		gi.data.energy = 0.75
+		gi.data.energy = 1.15
 	return Time.get_ticks_msec() - t0
 
 
@@ -1692,6 +1995,7 @@ func _run() -> void:
 	_map()
 	_birdcage(Vector3(3.15, 2.35, 0.55))
 	_back_room()
+	_figure(Vector3(3.95, 0.0, BZ + 1.15), deg_to_rad(200.0))
 	_hang("portrait", "xW", Vector2(1.2, 1.75), Vector2(0.56, 0.7), "canvas_portrait", 0.08)
 	_hang("still_life", "x0", Vector2(3.45, 1.6), Vector2(0.42, 0.52), "canvas_still", 0.07)
 	_hang("landscape", "xW", Vector2(6.0, 1.8), Vector2(0.8, 0.6), "canvas", 0.08)
@@ -1717,7 +2021,10 @@ func _run() -> void:
 	if "hero" in shots:
 		# De Hooch's view: from the street windows past the table, through the
 		# doorway into the sunlit back room.
-		_look(Vector3(3.35, 1.4, 0.5), Vector3(4.1, 1.15, 7.6), 54.0)
+		# Layers: the fireplace as a dark repoussoir on the left, the table
+		# and chairs in the middle ground, the doorway with the maid in the
+		# lit back room, and its window beyond.
+		_look(Vector3(4.55, 1.28, 0.25), Vector3(4.1, 1.2, 7.6), 50.0)
 		await _shot("%s/mockup_hero.png" % _out)
 	if "detail" in shots:
 		_look(Vector3(1.78, 1.1, 2.28), Vector3(2.3, 0.8, 3.15), 34.0, Vector4(0.0, 0.0, 1.35, 0.8))
@@ -1753,6 +2060,7 @@ func _run() -> void:
 				l.visible = false
 		env.tonemap_exposure = 0.72
 		env.volumetric_fog_enabled = false
+		env.fog_enabled = false
 		env.glow_enabled = false
 		sun.light_energy = 1.9
 		env.glow_hdr_threshold = 2.0
