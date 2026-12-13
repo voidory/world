@@ -261,6 +261,11 @@ func run_judge() -> void:
 	for x in before["reactions"]:
 		ids.append(x["id"])
 	r.check("stepped_gable" in ids and "old_front_windows" in ids, "he sees his grandfather's front (%s)" % str(ids))
+	var repeats := false
+	for x in before["reactions"]:
+		if x["id"] == "plan_off" and ("kitchen" in x["text"] or "best room" in x["text"] or "side room" in x["text"]):
+			repeats = true
+	r.check(not repeats, "the plan remarks don't repeat what his unmet wishes already ask for")
 
 	var rs := RenovationState.new(old_house(), float(client["budget"]))
 	var errs := period_renovation(rs)

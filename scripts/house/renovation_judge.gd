@@ -38,6 +38,10 @@ const GENERIC := {
 
 
 ## Judge a house for a client (a Dictionary from data/clients_*.json).
+## The room use each goal asks for, so the plan remark doesn't repeat it.
+const GOAL_USE := {"front_room": "zijkamer", "best_room": "zaal", "kitchen_back": "keuken"}
+
+
 static func judge(house: HouseData, client: Dictionary, spent := 0.0) -> Dictionary:
 	var a := analyse(house)
 	var r := []
@@ -115,8 +119,16 @@ static func judge(house: HouseData, client: Dictionary, spent := 0.0) -> Diction
 	if conform > 0.8:
 		r.append(["plan_usual", "note"])
 	else:
-		for miss in a["plan"]["missing"].slice(0, 2):
-			r.append(["plan_off", "note", {"what": miss}])
+		# Skip what an unmet goal already asks for: he says it in his own words.
+		var wanted := []
+		for g in goals:
+			if not g["done"]:
+				wanted.append(GOAL_USE.get(g["id"], ""))
+		var said := 0
+		for k in a["plan"]["missing"].size():
+			if said < 2 and not (a["plan"]["missing_uses"][k] in wanted):
+				r.append(["plan_off", "note", {"what": a["plan"]["missing"][k]}])
+				said += 1
 
 	if client.get("budget", 0) and spent > 0.0 and spent < float(client["budget"]) * 0.7:
 		r.append(["money_left", "good"])
@@ -265,6 +277,7 @@ static func plan_match(house: HouseData) -> Dictionary:
 	var total := 0
 	var ok := 0
 	var missing := []
+	var missing_uses := []
 	for s in mini(storeys.size(), house.storey_count()):
 		for reg in storeys[s]:
 			var rc: Array = reg["rect"]
@@ -283,4 +296,5 @@ static func plan_match(house: HouseData) -> Dictionary:
 				if s > 0:
 					where += " upstairs" if s < house.attic() else " in the attic"
 				missing.append("a %s %s" % [String(uses.get(reg["use"], {}).get("en", reg["use"])).to_lower(), where])
-	return {"conform": float(ok) / maxf(total, 1), "missing": missing}
+				missing_uses.append(reg["use"])
+	return {"conform": float(ok) / maxf(total, 1), "missing": missing, "missing_uses": missing_uses}
