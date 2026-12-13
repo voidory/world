@@ -31,6 +31,7 @@ var moving_uid := -1                 # placed piece being moved (-1: new piece)
 var rot := 0.0
 var _rot_set := false                # the player turned the piece by hand
 var target := {}                     # last computed placement
+var advice := ""                     # what the period says against it ("" if nothing)
 var valid := false
 var selected_uid := -1
 ## Room space's place in the world (a room of a renovated house); the placer
@@ -299,6 +300,16 @@ func _host_target(it: Dictionary, o: Vector3, d: Vector3) -> Dictionary:
 			pos.y = y
 			r = p["rot"] + snappedf(rot, PI * 0.5)
 		best = {"pos": pos, "rot": r, "host": p["uid"], "wall": ""}
+	if best.is_empty():
+		# Nothing to rest on under the mouse: the floor.
+		var fh: Variant = _plane_hit(o, d, 0.0)
+		if fh == null:
+			return {}
+		var fp: Vector3 = fh
+		fp.y = 0.0
+		if grid:
+			fp = _snap(fp)
+		best = {"pos": fp, "rot": rot, "host": -1, "wall": ""}
 	return best
 
 
@@ -410,12 +421,21 @@ func show_target() -> void:
 	_ghost.visible = true
 	var why := room.can_place(held_id, target["pos"], target["rot"], target["host"], target["wall"], moving_uid)
 	valid = why == ""
+	# Allowed but unusual: amber, with the period's word against it.
+	advice = room.advice(held_id, target["pos"], target["rot"], target["host"], target["wall"], moving_uid) if valid else ""
 	var p := {"uid": -1, "id": held_id, "pos": target["pos"], "rot": target["rot"], "host": target["host"], "wall": target["wall"]}
 	view.place_node(_ghost, p)
-	var col := Color(0.78, 0.88, 1.0, 0.62) if valid else Color(1.0, 0.55, 0.45, 0.62)
+	var col := Color(1.0, 0.55, 0.45, 0.62)
+	var tint := Color(0.9, 0.3, 0.2)
+	if valid and advice != "":
+		col = Color(1.0, 0.82, 0.4, 0.62)
+		tint = Color(0.9, 0.62, 0.15)
+	elif valid:
+		col = Color(0.78, 0.88, 1.0, 0.62)
+		tint = Color(0.35, 0.55, 0.95)
 	_ghost_mat.albedo_color = col
-	_foot_mat.set_shader_parameter("tint", Color(0.35, 0.55, 0.95) if valid else Color(0.9, 0.3, 0.2))
-	hint.emit(why)
+	_foot_mat.set_shader_parameter("tint", tint)
+	hint.emit(why if not valid else ("Allowed, but: " + advice if advice != "" else ""))
 
 
 func _make_ghost() -> void:

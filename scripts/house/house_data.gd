@@ -307,8 +307,6 @@ func opening_problem(o: Dictionary) -> String:
 	if t.is_empty():
 		return "Unknown kind of opening."
 	var s := int(o["s"])
-	if t.get("attic_only", false) and s != attic():
-		return "%s belongs in the gable, at attic level." % t.get("en", "This")
 	var r := opening_range(o)
 	var axis: String = o["axis"]
 	if o["wall"] in ["left", "right"]:
@@ -318,13 +316,9 @@ func opening_problem(o: Dictionary) -> String:
 	if o["wall"] in OUTER:
 		if r.x < 0.3 or r.y > wall_length(axis) - 0.3:
 			return "Too close to the corner: the facade needs its piers."
-		if not t.get("outer", true):
-			return "%s is for inside walls." % t.get("en", "This")
 		if s == attic() and t.get("kind", "") == "door" and o["wall"] == "front":
 			return "No door in the gable; a hoist door is a window here."
 	else:
-		if t.get("outer_only", false):
-			return "%s belongs in an outside wall." % t.get("en", "This")
 		var w := partition_at(s, axis, float(o["line"]), float(o["at"]))
 		if w.is_empty():
 			return "There's no wall here."
@@ -351,6 +345,48 @@ func opening_problem(o: Dictionary) -> String:
 		if r.x < q.y + 0.15 and q.x < r.y + 0.15:
 			return "Too close to another opening."
 	return ""
+
+
+## What the period would say against an opening that is allowed, or "".
+func opening_advice(o: Dictionary) -> String:
+	var t := opening_type(o)
+	var en: String = t.get("en", "This")
+	if t.get("attic_only", false) and int(o["s"]) != attic():
+		return "%s belongs in the gable, at attic level, where goods are hoisted in." % en
+	if o["wall"] in OUTER and not t.get("outer", true):
+		return "%s is for inside walls: in an outside wall it lets in the weather." % en
+	if o["wall"] == "p" and t.get("outer_only", false):
+		return "%s is made for the street or the yard; inside it is heavy and dark." % en
+	return ""
+
+
+## What the period would say against a fixture that is allowed, or "".
+func fixture_advice(f: Dictionary) -> String:
+	if fixture_type(f).is_empty():
+		return ""
+	var b := fixture_back(f)
+	var line := int(b[1]) * CELL
+	for o in openings_on(int(f["s"])):
+		if o["axis"] != b[0] or absf(float(o["line"]) - line) > 0.01:
+			continue
+		var q := opening_range(o)
+		if q.x < int(b[3]) * CELL and int(b[2]) * CELL < q.y:
+			return "It blocks the %s behind it." % opening_type(o).get("en", "opening").to_lower()
+	return ""
+
+
+## Advice against everything in the house: [{kind, index, text}].
+func all_advice() -> Array:
+	var out := []
+	for i in openings.size():
+		var a := opening_advice(openings[i])
+		if a != "":
+			out.append({"kind": "opening", "index": i, "text": a})
+	for i in fixtures.size():
+		var a := fixture_advice(fixtures[i])
+		if a != "":
+			out.append({"kind": "fixture", "index": i, "text": a})
+	return out
 
 
 func _drop_orphan_openings() -> void:
@@ -453,15 +489,6 @@ func fixture_problem(f: Dictionary, ignore := -1) -> String:
 			return "It must stand with its back to a wall."
 		if needs == "brick" and behind != "brick":
 			return "A fire needs a brick wall behind it, not timber."
-	# Nothing in front of a window or door in the wall behind it.
-	var b := fixture_back(f)
-	var line := int(b[1]) * CELL
-	for o in openings_on(s):
-		if o["axis"] != b[0] or absf(float(o["line"]) - line) > 0.01:
-			continue
-		var q := opening_range(o)
-		if q.x < int(b[3]) * CELL and int(b[2]) * CELL < q.y:
-			return "It would block the %s behind it." % opening_type(o).get("en", "opening").to_lower()
 	if t.get("stair", false):
 		# The stair arrives in a room above, not inside a wall or a fixture.
 		var up := s + 1

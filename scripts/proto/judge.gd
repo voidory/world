@@ -33,6 +33,7 @@ const GENERIC := {
 	"cluttered": "So many things: a front room should have space to breathe.",
 	"chandelier": "A brass crown: it will be lit when there are guests.",
 	"bare": "The room is still nearly empty.",
+	"unusual": "{what}",
 }
 
 
@@ -154,6 +155,18 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 	if not learned.is_empty():
 		var w := _join(learned)
 		r.append(["learning", "good", {"what": _sentence_start(w), "What": _sentence_start(w)}])
+	# What the period did differently: allowed, but remarked on (at most
+	# three remarks), and each costs a little propriety.
+	var unusual := room.all_advice()
+	var said := {}
+	var dark := false
+	for a: Dictionary in unusual:
+		var text: String = a["text"]
+		if text.contains("window"):
+			dark = true
+		if not said.has(text) and said.size() < 3:
+			said[text] = true
+			r.append(["unusual", "bad", {"what": text}])
 	var clutter := clampf((coverage - 0.3) / 0.2, 0.0, 1.0)
 	if clutter > 0.3:
 		r.append(["cluttered", "bad"])
@@ -181,11 +194,14 @@ static func judge(room: RoomState, client: Dictionary) -> Dictionary:
 	var n_chairs := maxf(chairs.size(), 1)
 	var cupboard_v := 1.0 if has_cupboard else 0.5 if kinds.has("chest") else 0.0
 	var propriety: float = 0.2 * minf(seats / 4.0, 1.0) + 0.2 * order + 0.15 * float(passage) + 0.15 * cupboard_v \
-		+ 0.1 * float(not tables.is_empty()) + 0.2 * minf(n_pictures / 4.0, 1.0) - 0.2 * clutter - (0.1 if rush > 0 else 0.0)
+		+ 0.1 * float(not tables.is_empty()) + 0.2 * minf(n_pictures / 4.0, 1.0) - 0.2 * clutter - (0.1 if rush > 0 else 0.0) \
+		- minf(0.04 * unusual.size(), 0.12)
 	var comfort: float = 0.3 * levels["comfort"] + 0.2 * minf(cushions / n_chairs, 1.0) + 0.15 * float(carpet) + 0.15 * float(stoof) + 0.2 * float(hearth)
 	var light: float = 0.4 + 0.25 * float(table_light) + 0.15 * float(mirror_light) + (0.2 if kinds.has("chandelier") else 0.1 if kinds.has("candle") else 0.0)
 	propriety = clampf(propriety, 0.0, 1.0)
 	comfort = clampf(comfort, 0.0, 1.0)
+	if dark:
+		light -= 0.15
 	light = clampf(light, 0.0, 1.0)
 	var sat: float = 0.4 * fit + 0.3 * propriety + 0.15 * comfort + 0.15 * light
 	if room.pieces.size() < 3:

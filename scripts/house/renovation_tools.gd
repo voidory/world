@@ -36,6 +36,9 @@ var show_plan := true
 var sel_kind := ""
 var sel_index := -1
 
+## Ghost colour for what is allowed but unusual for the period.
+const ADVICE := Color(0.95, 0.68, 0.18, 0.5)
+
 var _ghost: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
 var _overlay: MeshInstance3D
@@ -390,8 +393,12 @@ func _opening_target(p: Vector3) -> void:
 	else:
 		why = house.opening_problem(o2)
 		hint.emit(why if why != "" else "%s: %s" % [house.kit["openings"][pick].get("en", pick), RenovationState.money(float(house.kit["openings"][pick].get("price", 0)))])
+	# Allowed but unusual: amber, and the period's word against it.
+	var adv := house.opening_advice(o2) if why == "" else ""
+	if adv != "":
+		hint.emit("Allowed, but: %s %s" % [adv, RenovationState.money(float(house.kit["openings"][pick].get("price", 0)))])
 	_target["opening"] = o2
-	_show_opening(o2, Color(0, 0, 0, 0), why == "")
+	_show_opening(o2, ADVICE if adv != "" else Color(0, 0, 0, 0), why == "")
 
 
 func _swap_problem(i: int, type: String) -> String:
@@ -437,8 +444,14 @@ func _fixture_target(p: Vector3) -> void:
 	var f := _fixture_at(c, t)
 	_target = {"fixture": f}
 	var why := house.fixture_problem(f)
-	_show_fixture(f, Color(0, 0, 0, 0), why == "")
-	hint.emit(why if why != "" else "%s: %s · R to turn" % [t.get("en", pick), RenovationState.money(float(t.get("price", 0)))])
+	var adv := house.fixture_advice(f) if why == "" else ""
+	_show_fixture(f, ADVICE if adv != "" else Color(0, 0, 0, 0), why == "")
+	if why != "":
+		hint.emit(why)
+	elif adv != "":
+		hint.emit("Allowed, but: %s %s · R to turn" % [adv, RenovationState.money(float(t.get("price", 0)))])
+	else:
+		hint.emit("%s: %s · R to turn" % [t.get("en", pick), RenovationState.money(float(t.get("price", 0)))])
 
 
 ## A fixture of type t at cell c. Unless turned by hand, it is turned and

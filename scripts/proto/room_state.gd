@@ -103,7 +103,8 @@ func move(uid: int, pos: Vector3, rot: float, host := -1, wall := "") -> bool:
 # -- placement rules -------------------------------------------------------
 
 ## Empty string if the piece may go there, otherwise a reason in plain words
-## (shown to the player; some reasons teach the period).
+## (shown to the player; some reasons teach the period). Only what can't be
+## done is refused here; what the period simply didn't do is `advice`.
 func can_place(id: String, pos: Vector3, rot: float, host := -1, wall := "", ignore := -1) -> String:
 	var it := cat.get_item(id)
 	if it.is_empty():
@@ -119,21 +120,25 @@ func can_place(id: String, pos: Vector3, rot: float, host := -1, wall := "", ign
 		"ceiling":
 			return _check_ceiling(it, pos, ignore)
 		"top":
+			if host < 0:
+				return _check_loose(it, pos, rot)
 			return _check_top(it, pos, host, ignore)
 		"table_cover":
+			if host < 0:
+				return _check_loose(it, pos, rot)
 			var h := get_piece(host)
 			if h.is_empty() or item_of(h)["kind"] != "table":
-				return "Turkish carpets lay on tables in Dutch homes, not on floors: too precious to walk on."
-			if item_of(h)["size_v"].x < it["size_v"].x * 0.75:
-				return "This table is too small for the carpet: it would trail on the floor."
+				return "A table carpet goes on a table, or on the floor."
 			for c in children_of(host):
 				if item_of(c)["kind"] == "carpet" and c["uid"] != ignore:
 					return "This table already has its carpet."
 			return ""
 		"seat":
+			if host < 0:
+				return _check_loose(it, pos, rot)
 			var h := get_piece(host)
 			if h.is_empty() or not item_of(h)["kind"] in ["chair", "bench"]:
-				return "A cushion goes on a chair or a bench."
+				return "A cushion goes on a seat, or on the floor."
 			var n := 0
 			for c in children_of(host):
 				if item_of(c)["kind"] == "cushion" and c["uid"] != ignore:
@@ -142,6 +147,67 @@ func can_place(id: String, pos: Vector3, rot: float, host := -1, wall := "", ign
 				return "That seat already has its cushion."
 			return ""
 	return "Can't be placed."
+
+
+## What the period would say against a placement that is allowed: "" if
+## nothing. Shown as a cue while placing, and remarked on by the client.
+func advice(id: String, pos: Vector3, rot: float, host := -1, wall := "", ignore := -1) -> String:
+	var it := cat.get_item(id)
+	if it.is_empty():
+		return ""
+	match it["placement"]:
+		"floor":
+			var fp := footprint(id, pos, rot)
+			for o in spec.openings:
+				if o["kind"] == "door" and Geometry2D.intersect_polygons(fp, _door_zone(o)).size() > 0:
+					return "It stands in the way of the door."
+			if it["size_v"].y > 1.3:
+				for w in spec.windows():
+					if Geometry2D.intersect_polygons(fp, _window_zone(w)).size() > 0:
+						return "It stands in front of a window and darkens the room."
+		"ceiling":
+			if not spec.floor_rect().grow(-0.6).has_point(Vector2(pos.x, pos.z)):
+				return "A crown usually hung clear of the walls, over the table or the middle of the room."
+			for p in pieces:
+				if p["uid"] != ignore and item_of(p)["placement"] == "ceiling":
+					if Vector2(p["pos"].x - pos.x, p["pos"].z - pos.z).length() < 1.2:
+						return "Two crowns so close together crowd the room."
+		"table_cover":
+			if host < 0:
+				return "Turkish carpets lay on tables in Dutch homes, not on floors: too precious to walk on."
+			if item_of(get_piece(host))["size_v"].x < it["size_v"].x * 0.75:
+				return "This table is small for the carpet: it trails on the floor."
+		"seat":
+			if host < 0:
+				return "A cushion belongs on a chair or a bench; on the floor it looks forgotten."
+		"top":
+			if host < 0:
+				return "Usually set on a table, a cupboard or a chest, not on the floor."
+	return ""
+
+
+## Advice against each placed piece: [{uid, id, text}], for the client's remarks.
+func all_advice() -> Array:
+	var out := []
+	for p in pieces:
+		var a := advice(p["id"], p["pos"], p["rot"], p["host"], p["wall"], p["uid"])
+		if a != "":
+			out.append({"uid": p["uid"], "id": p["id"], "text": a})
+	return out
+
+
+## A piece that normally rests on another, put on the floor instead: it only
+## has to be inside the room and clear of the fixtures.
+func _check_loose(it: Dictionary, pos: Vector3, rot: float) -> String:
+	var fp := footprint(it["id"], pos, rot)
+	var room := spec.floor_rect().grow(0.001)
+	for c in fp:
+		if not room.has_point(c):
+			return "It doesn't fit there: it would go into the wall."
+	for f in spec.fixtures:
+		if Geometry2D.intersect_polygons(fp, _rect_poly(f["rect"])).size() > 0:
+			return "The %s is in the way." % f["name"]
+	return ""
 
 
 ## The floor footprint of a piece as four corners (x, z).
@@ -164,20 +230,11 @@ func _check_floor(it: Dictionary, pos: Vector3, rot: float, ignore: int) -> Stri
 	for f in spec.fixtures:
 		if Geometry2D.intersect_polygons(fp, _rect_poly(f["rect"])).size() > 0:
 			return "The %s is in the way." % f["name"]
-	for o in spec.openings:
-		if o["kind"] == "door":
-			if Geometry2D.intersect_polygons(fp, _door_zone(o)).size() > 0:
-				return "That would block the door."
 	for p in pieces:
 		if p["uid"] == ignore or item_of(p)["placement"] != "floor":
 			continue
 		if Geometry2D.intersect_polygons(fp, footprint(p["id"], p["pos"], p["rot"])).size() > 0:
 			return "There's already the %s there." % item_of(p)["en"].to_lower()
-	# Tall pieces can't stand in front of a window.
-	if it["size_v"].y > 1.3:
-		for w in spec.windows():
-			if Geometry2D.intersect_polygons(fp, _window_zone(w)).size() > 0:
-				return "It would stand in front of a window and darken the room."
 	return ""
 
 
@@ -217,12 +274,12 @@ func _check_wall(it: Dictionary, pos: Vector3, wall: String, ignore: int) -> Str
 
 
 func _check_ceiling(it: Dictionary, pos: Vector3, ignore: int) -> String:
-	if not spec.floor_rect().grow(-0.6).has_point(Vector2(pos.x, pos.z)):
-		return "Hang it further from the walls."
+	if not spec.floor_rect().grow(-0.4).has_point(Vector2(pos.x, pos.z)):
+		return "It would hit the wall."
 	for p in pieces:
 		if p["uid"] != ignore and item_of(p)["placement"] == "ceiling":
-			if Vector2(p["pos"].x - pos.x, p["pos"].z - pos.z).length() < 1.2:
-				return "Too close to the other chandelier."
+			if Vector2(p["pos"].x - pos.x, p["pos"].z - pos.z).length() < 0.8:
+				return "It would tangle with the other crown."
 	return ""
 
 

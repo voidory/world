@@ -174,7 +174,9 @@ func run_renovation() -> void:
 			win = i
 			break
 	r.check(rs.swap_opening(win, "kruisvenster_draairaam") == "" and h.openings[win]["type"] == "kruisvenster_draairaam", "swap a leaded window for casements")
-	r.check(rs.swap_opening(win, "binnendeur") != "", "an inside door can't replace a street window")
+	r.check(rs.swap_opening(win, "binnendeur") == "" and h.opening_advice(h.openings[win]).contains("weather"), "an inside door in the street wall: allowed, but advised against")
+	rs.undo()
+	r.check(h.openings[win]["type"] == "kruisvenster_draairaam", "and undone")
 
 	# Finishes and uses by room.
 	var spent0 := rs.spent
@@ -193,7 +195,7 @@ func run_renovation() -> void:
 	var on_fire := {"s": 0, "type": "bedstede", "cell": Vector2i(0, 7), "rot": 3}
 	r.check(rs.place_fixture(on_fire).contains("runs into"), "fixtures don't overlap")
 	var under_window := {"s": 0, "type": "keukenschouw", "cell": Vector2i(4, 40), "rot": 2}
-	r.check(rs.place_fixture(under_window).contains("block"), "a hearth can't block the back window")
+	r.check(h.fixture_problem(under_window) == "" and h.fixture_advice(under_window).contains("block"), "a hearth in front of the back window: allowed, but advised against")
 	rs.build_wall(1, Vector2i(0, 12), Vector2i(24, 12), "timber")
 	var stair_into_wall := {"s": 0, "type": "steektrap", "cell": Vector2i(14, 6), "rot": 0}
 	r.check(rs.place_fixture(stair_into_wall).contains("upstairs"), "a stair can't come up into a wall upstairs")

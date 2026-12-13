@@ -88,6 +88,9 @@ func place_node(n: Node3D, p: Dictionary) -> void:
 						y = float(host_it.get("surface", pos.y))
 					_:
 						y = float(host_it.get("seat_height", 0.46))
+			else:
+				# On the floor: just above it, so it doesn't flicker into it.
+				y = 0.006
 			n.position = Vector3(pos.x, y, pos.z)
 		_:
 			n.position = Vector3(pos.x, 0.0, pos.z)

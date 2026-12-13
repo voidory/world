@@ -119,3 +119,53 @@ func run_market() -> void:
 	r.check(c3.purse == 230.0 and c3.done == ["weduwe_corsten"] and c3.nudge("tuinen") == 1.0, "the career saves and loads")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	Career.current = null
+
+
+func run_advice() -> void:
+	print("advice, not refusal")
+	var client: Dictionary = r.widow()
+	var on_table: RoomState = r.proto_room()
+	var on_floor: RoomState = r.proto_room()
+	for room: RoomState in [on_table, on_floor]:
+		var t := room.add("tafel_bolpoten", Vector3(2.2, 0, 1.6), 0.0)
+		for x in [1.7, 2.7]:
+			room.add("spaanse_stoel", Vector3(x, 0, 2.45), 0.0)
+		room.add("kussenkast", Vector3(1.6, 0, 6.6), PI)
+		if room == on_table:
+			room.add("turks_tapijt", Vector3(2.2, 0.76, 1.6), 0.0, t)
+		else:
+			r.check(room.add("turks_tapijt", Vector3(3.0, 0, 4.2), 0.0) > 0, "a Turkish carpet laid on the floor")
+	var jt := Judge.judge(on_table, client)
+	var jf := Judge.judge(on_floor, client)
+	var remark := false
+	for x: Dictionary in jf["reactions"]:
+		if x["id"] == "unusual" and String(x["text"]).contains("too precious"):
+			remark = true
+	r.check(remark, "the widow remarks on the carpet underfoot")
+	r.check(jf["satisfaction"] < jt["satisfaction"], "and likes it less than on the table (%.2f < %.2f)" % [jf["satisfaction"], jt["satisfaction"]])
+
+	# The placer puts a hosted piece on the floor when nothing is under the mouse.
+	var room: RoomState = r.proto_room()
+	var view := FurnitureView.new(room, LookMaterials.new(), null)
+	var pl := Placer.new(room, view, LookMaterials.new(), Camera3D.new())
+	var floor_t := pl.target_for("tinnen_kan", Vector3(3.0, 5, 4.0), Vector3.DOWN)
+	r.check(floor_t.get("host", 0) == -1 and is_zero_approx(floor_t["pos"].y), "a jug with no table under it goes on the floor")
+	r.check(room.advice("tinnen_kan", floor_t["pos"], 0.0).contains("floor"), "with a word against it")
+	pl.free()
+	view.free()
+
+	# The renovation judge remarks on an inside door in the street wall.
+	var kit: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/building_1660.json"))
+	var h := HouseData.load_file("res://data/houses/oude_huis_1600.json", kit)
+	var mol: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/clients_1660.json"))["koopman_mol"]
+	var before := RenovationJudge.judge(h, mol)
+	for o in h.openings:
+		if o["type"] == "kruisvenster_lood" and o["wall"] == "front" and int(o["s"]) == 0:
+			o["type"] = "binnendeur"
+			break
+	var after := RenovationJudge.judge(h, mol)
+	var said := false
+	for x: Dictionary in after["reactions"]:
+		if x["id"] == "unusual":
+			said = true
+	r.check(said and after["satisfaction"] <= before["satisfaction"], "the merchant remarks on an inside door to the street")

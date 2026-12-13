@@ -16,6 +16,7 @@ const HEATED := ["zijkamer", "binnenhaard", "keuken", "zaal"]
 const LIGHT_OK := 0.08
 
 const GENERIC := {
+	"unusual": "{what}",
 	"front_room": "A front room off the voorhuis, lit from the street and warmed by its own fire.",
 	"best_room": "The best room upstairs over the street, with a fire: the room for feasts and for the best furniture.",
 	"kitchen_back": "The kitchen behind, away from the street, with its own hearth.",
@@ -140,6 +141,14 @@ static func judge(house: HouseData, client: Dictionary, spent := 0.0, taste: Tas
 				r.append(["plan_off", "note", {"what": a["plan"]["missing"][k]}])
 				said += 1
 
+	# Things the period did differently: allowed, remarked on (at most three).
+	var unusual := house.all_advice()
+	var said := {}
+	for u: Dictionary in unusual:
+		if not said.has(u["text"]) and said.size() < 3:
+			said[u["text"]] = true
+			r.append(["unusual", "bad", {"what": u["text"]}])
+
 	if client.get("budget", 0) and spent > 0.0 and spent < float(client["budget"]) * 0.7:
 		r.append(["money_left", "good"])
 
@@ -147,7 +156,7 @@ static func judge(house: HouseData, client: Dictionary, spent := 0.0, taste: Tas
 	var fw := float(prefs.get("fashion", 1.0))
 	var nw := float(prefs.get("norm", 0.3))
 	var goal_part := float(met) / maxf(goals.size(), 1)
-	var penalty: float = 0.12 * a["unreachable"].size() + (0.08 if zaal_cold else 0.0)
+	var penalty: float = 0.12 * a["unreachable"].size() + (0.08 if zaal_cold else 0.0) + minf(0.03 * unusual.size(), 0.09)
 	var sat: float = (0.5 * goal_part + 0.22 * comfort + 0.18 * fw * fashion + 0.1 * nw * conform) / (0.5 + 0.22 + 0.18 * fw + 0.1 * nw) - penalty
 	sat = clampf(sat, 0.0, 1.0)
 

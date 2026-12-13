@@ -15,6 +15,10 @@ var bounds := AABB(Vector3(-2.0, 0.0, -2.0), Vector3(9.6, 2.0, 15.4))
 var min_distance := 7.0
 var max_distance := 32.0
 var dof := true
+## Mouse panning moves the view the way the mouse goes, so the house slides
+## the other way (like scrolling a map from its edge). Set true to grab the
+## house and drag it with the mouse instead.
+var grab_pan := false
 
 var _orbiting := false
 var _panning := false
@@ -78,7 +82,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			pitch += m.relative.y * 0.004
 			apply()
 		elif _panning:
-			_pan(Vector2(-m.relative.x, -m.relative.y) * distance * 0.0012)
+			var sgn := -1.0 if grab_pan else 1.0
+			_pan(m.relative * sgn * distance * 0.0012)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match (e as InputEventKey).keycode:
 			KEY_Q:
