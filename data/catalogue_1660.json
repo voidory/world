@@ -1,0 +1,238 @@
+{
+  "period": "Dutch Republic, c. 1650-1680",
+  "currency": "guilders (f); prices are estimates for new goods, to be checked against sources",
+  "tags": {
+    "show": "display of wealth: gilt, mirrors, porcelain, costly textiles (versus Calvinist sobriety)",
+    "porcelain": "Chinese porcelain and Delftware on show",
+    "pictures": "paintings, prints and maps on the walls",
+    "learning": "maps, instruments, music: the cultivated household",
+    "comfort": "cushions, warmers, carpets: ease"
+  },
+  "items": [
+    {
+      "id": "spaanse_stoel", "name": "Spaanse stoel", "en": "Spanish chair",
+      "category": "Seating", "kind": "chair", "placement": "floor", "seats": 1,
+      "price": 6, "date": "c. 1640-1680", "materials": "Walnut, leather, brass",
+      "size": [0.5, 1.2, 0.45],
+      "tags": {"show": 0.15, "comfort": 0.3},
+      "note": "The good chair of a burgher house: a walnut or oak frame, leather seat and back fixed with brass nails, brass finials. 'Spanish' after the leather-and-nail style that came north from Spain and the Southern Netherlands. When not in use, chairs stood against the walls.",
+      "source": "Chairs of this type appear throughout Vermeer's and de Hooch's interiors, several with lion-head finials (e.g. Vermeer, Woman in Blue Reading a Letter, c. 1663). Confident."
+    },
+    {
+      "id": "leuningstoel", "name": "Leuningstoel", "en": "Armchair",
+      "category": "Seating", "kind": "chair", "placement": "floor", "seats": 1,
+      "price": 11, "date": "c. 1640-1680", "materials": "Walnut, leather, brass",
+      "size": [0.62, 1.2, 0.5],
+      "tags": {"show": 0.45, "comfort": 0.5},
+      "note": "The chair with arms belonged to the master or mistress of the house; other members of the household sat on chairs without arms, stools and benches.",
+      "source": "General pattern in Dutch interiors and inventories; the rank of the armchair is a commonplace of the period's furniture history. Fairly confident."
+    },
+    {
+      "id": "biezen_stoel", "name": "Biezen stoel", "en": "Rush-seated chair",
+      "category": "Seating", "kind": "chair", "placement": "floor", "seats": 1,
+      "price": 1, "date": "17th century", "materials": "Ash or alder, rush",
+      "size": [0.44, 0.95, 0.4],
+      "tags": {"show": 0.0, "comfort": 0.1},
+      "note": "A plain turned chair with a woven rush seat. Cheap and light, for kitchens, back rooms and servants. In a front room it says 'economy' more than 'welcome'.",
+      "source": "Common in de Hooch's kitchens and courtyards. Confident."
+    },
+    {
+      "id": "bank", "name": "Bank", "en": "Bench with cushions",
+      "category": "Seating", "kind": "bench", "placement": "floor", "seats": 3,
+      "price": 7, "date": "16th-17th century", "materials": "Oak, wool cushions",
+      "size": [1.6, 0.5, 0.4],
+      "tags": {"show": 0.05, "comfort": 0.3},
+      "note": "An older way to seat many: a long oak bench, softened with loose cushions. By the 1660s chairs were taking its place in good rooms.",
+      "source": "Benches recede from fashionable inventories over the century as chairs multiply. Fairly confident about the trend, not its pace."
+    },
+    {
+      "id": "kussen", "name": "Stoelkussen", "en": "Chair cushion",
+      "category": "Textiles", "kind": "cushion", "placement": "seat",
+      "price": 3, "date": "17th century", "materials": "Velvet or tapestry, wool stuffing",
+      "size": [0.42, 0.08, 0.4],
+      "tags": {"show": 0.25, "comfort": 0.6},
+      "note": "Loose cushions, often of velvet or 'Turkish' tapestry work, made hard chairs bearable. Inventories list them in sets, matched to the chairs.",
+      "source": "Cushions are among the most frequently listed textiles in Dutch probate inventories. Confident about frequency; values vary widely."
+    },
+    {
+      "id": "tafel_bolpoten", "name": "Tafel met bolpoten", "en": "Table with bulb legs",
+      "category": "Tables", "kind": "table", "placement": "floor", "surface": 0.76,
+      "price": 20, "date": "c. 1600-1660", "materials": "Oak",
+      "size": [1.4, 0.76, 0.85],
+      "tags": {"show": 0.2},
+      "note": "Heavy oak tables on bulbous turned legs were the Dutch table of the early century; by the 1660s the bulbs were slimmer and the style a little old-fashioned, but such tables lasted generations. It was usually dressed with a carpet.",
+      "source": "Surviving tables in the Rijksmuseum; dating from furniture surveys of the Northern Netherlands. Fairly confident."
+    },
+    {
+      "id": "tafeltje", "name": "Tafeltje", "en": "Small side table",
+      "category": "Tables", "kind": "table", "placement": "floor", "surface": 0.72,
+      "price": 6, "date": "c. 1650-1680", "materials": "Oak or walnut",
+      "size": [0.7, 0.72, 0.5],
+      "tags": {"show": 0.1},
+      "note": "A small table for a candle, a book or needlework, set under a window or beside a chair.",
+      "source": "Small tables are common in genre paintings by Ter Borch and Metsu. Confident."
+    },
+    {
+      "id": "turks_tapijt", "name": "Turks tapijt", "en": "Turkish table carpet",
+      "category": "Textiles", "kind": "carpet", "placement": "table_cover",
+      "price": 40, "date": "imported, 16th-17th century", "materials": "Anatolian knotted wool",
+      "size": [1.6, 0.02, 1.1],
+      "tags": {"show": 0.7, "comfort": 0.3},
+      "note": "Dutch households laid their costly Turkish carpets over tables, not on floors: a carpet was a precious thing to be seen, not walked on. Floors were scrubbed tile, stone or boards.",
+      "source": "Table carpets are painted again and again by Vermeer, de Hooch and Metsu; Anatolian 'Lotto' and 'Holbein' types reached Holland through the Levant trade. Confident."
+    },
+    {
+      "id": "kussenkast", "name": "Kussenkast", "en": "Cushion cupboard",
+      "category": "Cupboards", "kind": "cupboard", "placement": "floor", "surface": 2.0,
+      "price": 90, "date": "c. 1650-1700", "materials": "Oak, walnut, ebony",
+      "size": [1.9, 2.0, 0.7],
+      "tags": {"show": 0.7, "porcelain": 0.1},
+      "note": "The great Holland cupboard, named for its bulging 'cushion' panels. It held the household linen, the pride of the house and often of a bride's dowry, and it stood where visitors would see it. Its top was the place to show porcelain.",
+      "source": "Rijksmuseum and Amsterdam Museum examples. The fully developed type is mostly after 1660, so this is a fashionable, up-to-date choice. Fairly confident."
+    },
+    {
+      "id": "kist", "name": "Kist", "en": "Oak chest",
+      "category": "Cupboards", "kind": "chest", "placement": "floor", "surface": 0.62,
+      "price": 8, "date": "16th-17th century", "materials": "Oak, iron",
+      "size": [1.2, 0.62, 0.55],
+      "tags": {"show": 0.05},
+      "note": "The older way to keep linen and goods. In good rooms of the 1660s the cupboard had replaced it; chests moved to upper floors and servants' rooms.",
+      "source": "General trend in Dutch furniture history. Fairly confident."
+    },
+    {
+      "id": "virginaal", "name": "Virginaal", "en": "Virginal",
+      "category": "Learning & music", "kind": "instrument", "placement": "floor", "surface": 0.82,
+      "price": 120, "date": "c. 1600-1680", "materials": "Painted wood, made in Antwerp",
+      "size": [1.7, 0.85, 0.5],
+      "tags": {"show": 0.5, "learning": 0.8},
+      "note": "A small keyboard instrument; the Ruckers family of Antwerp made the most prized ones, their lids painted with Latin mottoes. Playing it was an accomplishment of well-bred daughters.",
+      "source": "Vermeer's The Music Lesson (c. 1662-65) shows a Ruckers-type virginal with the motto MUSICA LETITIAE COMES MEDICINA DOLORUM. Confident."
+    },
+    {
+      "id": "luit", "name": "Luit", "en": "Lute",
+      "category": "Learning & music", "kind": "instrument_small", "placement": "top",
+      "price": 18, "date": "17th century", "materials": "Spruce, maple, ivory",
+      "size": [0.35, 0.18, 0.85],
+      "tags": {"learning": 0.5, "show": 0.2},
+      "note": "Left on a table or chair, a lute told visitors the household made music, and in paintings often hinted at love.",
+      "source": "Vermeer, Woman with a Lute (c. 1662-63); many genre paintings. Confident."
+    },
+    {
+      "id": "wandkaart", "name": "Wandkaart", "en": "Wall map on rollers",
+      "category": "Learning & music", "kind": "map", "placement": "wall", "hang": 1.7,
+      "price": 12, "date": "c. 1600-1680", "materials": "Printed paper on linen, wooden rods",
+      "size": [1.2, 0.85, 0.04],
+      "tags": {"pictures": 0.5, "learning": 0.7},
+      "note": "Amsterdam was the map-printing centre of Europe (Blaeu, Visscher, Hondius). Large maps on rollers hung in homes as decoration and as pride in the Republic and its trade.",
+      "source": "Vermeer's Officer and Laughing Girl shows Van Berckenrode's map of Holland and West Friesland; The Art of Painting shows a Visscher map of the Seventeen Provinces. Confident."
+    },
+    {
+      "id": "schilderij_landschap", "name": "Landschap", "en": "Landscape painting",
+      "category": "Pictures", "kind": "picture", "placement": "wall", "hang": 1.9,
+      "price": 15, "date": "c. 1640-1680", "materials": "Oil on panel, ebonised frame",
+      "size": [0.8, 0.6, 0.06],
+      "tags": {"pictures": 0.8, "show": 0.15},
+      "note": "Paintings were everywhere in Dutch homes, far beyond the rich: ordinary households owned several. Landscapes were the most common subject in many inventories. They hung high, in plain black frames.",
+      "source": "John Michael Montias's analyses of Amsterdam and Delft probate inventories. Confident about frequency; the ranking of subjects varies by city and decade."
+    },
+    {
+      "id": "schilderij_zeegezicht", "name": "Zeegezicht", "en": "Seascape",
+      "category": "Pictures", "kind": "picture", "placement": "wall", "hang": 1.9,
+      "price": 20, "date": "c. 1640-1680", "materials": "Oil on canvas, ebonised frame",
+      "size": [1.0, 0.7, 0.06],
+      "tags": {"pictures": 0.8, "show": 0.2},
+      "note": "Ships under a great sky: a merchant family's trade and the Republic's power at sea, in one picture.",
+      "source": "Marine painting flourished in Amsterdam (Van de Velde, Backhuysen, Van de Cappelle). Confident."
+    },
+    {
+      "id": "schilderij_portret", "name": "Portret", "en": "Portrait",
+      "category": "Pictures", "kind": "picture", "placement": "wall", "hang": 1.8,
+      "price": 25, "date": "c. 1640-1680", "materials": "Oil on canvas, ebonised frame",
+      "size": [0.65, 0.8, 0.06],
+      "tags": {"pictures": 0.7, "show": 0.3},
+      "note": "Family portraits, dark grounds and white collars, kept the dead and the absent present in the house.",
+      "source": "Portraits are a constant in inventories and in paintings of interiors. Confident."
+    },
+    {
+      "id": "spiegel", "name": "Spiegel", "en": "Mirror in an ebony frame",
+      "category": "Pictures", "kind": "mirror", "placement": "wall", "hang": 1.7,
+      "price": 30, "date": "c. 1640-1680", "materials": "Glass, ebony",
+      "size": [0.55, 0.7, 0.06],
+      "tags": {"show": 0.7},
+      "note": "Mirror glass was costly; a framed mirror was a luxury, and hung near a window it doubled the daylight in the room.",
+      "source": "Vermeer, Woman with a Pearl Necklace (c. 1662-65), a small mirror beside the window. Confident about cost; the 'doubling light' use is a reasonable reading."
+    },
+    {
+      "id": "koperen_kroon", "name": "Koperen kroon", "en": "Brass chandelier",
+      "category": "Light", "kind": "chandelier", "placement": "ceiling",
+      "price": 45, "date": "c. 1600-1680", "materials": "Cast brass",
+      "size": [0.8, 0.9, 0.8],
+      "tags": {"show": 0.6},
+      "note": "A 'crown' of brass arms around a great polished ball that reflected the candles. Candles were expensive, so all its lights burned only on occasions.",
+      "source": "Vermeer, The Art of Painting (c. 1666-68); church interiors by De Witte. Confident."
+    },
+    {
+      "id": "kandelaar", "name": "Kandelaar", "en": "Brass candlestick",
+      "category": "Light", "kind": "candle", "placement": "top",
+      "price": 2, "date": "17th century", "materials": "Brass",
+      "size": [0.12, 0.3, 0.12],
+      "tags": {"show": 0.1},
+      "note": "Everyday light after dark: one or two candles carried from room to room.",
+      "source": "Ubiquitous in genre paintings. Confident."
+    },
+    {
+      "id": "stoof", "name": "Stoof", "en": "Foot warmer",
+      "category": "Comfort", "kind": "warmer", "placement": "floor",
+      "price": 2, "date": "17th century", "materials": "Oak, earthenware pot",
+      "size": [0.26, 0.2, 0.26],
+      "tags": {"comfort": 0.7},
+      "note": "A pierced wooden box holding an earthenware pot of embers. Women set their feet on it under their skirts; Dutch houses of stone and tile were cold.",
+      "source": "Vermeer, The Milkmaid (c. 1658), a foot warmer on the floor by the wall. Confident."
+    },
+    {
+      "id": "vogelkooi", "name": "Vogelkooi", "en": "Birdcage",
+      "category": "Comfort", "kind": "small", "placement": "wall", "hang": 2.1,
+      "price": 3, "date": "17th century", "materials": "Brass wire, wood",
+      "size": [0.3, 0.45, 0.3],
+      "tags": {"comfort": 0.3},
+      "note": "Songbirds, goldfinches above all, were kept in cages hung by the window.",
+      "source": "Carel Fabritius, The Goldfinch (1654); cages appear in genre paintings. Confident."
+    },
+    {
+      "id": "kastgarnituur", "name": "Kastgarnituur", "en": "Porcelain garniture",
+      "category": "Small things", "kind": "porcelain", "placement": "top",
+      "price": 35, "date": "c. 1660-1700", "materials": "Chinese porcelain or Delftware",
+      "size": [1.5, 0.4, 0.3],
+      "tags": {"porcelain": 0.9, "show": 0.5},
+      "note": "Jars and beakers ranged along the top of a cupboard. Chinese export porcelain came in by the VOC; when the Chinese supply faltered from the 1640s, Delft potters filled the gap with blue-and-white of their own.",
+      "source": "VOC porcelain trade and the rise of Delftware are well documented. Matched five-piece sets are more typical after c. 1670, so this one is slightly ahead of its time. Fairly confident."
+    },
+    {
+      "id": "tinnen_kan", "name": "Tinnen kan", "en": "Pewter jug",
+      "category": "Small things", "kind": "small", "placement": "top",
+      "price": 3, "date": "17th century", "materials": "Pewter",
+      "size": [0.14, 0.26, 0.14],
+      "tags": {},
+      "note": "Pewter was the everyday metal of the table, polished to shine like silver.",
+      "source": "Still lifes by Claesz and Heda. Confident."
+    },
+    {
+      "id": "roemer", "name": "Roemer", "en": "Roemer glass",
+      "category": "Small things", "kind": "small", "placement": "top",
+      "price": 1, "date": "17th century", "materials": "Green glass",
+      "size": [0.08, 0.16, 0.08],
+      "tags": {"show": 0.05},
+      "note": "The green wine glass with raised prunts on its stem, so greasy fingers would not slip.",
+      "source": "Still lifes by Claesz, Heda and Kalf. Confident; the 'greasy fingers' explanation is traditional."
+    },
+    {
+      "id": "delfts_bord", "name": "Delfts bord", "en": "Delft dish",
+      "category": "Small things", "kind": "small", "placement": "top",
+      "price": 1, "date": "c. 1640-1680", "materials": "Tin-glazed earthenware",
+      "size": [0.3, 0.04, 0.3],
+      "tags": {"porcelain": 0.3},
+      "note": "Delft's answer to Chinese porcelain: tin-glazed earthenware painted in blue, cheaper and soon everywhere.",
+      "source": "Delftware production histories. Confident."
+    }
+  ]
+}

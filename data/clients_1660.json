@@ -1,0 +1,36 @@
+{
+  "weduwe_corsten": {
+    "name": "Weduwe Aeltje Corsten",
+    "about": "A merchant's widow, keeping her late husband's house",
+    "room": "Voorhuis",
+    "address": "Herengracht, Amsterdam",
+    "year": 1663,
+    "quote": "The voorhuis is where callers wait, and where the house is judged. Make it respectable, not showy: nothing that smells of new money.",
+    "budget": 400,
+    "fee": 45,
+    "prefs": {
+      "show": {"target": 0.45, "weight": 1.2},
+      "porcelain": {"target": 0.5, "weight": 0.6},
+      "pictures": {"target": 0.85, "weight": 1.2},
+      "learning": {"target": 0.4, "weight": 0.5},
+      "comfort": {"target": 0.55, "weight": 0.8}
+    },
+    "goals": [
+      {"id": "cupboard", "label": "A cupboard worthy of the house"},
+      {"id": "carpet_on_table", "label": "A Turkish carpet on the table"},
+      {"id": "pictures", "label": "Paintings in black frames", "need": 4},
+      {"id": "seats", "label": "Seats for four callers", "need": 4},
+      {"id": "hearth", "label": "A warm hearth, a clear way through"}
+    ],
+    "lines": {
+      "carpet_on_table": "A Turkish carpet on the table. My husband bought it from a Levant captain; it is good to see it in the light again.",
+      "too_showy": "Mirrors and gilt everywhere. My neighbours will say I am spending his money before he is cold.",
+      "too_plain": "It is clean, I grant you, but bare. People will think we have come down in the world.",
+      "pictures_many": "His pictures, all hung again. A Dutch house without paintings looks poor.",
+      "rush_chairs": "Rush chairs in the voorhuis? Those are for the kitchen.",
+      "stoof": "A foot warmer by my chair. You have felt these tiles in January, I see.",
+      "chairs_adrift": "The chairs look as if the household has just stood up and walked off. Chairs stand against the walls when no one sits.",
+      "garniture": "The porcelain along the cupboard top: just as my mother kept hers."
+    }
+  }
+}

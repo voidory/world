@@ -29,6 +29,9 @@ func _run() -> void:
 	await test_navmesh_joins_chunks()
 	await test_navmesh_follows_edits()
 	await test_building_and_save_roundtrip()
+	test_catalogue()
+	test_placement_rules()
+	test_judge()
 	print("\n%d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -688,3 +691,97 @@ func test_building_and_save_roundtrip() -> void:
 			await physics_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_save.dat"))
 	main.free()
+
+
+# -- core loop: catalogue, placement, judging --------------------------------
+
+func proto_room(budget := 400.0) -> RoomState:
+	var cat := Catalogue.load_file("res://data/catalogue_1660.json")
+	return RoomState.new(RoomSpec.voorhuis(), cat, budget)
+
+
+func widow() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/clients_1660.json"))["weduwe_corsten"]
+
+
+func test_catalogue() -> void:
+	print("catalogue")
+	var cat := Catalogue.load_file("res://data/catalogue_1660.json")
+	var errs := cat.validate()
+	check(errs.is_empty(), "catalogue data is complete (%s)" % ", ".join(errs))
+	check(cat.items.size() >= 20, "catalogue has at least 20 pieces (%d)" % cat.items.size())
+	var ids := {}
+	for it in cat.items:
+		ids[it["id"]] = true
+	check(ids.size() == cat.items.size(), "catalogue ids are unique")
+
+
+func test_placement_rules() -> void:
+	print("placement rules")
+	var room := proto_room()
+	var face_in := RoomSpec.facing_from_wall("back")
+	var c1 := room.add("spaanse_stoel", Vector3(2.9, 0, 6.7), face_in)
+	check(c1 > 0, "a chair stands against the back wall")
+	check(room.add("spaanse_stoel", Vector3(3.0, 0, 6.7), face_in) < 0, "two chairs can't overlap")
+	check(room.add("spaanse_stoel", Vector3(5.5, 0, 3.0), 0.0) < 0, "a chair can't go into the wall")
+	check(room.add("tafel_bolpoten", Vector3(4.8, 0, 0.8), 0.0) < 0 and room.last_error.contains("door"), "the street door must stay clear")
+	check(room.add("kussenkast", Vector3(1.25, 0, 0.4), 0.0) < 0 and room.last_error.contains("window"), "a tall cupboard can't stand in front of a window")
+	check(room.add("turks_tapijt", Vector3(3, 0, 3), 0.0) < 0 and room.last_error.contains("tables"), "a Turkish carpet is refused on the floor, with the reason")
+	var t := room.add("tafel_bolpoten", Vector3(2.2, 0, 1.4), 0.0)
+	check(t > 0, "a table stands by the window")
+	check(room.add("turks_tapijt", Vector3(2.2, 0.76, 1.4), 0.0, t) > 0, "the carpet goes on the table")
+	check(room.add("turks_tapijt", Vector3(2.2, 0.76, 1.4), 0.0, t) < 0, "only one carpet per table")
+	var k := room.add("kussenkast", Vector3(4.4, 0, 6.6), PI)
+	check(k > 0, "the cupboard stands against the back wall")
+	check(room.add("kastgarnituur", Vector3(4.4, 2.0, 6.6), PI, k) > 0, "porcelain goes on top of the cupboard")
+	check(room.add("schilderij_landschap", Vector3(1.25, 2.0, 0.0), 0.0, -1, "street") < 0, "no picture over a window")
+	check(room.add("schilderij_landschap", Vector3(5.6, 1.9, 3.0), 0.0, -1, "right") > 0, "a picture hangs on the side wall")
+	check(room.add("wandkaart", Vector3(0.0, 1.9, 3.8), 0.0, -1, "left") < 0, "nothing hangs behind the chimney breast")
+	check(room.add("schilderij_zeegezicht", Vector3(0.62, 2.7, 3.85), 0.0, -1, "hood") > 0, "a seascape hangs on the chimney breast")
+	var before := room.spent()
+	var refund := room.remove(k)
+	check(is_equal_approx(refund, 90 + 35) and is_equal_approx(room.spent(), before - 125), "removing the cupboard refunds it and its porcelain")
+	var poor := proto_room(10.0)
+	check(poor.add("kussenkast", Vector3(3, 0, 3.5), 0.0) < 0 and poor.last_error.contains("budget"), "the budget limits purchases")
+
+
+func test_judge() -> void:
+	print("judging")
+	var client := widow()
+	var empty := Judge.judge(proto_room(), client)
+	check(empty["satisfaction"] < 0.25, "an empty room satisfies no one (%.2f)" % empty["satisfaction"])
+
+	var good := proto_room()
+	var t := good.add("tafel_bolpoten", Vector3(2.2, 0, 1.6), 0.0)
+	good.add("turks_tapijt", Vector3(2.2, 0.76, 1.6), 0.0, t)
+	for x in [1.7, 2.7]:
+		good.add("spaanse_stoel", Vector3(x, 0, 2.45), 0.0)  # drawn up to the table, facing it
+	for z in [4.2, 5.0]:
+		good.add("spaanse_stoel", Vector3(5.35, 0, z), RoomSpec.facing_from_wall("right"))
+	good.add("spaanse_stoel", Vector3(0.95, 0, 3.6), RoomSpec.facing_from_wall("left"))
+	good.add("stoof", Vector3(1.1, 0, 3.0), 0.0)
+	var k := good.add("kussenkast", Vector3(4.2, 0, 6.6), PI)
+	good.add("kastgarnituur", Vector3(4.2, 2.0, 6.6), PI, k)
+	good.add("schilderij_landschap", Vector3(5.6, 1.9, 2.0), 0.0, -1, "right")
+	good.add("schilderij_portret", Vector3(5.6, 1.8, 3.2), 0.0, -1, "right")
+	good.add("schilderij_zeegezicht", Vector3(0.62, 2.7, 3.85), 0.0, -1, "hood")
+	good.add("wandkaart", Vector3(3.0, 2.0, 7.0), 0.0, -1, "back")
+	var g := Judge.judge(good, client)
+	var ids := []
+	for x in g["reactions"]:
+		ids.append(x["id"])
+	check("carpet_on_table" in ids and "garniture" in ids and "table_light" in ids, "the widow notices carpet, porcelain and window light (%s)" % str(ids))
+	check("chairs_orderly" in ids and "passage" in ids, "orderly chairs and a clear way through are noticed")
+	check(g["satisfaction"] > 0.7, "a well-furnished voorhuis pleases her (%.2f)" % g["satisfaction"])
+
+	var adrift := proto_room()
+	for x in [1.5, 2.5, 3.5, 4.5]:
+		adrift.add("spaanse_stoel", Vector3(x, 0, 3.6), 0.7)
+	var a := Judge.judge(adrift, client)
+	var aids := []
+	for x in a["reactions"]:
+		aids.append(x["id"])
+	check("chairs_adrift" in aids, "chairs left in mid-room are noticed")
+	check("passage_blocked" in aids, "a row of chairs across the room blocks the way through")
+	check(a["satisfaction"] < g["satisfaction"] - 0.2, "a careless room earns less than a careful one")
+	check(g["fee"] > a["fee"], "a better room earns a bigger fee (%d > %d)" % [g["fee"], a["fee"]])
