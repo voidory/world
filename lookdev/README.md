@@ -205,7 +205,7 @@ stand-in trees beyond, since there are many more of them than buildings.
 - **Sluices**: walls, mitre gates with balance beams, a walkway and rails
   (the gates still don't open).
 
-`kit_water.jpg`: a five-arch bridge, and a sluice.
+`kit_water.jpg`: a kit bridge from the water, and a sluice.
 
 A fix on the way: a bridge over a canal raised above the land sat on the
 land, its deck 2.5 m under the canal's water; decks now stand at least
