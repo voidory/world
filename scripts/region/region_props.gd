@@ -30,8 +30,9 @@ const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir
 ## chamber's water rises or falls this fast (m/s).
 const LOCK_TIME := 3.0
 const LOCK_FILL := 0.25
-## The drawbridge's angle when up.
+## The drawbridge's angle when up, and its width (the road's).
 const DECK_UP := deg_to_rad(78.0)
+const DECK_W := 5.0
 ## Lone trees per 16 m cell of each cover, and the share that are firs.
 const LONE := {
 	RegionLayout.Cover.LEVEE: [0.22, 0.0], RegionLayout.Cover.GEEST: [0.14, 0.15],
@@ -283,7 +284,7 @@ func _add_collision(body: StaticBody3D, s: Dictionary, xf: Transform3D) -> void:
 ## mitred shut (0) or back against the walls (1), then the drawbridge
 ## deck, hinged on the -x wall, down (0) or up (1).
 ## (tools/region_kit/water.py: leaves hinged at x = +-0.5, y = +-2.6,
-## meeting 0.12 upstream; the deck 1.6 wide.)
+## meeting 0.12 upstream; the deck DECK_W wide.)
 static func sluice_parts(sc: Vector3, a: float, b := -1.0, deck := -1.0) -> Array[Transform3D]:
 	b = a if b < 0.0 else b
 	deck = a if deck < 0.0 else deck
@@ -306,7 +307,7 @@ static func sluice_parts(sc: Vector3, a: float, b := -1.0, deck := -1.0) -> Arra
 	var up := DECK_UP * deck
 	var dx := Vector3(cos(up), sin(up), 0.0)
 	var dy := Vector3(-sin(up), cos(up), 0.0)
-	out.append(Transform3D(Basis(dx * w, dy, Vector3(0, 0, 1.6 * sc.z)), Vector3(-0.5 * w, 0.0, 0.0)))
+	out.append(Transform3D(Basis(dx * w, dy, Vector3(0, 0, DECK_W)), Vector3(-0.5 * w, 0.0, 0.0)))
 	return out
 
 
@@ -326,10 +327,17 @@ func _add_lock(s: Dictionary, xf: Transform3D) -> void:
 		mi.visibility_range_end = KIT_RANGE
 		_landmarks.add_child(mi)
 		lk["parts"].append(mi)
+	# The portal over the deck's hinge, true to size.
+	var portal := MeshInstance3D.new()
+	portal.mesh = RegionModels.mesh("sluice_portal")
+	portal.material_override = RegionModels.material()
+	portal.transform = rigid * Transform3D(Basis.IDENTITY, Vector3(-0.5 * sc.x, 0.0, 0.0))
+	portal.visibility_range_end = KIT_RANGE
+	_landmarks.add_child(portal)
 	# The deck to walk on, moving with it.
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
-	_box_shape(body, Vector3(sc.x, 0.5, 1.6 * sc.z), Transform3D(Basis.IDENTITY, Vector3(0.5 * sc.x, -0.25, 0.0)))
+	_box_shape(body, Vector3(sc.x, 0.5, DECK_W), Transform3D(Basis.IDENTITY, Vector3(0.5 * sc.x, -0.25, 0.0)))
 	_landmarks.add_child(body)
 	lk["body"] = body
 	# A lock holding a difference of level: its chamber's own water.

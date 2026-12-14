@@ -151,6 +151,19 @@ func _run() -> void:
 					break
 			if not passed:
 				break
+		# While another barge works the lock, it waits short of the gates.
+		lk0["by"] = "other"
+		bz["s"] = float(L0["s"]) - (float(lk0["gate"]) + 60.0)
+		bz["dir"] = 1
+		bz["speed"] = 0.0
+		bz["lock"] = {}
+		var t_wait := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t_wait < 4000:
+			await process_frame
+		var waited: float = float(L0["s"]) - float(bz["s"])
+		lk0["by"] = ""
+		expect(waited > float(lk0["gate"]) + 5.0 and (bz["lock"] as Dictionary).is_empty(),
+			"a barge waits short of a lock another is working (%.0f m off)" % waited)
 		Engine.time_scale = 1.0
 		# Back where it was docked.
 		bz["dir"] = 0

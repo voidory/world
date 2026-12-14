@@ -118,7 +118,8 @@ func _run() -> void:
 		_site_view(main, "sluice", fp, 22.0, -5.0),
 		_site_view(main, "bridge", Vector2(6707, 1187), 45.0, -6.0, 0.0, PI - 0.45),
 		_site_view(main, "sluice", Vector2(12147, 1190), 30.0, -6.0, 0.0, 0.9),
-		[Vector2(12147.56, 1189.91) + Vector2(0.986, -0.166) * 11.0, Vector2(12147.56, 1189.91), -55.0, 13.0]]
+		[Vector2(12147.56, 1189.91) + Vector2(0.986, -0.166) * 11.0, Vector2(12147.56, 1189.91), -55.0, 13.0],
+		_site_view(main, "sluice", Vector2(8442, 1074), 45.0, -14.0, 0.0, 1.2)]
 	# OPEN_LOCKS=1: every sluice open, as for a barge.
 	if OS.get_environment("OPEN_LOCKS") != "":
 		for lk: Dictionary in main.props.locks:

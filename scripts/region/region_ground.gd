@@ -475,16 +475,34 @@ func _crossings() -> void:
 		var sn := maxf(absf(rd.cross(cd)), 0.35)
 		var half := (_hw[c] + 1.5) / sn
 		var land := land_at(p.x, p.y)
-		if _kind[r] == F_DIKE and not _moat.has(c):
+		# Out in open water (a pier over a moat's line that runs on under
+		# the sea floor) there's nothing to cross: the pier stays whole.
+		if _big_at(p.x, p.y) != WorldData.NO_WATER:
+			continue
+		# A dike over a channel is a sluice in it; over a town moat a bridge
+		# (a road into the town), unless the bridge's end would stand in
+		# water (the sea dike over the moat's mouth, at a slant).
+		var to_open := false
+		for sgn in [-1.0, 1.0]:
+			for k in [0.0, 4.0, 8.0]:
+				var q: Vector2 = p + rd * sgn * (half + k)
+				var wq := sample(q.x, q.y)
+				if _big_at(q.x, q.y) != WorldData.NO_WATER or (wq.y != WorldData.NO_WATER and wq.y > wq.x):
+					to_open = true
+		if _kind[r] == F_DIKE and (not _moat.has(c) or to_open):
 			var crest := _level[r]
 			var foot := _hw[r] + _slope[r] * maxf(crest - land, 0.0) + 2.0
 			# A lock 8 m wide at most, as they were; the dike dams the rest
 			# of a wider channel (the channel is carved on only through it).
 			var lw := minf(_hw[c] + 1.5, LOCK_HALF)
+			# Through a dike at a slant the lock is longer: as long as the
+			# dike is wide, measured along the channel, at its walls.
+			foot = (foot + lw * absf(rd.dot(cd))) / sn
 			_add(p - cd * foot, p + cd * foot, F_BRIDGE, lw - 0.5, 0.0, 0.0, 0.0, 1.0, lw + foot + 2.0)
 			var sl := sites.add("sluice", p, cd)
 			sl["y"] = crest
 			sl["scale"] = Vector3(lw * 2.0, 1.0, foot * 2.0 / 6.4)
+			sl["road"] = rd  # the dike's line, which dams the channel beside the lock
 			# Where the channel runs on to open water at another level, the
 			# lock holds the difference: the chamber between its gates, and
 			# beyond the outer gates the open water's level.
@@ -785,7 +803,8 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					# A lock's chamber (level NO_WATER: the game draws its
 					# water, at whatever level it's at) or the channel beyond
 					# it, at the level of the open water it runs out to.
-					if d <= hw:
+					# Square at its ends (at the gates), not rounded past them.
+					if d <= hw and t > 0.0 and t < 1.0:
 						pool[k] = level
 				F_RAMP:
 					# level: the deck's height; depth: the road's over the

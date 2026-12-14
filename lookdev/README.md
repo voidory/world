@@ -220,8 +220,8 @@ bridge's own, its ends flush with the road.
   raised bank (`RegionGround.F_RAMP`). Moat bridges from a dike now take
   the dike's crest for their deck (it had been added to the land, as for
   a road). Checked: the road meets every deck within 0.11 m at its dry
-  ends; one end, of a moat bridge east of Zijlmonde where the dike runs
-  out along the harbour, stands over open water.
+  ends. (One end, of a moat bridge east of Zijlmonde, stood over water:
+  since fixed, see "Fixes" below.)
 - **Fir**: its tiers are smaller dark cores with sprays of needles round
   their rims and tops (shape 2 in the leaf shader: a comb of needles both
   sides of the stem, swept forward, shortening to the tip).
@@ -267,3 +267,32 @@ chamber's water. The smoke run takes it through and back.
 
 `kit_lock_through.jpg`: the barge in the chamber, the water down at the
 sea's level.
+
+### Fixes: the sea dike over the moat, the pier, lock ends
+
+- East of Zijlmonde the sea dike crosses the moat's mouth at a slant;
+  as a moat crossing it was a bridge, 88 m long, one end in the water. A
+  dike over a moat is still a bridge (the road into the town at the
+  gate), but where the bridge's end would stand in water it's a sluice
+  in the dike instead, a sea sluice holding the moat's level against the
+  sea's.
+- Through a dike at a slant a lock is longer, as long as the dike is
+  wide along the channel at its walls; it had been cut only as long as
+  the dike was wide straight across, leaving dike earth over its ends.
+- A pier running out over the sea crossed the moat's line, which runs
+  on under the sea floor; that made a 34 m bridge over the sea (and,
+  for a moment here, a sluice). Crossings out in open water now build
+  nothing and the pier stays whole.
+- The chamber's patch without ground water ran 4 m past the gates
+  (rounded ends); it stops at them now, so there's no hole in the water
+  outside a lock.
+- The drawbridge and its portal are true to size, 5 m wide (the portal
+  its own model, `sluice_portal`); they had been stretched with the
+  lock's length, 20 m at the long sea sluice.
+- A barge waits short of a lock another barge is working.
+
+`kit_sluices_fixed.jpg`: two sluices with the true-size portal, and the new sea sluice through the dike east of Zijlmonde.
+
+Tests: every lock opens onto water at both ends; beside each lock the
+dike (along its own line, at a slant) is dry; the smoke run has a barge
+wait for another's lock.

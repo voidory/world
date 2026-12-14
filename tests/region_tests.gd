@@ -258,6 +258,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	var dammed := 0
 	var wet_lock := 0
 	var wide := 0
+	var blocked := 0
 	for sl0: Dictionary in by["sluice"]:
 		var lw0: float = (sl0["scale"] as Vector3).x * 0.5
 		var sp0: Vector2 = sl0["pos"]
@@ -266,17 +267,29 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 		var lv0: Array = sl0.get("levels", [0.0, 0.0])
 		if (mid0.y != WorldData.NO_WATER and mid0.y > mid0.x) or lv0[0] != lv0[1]:
 			wet_lock += 1  # (a lock holding a difference: the game fills its chamber)
+		# Water at both ends, past the gates (no dike left across them).
+		for sg1 in [-1.0, 1.0]:
+			var e1: Vector2 = sp0 + (sl0["dir"] as Vector2) * sg1 * (2.6 * (sl0["scale"] as Vector3).z + 2.0)
+			var h1: Vector3 = at.call(e1.x, e1.y)
+			if h1.y == WorldData.NO_WATER or h1.y <= h1.x:
+				blocked += 1
 		if lw0 < 3.99:
 			continue
 		wide += 1
 		var dry0 := true
+		# Beside the lock, along what dams the channel: the dike's line (at a
+		# slant, as far along it as puts us 3 m past the lock's wall), or
+		# straight across for the mouth sluices.
+		var dam0: Vector2 = sl0.get("road", ac0)
+		var reach0 := (lw0 + 3.0) / maxf(absf(dam0.cross(sl0["dir"])), 0.2)
 		for sg0 in [-1.0, 1.0]:
-			var q0: Vector2 = sp0 + ac0 * sg0 * (lw0 + 3.0)
+			var q0: Vector2 = sp0 + dam0 * sg0 * reach0
 			var h0: Vector3 = at.call(q0.x, q0.y)
 			dry0 = dry0 and (h0.y == WorldData.NO_WATER or h0.y < h0.x)
 		if dry0:
 			dammed += 1
 	var holds: Array = (by["sluice"] as Array).filter(func(x): return x.has("levels") and x["levels"][0] != x["levels"][1])
+	r.check(blocked == 0, "every lock opens onto water at both ends (%d ends blocked)" % blocked)
 	r.check(wet_lock == by["sluice"].size() and dammed == wide and holds.size() >= 1,
 		"each sluice's lock is wet through (%d of %d), the wide ones dammed beside it (%d of %d); %d hold a difference of level" % [wet_lock, by["sluice"].size(), dammed, wide, holds.size()])
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())

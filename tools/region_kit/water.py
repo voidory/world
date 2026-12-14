@@ -102,15 +102,9 @@ def sluice(m):
         for y in (-2.6, 2.6):
             m.box((sd * 0.5 - 0.012, y - 0.15, floor), (sd * 0.5 + 0.012, y + 0.15, top + 0.32), "wood", 0.0)
     m.box((-0.5, -3.2, floor - 0.2), (0.5, 3.2, floor), "stone_dark", 0.0)
-    # The drawbridge's portal on the hinge side (-x): two posts and a
-    # head beam, with the balance arms' pivots. The gate leaves and the
-    # deck are their own models (sluice_leaf, sluice_deck), which the
-    # game swings open for a barge (RegionProps.sluice_parts).
-    for y in (-0.85, 0.85):
-        m.box((-0.575, y - 0.03, top + 0.3), (-0.545, y + 0.03, top + 4.6), "wood", 0.0)
-    m.box((-0.58, -0.92, top + 4.45), (-0.54, 0.92, top + 4.75), "wood", 0.0)
-    for y in (-0.6, 0.6):
-        m.box((-0.585, y - 0.02, top + 4.75), (-0.535, y + 0.02, top + 5.0), "wood", 0.0)
+    # The gate leaves, the drawbridge's deck and its portal are their own
+    # models (sluice_leaf, sluice_deck, sluice_portal), which the game
+    # places and swings open for a barge (RegionProps.sluice_parts).
 
 
 def sluice_leaf(m):
@@ -129,7 +123,7 @@ def sluice_leaf(m):
 
 def sluice_deck(m):
     """The drawbridge's deck, hinged along y at x = 0, 1 long in x and 1
-    wide in y (the game stretches it to the lock's width and the road's):
+    wide in y (the game stretches it to the lock's width and 5 m):
     planks on joists and a rail each side."""
     m.box((0.0, -0.5, -0.18), (1.0, 0.5, 0.0), "wood", 0.0)
     for y in (-0.4, 0.0, 0.4):
@@ -142,5 +136,16 @@ def sluice_deck(m):
         m.box((0.0, y - 0.015, 0.95), (1.0, y + 0.015, 1.04), "wood", 0.0)
 
 
+def sluice_portal(m):
+    """The drawbridge's portal on the hinge side, true to size (the deck
+    5 m wide): two posts just behind the hinge (x = 0), a head beam, and
+    the pivots of the balance arms. The lock runs along y."""
+    for y in (-2.75, 2.75):
+        m.box((-0.42, y - 0.12, 0.3), (-0.18, y + 0.12, 4.6), "wood", 0.0)
+    m.box((-0.44, -2.95, 4.45), (-0.16, 2.95, 4.75), "wood", 0.0)
+    for y in (-1.9, 1.9):
+        m.box((-0.46, y - 0.1, 4.75), (-0.14, y + 0.1, 5.05), "wood", 0.0)
+
+
 MODELS = {"bridge_3": lambda m: bridge(m, 3), "bridge_5": lambda m: bridge(m, 5), "bridge_9": lambda m: bridge(m, 9),
-          "sluice": sluice, "sluice_leaf": sluice_leaf, "sluice_deck": sluice_deck}
+          "sluice": sluice, "sluice_leaf": sluice_leaf, "sluice_deck": sluice_deck, "sluice_portal": sluice_portal}

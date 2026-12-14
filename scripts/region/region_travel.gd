@@ -290,6 +290,11 @@ func _lock_goal(r: Dictionary, goal: float) -> float:
 				near = L
 		if near.is_empty():
 			return goal
+		# Another barge working it: wait short of it until it's through.
+		var by: String = near["lk"].get("by", "")
+		if by != "" and by != String(r["id"]):
+			return float(near["s"]) - d * (float(near["lk"]["gate"]) + LOCK_WAIT)
+		near["lk"]["by"] = r["id"]
 		var into: int = near["low"] if d > 0.0 else 1 - int(near["low"])
 		cur = {"L": near, "phase": "ready", "in": into}
 		r["lock"] = cur
@@ -333,6 +338,7 @@ func _lock_goal(r: Dictionary, goal: float) -> float:
 		"leave":
 			if (s - float(L["s"])) * d > g2 + LOCK_WAIT:
 				props.work_lock(lk, {key_out: 0.0, "deck": 0.0})
+				lk["by"] = ""
 				r["lock"] = {}
 	return goal
 
