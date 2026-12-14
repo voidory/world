@@ -17,6 +17,8 @@ const COMMISSIONS := [
 ]
 const RENOVATION := "res://scenes/renovation.tscn"
 const BOARD := "res://scenes/town_board.tscn"
+## The region, the game's hub: the board's way out leads back into it.
+const REGION := "res://scenes/region.tscn"
 
 static var current: Career
 

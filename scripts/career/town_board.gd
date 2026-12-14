@@ -44,6 +44,7 @@ func _ready() -> void:
 	label("TOWN", 12, ACCENT, row, true).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_status = label("", 15, TEXT, row, true)
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button("Out into Zijlmonde", row, true).pressed.connect(out)
 	button("Start again", row).pressed.connect(_start_again)
 
 	var area := Control.new()
@@ -308,6 +309,14 @@ func _go(kind: String, id: String, scene: String) -> void:
 	job_chosen.emit(kind, id)
 	if change_scenes:
 		get_tree().change_scene_to_file(scene)
+
+
+## Back out into the region, at the town hall's door.
+func out() -> void:
+	career.save()
+	job_chosen.emit("region", "")
+	if change_scenes:
+		get_tree().change_scene_to_file(Career.REGION)
 
 
 func _start_again() -> void:

@@ -6,7 +6,7 @@ config_version=5
 
 config/name="RPG World"
 config/description="3D exploration RPG prototype: editable terrain and building."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/region.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
 [display]

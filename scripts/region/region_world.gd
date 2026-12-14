@@ -15,6 +15,10 @@ extends Node3D
 var career: Career
 ## Whether to pick up the last region save on start.
 @export var autoload := true
+## Whether E at the town hall changes to the board's scene (tests turn it off).
+var change_scenes := true
+## The town hall on Zijlmonde's Dam, where the town board is.
+var town_hall: Dictionary = {}
 
 signal message(text: String)
 
@@ -48,7 +52,16 @@ func _ready() -> void:
 	far.build(ground)
 	timings["far"] = Time.get_ticks_msec() - t
 	t = Time.get_ticks_msec()
+	for s: Dictionary in ground.sites.list:
+		if s["kind"] == "townhall":
+			town_hall = s
+	# Back where you left off (at the town hall, after the board), or at
+	# the start.
+	var saved := _read_save() if autoload else {}
 	var spawn := start_point()
+	var at: Array = saved.get("player", [])
+	if at.size() == 4:
+		spawn = Vector3(at[0], at[1], at[2])
 	# The ground near the player now; streaming builds the rest (the far
 	# view stands in meanwhile).
 	terrain.load_around(spawn, 100.0)
@@ -64,13 +77,15 @@ func _ready() -> void:
 	travel.setup(ground, zones, career, player)
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
-	if autoload:
-		load_region()
+	if not saved.is_empty():
+		_apply_save(saved)
 	tools.ledger = plots
 	tools.message.connect(func(t2: String): message.emit(t2))
 	spawn.y = terrain.get_height(spawn.x, spawn.z) + 1.0
 	player.spawn_point = spawn
 	player.teleport(spawn)
+	if at.size() == 4:
+		player.camera_pivot.rotation.y = float(at[3])
 	var cam: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
 	cam.far = 30000.0
 
@@ -89,10 +104,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		message.emit("Loaded" if load_region() else "No save yet")
 
 
-## E: talk to the contact at hand, or board the barge or cart at the stop.
+## E: talk to the contact at hand, go into the town hall, or board the
+## barge or cart at the stop.
 func interact() -> String:
 	if travel.is_riding():
 		return "Sit back: you're under way"
+	if at_town_hall(player.global_position):
+		open_board()
+		return "Into the town hall"
 	var c := zones.contact_near(player.global_position)
 	if not c.is_empty():
 		var res := zones.talk(c, career.reputation)
@@ -119,24 +138,54 @@ func _place_contacts() -> void:
 		add_child(mi)
 
 
+## Whether p is at the town hall's door (on the square in front).
+func at_town_hall(p: Vector3) -> bool:
+	if town_hall.is_empty():
+		return false
+	var door: Vector2 = town_hall["pos"] + (town_hall["dir"] as Vector2) * (RegionModels.SIZES["townhall"].z * 0.5 + 3.0)
+	return door.distance_to(Vector2(p.x, p.z)) < 9.0
+
+
+## Saves where you are and goes in to the town board; the board's way out
+## brings you back here.
+func open_board() -> void:
+	save_region()
+	if change_scenes:
+		get_tree().change_scene_to_file.call_deferred(Career.BOARD)
+
+
 func save_region() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var({"version": 2, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits()})
+	var p := player.global_position
+	f.store_var({"version": 3, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits(),
+		"player": [p.x, p.y, p.z, player.camera_pivot.rotation.y]})
 	career.save()
 
 
 func load_region() -> bool:
+	var d := _read_save()
+	if d.is_empty():
+		return false
+	_apply_save(d)
+	var at: Array = d.get("player", [])
+	if at.size() == 4:
+		player.teleport(Vector3(at[0], at[1], at[2]))
+	return true
+
+
+func _read_save() -> Dictionary:
 	if not FileAccess.file_exists(save_path):
-		return false
+		return {}
 	var d: Variant = FileAccess.open(save_path, FileAccess.READ).get_var()
-	if not d is Dictionary:
-		return false
+	return d if d is Dictionary else {}
+
+
+func _apply_save(d: Dictionary) -> void:
 	zones.apply_dict(d.get("zones", {}))
 	terrain.import_edits(d.get("edits", {}))
 	plots.apply_dict(d.get("plots", {}))
-	return true
 
 
 ## On the Amel's east dike, about a kilometre south of Zijlmonde.

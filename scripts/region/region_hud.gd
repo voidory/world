@@ -42,7 +42,7 @@ func _ready() -> void:
 	_tool = label("", 12, Color(TEXT, 0.6), wv, false, false, 250)
 	var keys := fold_card(col, "Keys", 280, "region_keys")
 	for k in [["WASD", "walk"], ["Shift · Space", "sprint, jump"], ["1 · 2 · 3", "dig, raise, level"],
-			["Click · Wheel", "work, brush size"], ["B", "buy the plot you're on"], ["E", "talk, board"], ["F5 · F9", "save, load"], ["Esc", "free the mouse"]]:
+			["Click · Wheel", "work, brush size"], ["B", "buy the plot you're on"], ["E", "talk, board, go in"], ["F5 · F9", "save, load"], ["Esc", "free the mouse"]]:
 		var row := HBoxContainer.new()
 		keys.add_child(row)
 		label(k[0], 12, TEXT, row, true).custom_minimum_size = Vector2(104, 0)
@@ -117,6 +117,8 @@ func _prompt_text() -> String:
 		var r := travel.riding
 		var dest: Dictionary = r["stops"][1 if int(r["dir"]) > 0 else 0]
 		return "%s to %s  ·  %.1f km to go" % [r["name"], dest["name"], travel.to_go() / 1000.0]
+	if world.call("at_town_hall", player.global_position):
+		return "Zijlmonde's town hall: the town board, commissions and houses for sale  ·  E to go in"
 	var c := zones.contact_near(player.global_position)
 	if not c.is_empty():
 		return "%s, %s  ·  E to talk" % [c["name"], c["who"]]

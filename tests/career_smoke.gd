@@ -39,6 +39,10 @@ func _run() -> void:
 	await process_frame
 	expect(board._jobs.get_child_count() > 4, "the board lists commissions and houses")
 	expect(board._talk.get_child_count() >= 8, "and the talk of each district")
+	var went := []
+	board.job_chosen.connect(func(k: String, _id: String) -> void: went.append(k))
+	board.out()
+	expect(went == ["region"], "the board's way out leads back into the region")
 
 	# Buy the craftsman's house and open it.
 	board.buy("huisje_tuinen")

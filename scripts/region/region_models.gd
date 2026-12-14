@@ -44,6 +44,7 @@ const SIZES := {
 	"house": Vector3(6.0, 4.5, 9.0),
 	"church": Vector3(10.0, 8.0, 26.0),
 	"tower": Vector3(8.0, 24.0, 8.0),
+	"townhall": Vector3(40.0, 18.0, 20.0),
 }
 
 static var _cache := {}
@@ -91,6 +92,8 @@ static func mesh(kind: String) -> ArrayMesh:
 				_gate(b)
 			"tower":
 				_tower(b)
+			"townhall":
+				_townhall(b)
 			"bridge":
 				_bridge(b)
 			"sluice":
@@ -273,6 +276,34 @@ static func _tower(b: _Builder) -> void:
 	b.box(Vector3(0, 24.4, 0), Vector3(8.6, 0.8, 8.6), STONE)
 	b.frustum(Vector3(0, 24.8, 0), 3.6, 3.0, 8.0, 8, STONE)
 	b.frustum(Vector3(0, 32.8, 0), 3.0, 0.2, 14.0, 8, SLATE)
+
+
+## The town hall on the Dam, in the new classical manner (after Amsterdam's,
+## built from 1648): a long stone block of three storeys under a low hipped
+## roof, a pediment over the middle, and a domed lantern on top.
+static func _townhall(b: _Builder) -> void:
+	var s: Vector3 = SIZES["townhall"]
+	b.box(Vector3(0, 0.6, 0), Vector3(s.x + 1.0, 1.2, s.z + 1.0), STONE.darkened(0.12))
+	b.box(Vector3(0, s.y * 0.5, 0), s, STONE)
+	b.box(Vector3(0, s.y + 0.3, 0), Vector3(s.x + 0.8, 0.6, s.z + 0.8), STONE.darkened(0.08))
+	b.roof(Vector3(0, s.y + 0.6, 0), s.x, s.z, 5.0, SLATE, 0.4, 0.4)
+	# The middle bay stands forward a little under its pediment.
+	b.box(Vector3(0, s.y * 0.5, -s.z * 0.5 - 0.6), Vector3(14.0, s.y, 1.2), STONE.lightened(0.05))
+	b.pyramid(Vector3(0, s.y, -s.z * 0.5 - 0.6), 14.0, 1.2, 3.2, STONE.lightened(0.05))
+	# The lantern: a drum, a dome and a vane.
+	b.frustum(Vector3(0, s.y + 3.0, 0), 3.2, 3.2, 5.0, 8, STONE)
+	b.frustum(Vector3(0, s.y + 8.0, 0), 3.4, 1.0, 3.4, 8, SLATE.lightened(0.15))
+	b.frustum(Vector3(0, s.y + 11.4, 0), 0.6, 0.1, 3.0, 6, WOOD.lightened(0.3))
+	# Rows of tall windows; the doors in the middle, small (it was said
+	# to keep a mob out).
+	for row in 3:
+		var y := 3.6 + row * 5.2
+		var n := 13
+		for i in n:
+			var x := -s.x * 0.5 + s.x * (i + 0.5) / n
+			b.box(Vector3(x, y, -s.z * 0.5 - (0.66 if absf(x) < 7.0 else 0.04)), Vector3(1.4, 2.6, 0.06), DARK)
+	for dx: float in [-3.6, -1.2, 1.2, 3.6]:
+		b.box(Vector3(dx, 2.4, -s.z * 0.5 - 1.24), Vector3(1.4, 2.4, 0.06), WOOD.darkened(0.3))
 
 
 # -- water ------------------------------------------------------------------------------------

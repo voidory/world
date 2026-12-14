@@ -145,6 +145,21 @@ func _run() -> void:
 	main.load_region()
 	expect(zones.is_open(sp), "the opened zone saves and loads")
 	spot = player.global_position
+	# The town hall on Zijlmonde's Dam: E there saves where you stand and
+	# goes in to the board; the region picks you up there again.
+	var th: Dictionary = main.town_hall
+	var door: Vector2 = th["pos"] + (th["dir"] as Vector2) * 13.0
+	player.teleport(Vector3(door.x, terrain.get_height(door.x, door.y) + 1.0, door.y))
+	for i in 5:
+		await physics_frame
+	main.change_scenes = false
+	var went: String = main.interact()
+	player.teleport(spot + Vector3.UP)
+	main.load_region()
+	var back := Vector2(player.global_position.x - door.x, player.global_position.z - door.y).length()
+	expect(not th.is_empty() and went == "Into the town hall" and back < 3.0,
+		"Zijlmonde's town hall opens the board, and you come back out at its door (%.1f m off)" % back)
+	player.teleport(spot + Vector3.UP)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	# Go 1.5 km east, into the Wijde: the ground there streams in.

@@ -18,18 +18,31 @@ See [`docs/PLAN.md`](docs/PLAN.md) for the plan and the design decisions so far.
 1. Install Godot 4.6 (standard build, not .NET).
 2. In the project manager, **Import** this folder (`project.godot`), then press **F5**.
 
+F5 opens the region (`scenes/region.tscn`): you start on the Amel dike
+south of Zijlmonde. The scene takes about 9 s to build, with no loading
+screen yet.
+
 | Input | Action |
 | --- | --- |
 | WASD / mouse | Move / look (third person) |
 | Shift / Space | Sprint / jump |
-| 1 · 2 · 3 · 4 | Dig · Raise · Flatten · Build |
-| Left mouse | Use tool (hold for terrain tools) |
-| Mouse wheel | Brush size |
-| T / R | Build mode: next building / rotate |
+| 1 · 2 · 3 | Dig · Raise · Level, on land you own or are working |
+| Left mouse / wheel | Work the ground / brush size |
+| B | Buy the farmyard you're standing on |
+| E | Talk to someone, board a barge or cart, go into Zijlmonde's town hall |
 | F5 / F9 | Save / load |
 | Esc | Release / capture mouse |
 
-Trees and grass clear wherever you dig or build. A navigation mesh for future
+The town board is inside **Zijlmonde's town hall**, on the Dam facing the
+harbour: walk up to its doors and press **E**. Commissions and spec houses
+start from there, come back to the board when done, and **Out into
+Zijlmonde** puts you back on the Dam where you went in.
+
+The first prototype, a generated island to walk and dig, is still
+`scenes/main.tscn` (open it in the editor and press F6); its keys add
+**4** (build) and **T / R** (next building, rotate).
+
+On the island, trees and grass clear wherever you dig or build. A navigation mesh for future
 NPCs re-bakes in the background after each edit: to see it, turn on
 **Debug > Visible Navigation** in the editor before running.
 
@@ -431,7 +444,7 @@ ground). Plants follow loaded chunks; the navmesh covers only the nearest 96 m.
 ## Layout
 
 ```
-scenes/            main.tscn (world), player.tscn, region.tscn (the region, walkable)
+scenes/            region.tscn (the region, the main scene), main.tscn (the first island), player.tscn
 scripts/terrain/   TerrainWorld (heights, edits, soil, save data), TerrainChunk (mesh + collision),
                    TerrainSource and its kinds (NoiseSource, WorldDataSource)
 scripts/region/    RegionLayout (the 16 m plan), RegionGround (1 m ground from it),

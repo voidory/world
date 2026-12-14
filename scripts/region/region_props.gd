@@ -59,7 +59,7 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 	for i in list.size():
 		var s: Dictionary = list[i]
 		var kind: String = s["kind"]
-		var tall: bool = kind in ["mill", "church", "tower", "gate"]
+		var tall: bool = kind in ["mill", "church", "tower", "gate", "townhall"]
 		var xf := site_transform(s, tall or kind == "bridge" or kind == "sluice")
 		_group(groups, s["pos"], _mesh_kind(s), kind, xf)
 		counts[kind] = counts.get(kind, 0) + 1

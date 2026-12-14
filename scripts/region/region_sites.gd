@@ -146,6 +146,12 @@ func _towns() -> void:
 			var ch := _site("church", q2 + Vector2(0, 0) + Vector2.RIGHT * 17.0, Vector2.LEFT, Vector3.ZERO, true)
 			ch["scale"] = Vector3(1.6, 1.4, 1.5)
 			ch["town"] = id
+		# Zijlmonde's town hall on the Dam, facing the harbour: where the
+		# town board is (commissions, houses for sale).
+		if id == "zijlmonde":
+			var dam0 := Vector2(c.x, layout.shore_y(c.x) + 60.0)
+			var th := _site("townhall", _clear_spot(dam0 + Vector2(0, 70), 44.0), Vector2.UP, Vector3.ZERO, true)
+			th["town"] = id
 		# Houses along the town canals, gables to the water, and along the
 		# streets between the rings: narrow, tall, close-packed.
 		var lines: Array = []
@@ -170,6 +176,12 @@ func _towns() -> void:
 		for st2 in list:
 			if st2["kind"] == "tower" or st2["kind"] == "church" or st2["kind"] == "gate":
 				keep_clear.append(st2["pos"])
+			elif st2["kind"] == "townhall":
+				# A square in front, the building's width either side.
+				var tp: Vector2 = st2["pos"]
+				for dx: float in [-18.0, 0.0, 18.0]:
+					for dz: float in [-30.0, 0.0]:
+						keep_clear.append(tp + Vector2(dx, dz))
 		for ln: Array in lines:
 			var pts2: PackedVector2Array = ln[0]
 			var off: float = ln[1]

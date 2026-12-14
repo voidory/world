@@ -46,10 +46,15 @@ harmless to keep.
 2. The first time you open the project, Godot imports the models and textures.
    This takes a minute or two.
 3. Then do one of these:
-   - **The island**: press **F5**. Walk, dig, raise, flatten and build.
-   - **The career**: open `scenes/town_board.tscn` (double-click it in the
-     FileSystem panel), then press **F6**. This is the main game loop:
-     commissions, houses to buy and sell, and taste that moves year by year.
+   - **The game**: press **F5**. You start in the region near Zijlmonde.
+     Walk into the town to the town hall on the Dam and press **E** for
+     the town board: commissions, houses to buy and sell, and taste that
+     moves year by year. Out on the land, buy and work farmyards and
+     travel by barge and cart as your name spreads.
+   - **The career alone**: open `scenes/town_board.tscn` (double-click it
+     in the FileSystem panel), then press **F6**.
+   - **The first island**: `scenes/main.tscn` with **F6**. Walk, dig,
+     raise, flatten and build.
    - **Single jobs**: `scenes/prototype.tscn` (furnish a room) or
      `scenes/renovation.tscn` (renovate a house), each with **F6**.
 
