@@ -141,4 +141,82 @@ def _yard(m, hw, hl):
             m.box((a, fy - 0.03, z), (b, fy + 0.03, z + 0.09), "wood", 0.01)
 
 
-MODELS = {"langhuis": langhuis}
+def stolp(m):
+    """The stolp of North Holland: hay, cows and family under one square
+    pyramid of thatch round a central hay store (the vierkant), its walls
+    low and tarred, the brick front of the house with a gable rising
+    through the roof (the voorschot), the barn door at the side. After
+    the type as Hekker describes it; spreading from the 1600s on the clay
+    and in the drained lakes. Footprint from RegionModels.SIZES["stolp"]."""
+    hw = hl = 9.0
+    eave = 2.6
+    pitch = math.atan(11.5 / 9.6)
+    m.box((-hw - 0.06, -hl - 0.06, 0.0), (hw + 0.06, hl + 0.06, 0.5), "brick_dark", 0.02)
+    m.box((-hw + 0.02, -hl + 0.02, 0.5), (hw - 0.02, hl - 0.4, eave), "tar", 0.01)
+    m.box((-hw, hl - 0.4, 0.5), (hw, hl, eave), "brick", 0.02)
+    for x in (-hw, -hw / 3, hw / 3, hw):
+        for y in (-hl, -hl / 3, hl / 3):
+            if abs(x) == hw or abs(y) == hl:
+                m.box((x - 0.12, y - 0.12, 0.5), (x + 0.12, y + 0.12, eave), "wood", 0.02)
+    for x in (-hw, hw):
+        m.box((x - 0.14, -hl, eave - 0.2), (x + 0.14, hl - 0.4, eave), "wood", 0.02)
+    m.box((-hw, -hl - 0.14, eave - 0.2), (hw, -hl + 0.14, eave), "wood", 0.02)
+
+    # The pyramid of thatch, thick and rounded, a turf cap at the top.
+    ez = eave - 0.25
+    e = hw + 0.6
+    top = ez + e * math.tan(pitch)
+    v = [(-e, -e, ez), (e, -e, ez), (e, e, ez), (-e, e, ez), (0.0, 0.0, top)]
+    roof = m.mesh(v, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], "thatch")
+    m.solidify(roof, 0.42, 1.0)
+    m.bevel(roof, 0.16, 3)
+    m.blob((0.0, 0.0, top + 0.25), (0.9, 0.9, 0.6), "ridge", 1, 0.15, 2)
+
+    # The front gable in brick through the thatch: a raised gable with
+    # stone coping and a finial, windows in two rows, the hoisting door.
+    g0, g1 = eave - 0.3, eave + 4.6
+    gw = 3.6
+    back = hl - (g1 - ez) / math.tan(pitch) - 0.8
+    poly = [(-gw, g0), (gw, g0), (gw, eave + 0.4), (0.0, g1), (-gw, eave + 0.4)]
+    m.prism(poly, back, hl, "brick", 0.02)
+    for s in (-1, 1):
+        m.beam((s * (gw + 0.12), hl - 0.25, eave + 0.45), (s * 0.12, hl - 0.25, g1 + 0.05), 0.55, 0.14, "stone")
+    m.box((-0.3, hl - 0.4, g1 - 0.1), (0.3, hl + 0.05, g1 + 0.5), "brick", 0.03)
+    m.lathe([(0.0, 0.0), (0.18, 0.1), (0.05, 0.35), (0.12, 0.55), (0.0, 0.8)], "stone", (0.0, hl - 0.18, g1 + 0.5), 6)
+    for x in (-1.3, 1.3):
+        m.window(x, hl, eave + 0.55, 0.9, 1.05, shutters=False)
+    m.box((-0.4, hl, eave + 2.3), (0.4, hl + 0.06, eave + 3.3), "green", 0.01)
+    m.beam((0.0, hl - 0.2, eave + 3.6), (0.0, hl + 0.9, eave + 3.6), 0.16, 0.18, "wood")
+    for x, z in ((-2.4, eave + 0.9), (2.4, eave + 0.9)):
+        m.box((x - 0.04, hl, z - 0.3), (x + 0.04, hl + 0.05, z + 0.3), "iron", 0.0)
+
+    # The house front: door in the middle under its fanlight, two cross
+    # windows either side; a bench and a stone step.
+    m.box((-0.6, hl, 0.5), (0.6, hl + 0.06, 2.3), "green", 0.01)
+    m.box((-0.72, hl, 2.3), (0.72, hl + 0.1, 2.42), "frame", 0.01)
+    for x in (-0.72, 0.6):
+        m.box((x, hl, 0.5), (x + 0.12, hl + 0.1, 2.42), "frame", 0.01)
+    m.box((-0.8, hl, 0.32), (0.8, hl + 0.4, 0.5), "stone", 0.02)
+    for x in (-6.4, -3.6, 3.6, 6.4):
+        m.window(x, hl, 0.85, 1.15, 1.35)
+    # The barn door on the east side (+X) near the back, under a lifted
+    # piece of the eave; stable windows down the west; a door at the back.
+    yd = -hl + 4.0
+    m.box((hw - 0.02, yd - 1.8, 0.5), (hw + 0.06, yd + 1.8, eave + 0.2), "green", 0.01)
+    m.box((hw + 0.04, yd - 0.05, 0.5), (hw + 0.1, yd + 0.05, eave + 0.2), "frame", 0.0)
+    m.box((hw + 0.02, yd - 1.95, eave + 0.2), (hw + 0.12, yd + 1.95, eave + 0.35), "frame", 0.01)
+    for y in (-hl + 2.0, -hl + 5.0, -hl + 8.0, -hl + 11.0):
+        m.side_window(-(hw - 0.02), y, 1.75, 0.6, 0.45, -1)
+    for y in (hl - 4.5, hl - 2.3):
+        m.side_window(-hw, y, 0.95, 1.0, 1.25, -1)
+    m.box((-0.6, -hl - 0.06, 0.5), (0.6, -hl + 0.02, 2.2), "green", 0.01)
+    # The chimney through the roof over the house.
+    cx, cy = 2.5, hl - 6.0
+    rz = top - max(abs(cx), abs(cy)) * math.tan(pitch)
+    m.box((cx - 0.38, cy - 0.38, rz - 1.0), (cx + 0.38, cy + 0.38, rz + 1.8), "brick", 0.02)
+    m.box((cx - 0.46, cy - 0.46, rz + 1.8), (cx + 0.46, cy + 0.46, rz + 1.92), "stone", 0.02)
+
+    _yard(m, hw, hl)
+
+
+MODELS = {"langhuis": langhuis, "stolp": stolp}

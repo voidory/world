@@ -422,3 +422,80 @@ func _kit() -> void:
 		fits = fits and RegionModels.has_kit(v) and absf(hb.size.x - hs.x) < 1.0 and absf(hb.size.z - hs.z) < 1.5
 	r.check(fits and RegionModels.stand_in("house_b") == RegionModels.stand_in("house"),
 		"three house fronts from the kit fit the house's footprint, and share one stand-in for distance")
+	_kit_landmarks()
+
+
+## Vertices of a kit mesh whose surface kind (eighths) is k.
+func _verts_of(m: ArrayMesh, k: int) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var a := m.surface_get_arrays(0)
+	var cols: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		if roundi(cols[i].a * 8.0) == k:
+			out.append(verts[i])
+	return out
+
+
+func _aabb_of(pts: PackedVector3Array) -> AABB:
+	var b := AABB(pts[0], Vector3.ZERO) if not pts.is_empty() else AABB()
+	for p in pts:
+		b = b.expand(p)
+	return b
+
+
+## The town hall, church, mill and stolp from the kit fit their stand-ins'
+## footprints and face the same way; the mill's windshaft meets the sails'
+## hub; the trees stand on the ground and carry leaves.
+func _kit_landmarks() -> void:
+	var th := RegionModels.mesh("townhall").get_aabb()
+	var ts: Vector3 = RegionModels.SIZES["townhall"]
+	var doors := _aabb_of(_verts_of(RegionModels.mesh("townhall"), 8))
+	r.check(RegionModels.has_kit("townhall") and absf(th.size.x - ts.x) < 2.5 and absf(th.size.z - ts.z) < 5.0
+		and th.end.y > 30.0 and th.end.y < 36.0 and th.position.y > -0.01,
+		"the town hall from the kit: %.0f x %.0f m, its lantern at %.1f m" % [th.size.x, th.size.z, th.end.y])
+	var ch := RegionModels.mesh("church")
+	var slate := _aabb_of(_verts_of(ch, 1))
+	var cs: Vector3 = RegionModels.SIZES["church"]
+	r.check(RegionModels.has_kit("church") and absf(ch.get_aabb().size.x - cs.x) < 3.0 and ch.get_aabb().size.z < cs.z + 4.0
+		and slate.end.y > 28.0 and slate.end.y < 33.0,
+		"the church from the kit fits its footprint, its spire to %.1f m" % slate.end.y)
+	# The tower (and its spire) is at the front, -Z, as the stand-in's.
+	var spire_z := 0.0
+	var top := -INF
+	for v in _verts_of(ch, 1):
+		if v.y > top:
+			top = v.y
+			spire_z = v.z
+	r.check(spire_z < -9.0, "the church's tower stands at its front, -Z (%.1f)" % spire_z)
+	var mb := RegionModels.mesh("mill_body")
+	var iron := _aabb_of(_verts_of(mb, 8)).end
+	var hub := RegionModels.sail_hub()
+	var head := Vector3.ZERO
+	var best := INF
+	for v in _verts_of(mb, 8):
+		if v.y > 12.5 and v.z < best:
+			best = v.z
+			head = v
+	r.check(RegionModels.has_kit("mill_body") and absf(best - hub.z) < 0.6 and absf(head.y - hub.y) < 0.6,
+		"the mill's windshaft comes out at the sails' hub (%.1f against %.1f)" % [best, hub.z])
+	var sa := RegionModels.mesh("sails").get_aabb()
+	r.check(RegionModels.has_kit("sails") and sa.size.x > 22.0 and sa.size.y > 22.0 and sa.size.z < 1.0
+		and absf(sa.get_center().x) < 0.5 and absf(sa.get_center().y) < 0.5,
+		"the sails from the kit turn about their hub, %.0f m across, flat across the shaft" % sa.size.x)
+	var st := RegionModels.mesh("stolp")
+	var sroof := _aabb_of(_verts_of(st, 4))
+	var ss: Vector3 = RegionModels.SIZES["stolp"]
+	var sbrick := _aabb_of(_verts_of(st, 6))
+	r.check(RegionModels.has_kit("stolp") and absf(sroof.size.x - ss.x) < 2.5 and absf(sroof.size.z - ss.z) < 2.5
+		and sroof.end.y > 12.0 and sbrick.position.z < -ss.z * 0.48,
+		"the stolp from the kit: a %.0f m pyramid of thatch to %.1f m, its brick front to -Z" % [sroof.size.x, sroof.end.y])
+	var trees_ok := true
+	for t in ["tree", "fir", "avenue_tree", "fruit_tree", "willow"]:
+		var tm := RegionModels.mesh(t)
+		var leaves := _verts_of(tm, 0)
+		var tb := tm.get_aabb()
+		if not RegionModels.has_kit(t) or leaves.is_empty() or tb.position.y < -0.01 or tb.position.y > 0.01:
+			trees_ok = false
+			print("    ", t, " ", tb)
+	r.check(trees_ok, "five trees from the kit stand on the ground with leaves")

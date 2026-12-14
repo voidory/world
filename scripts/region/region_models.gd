@@ -48,8 +48,10 @@ const SIZES := {
 }
 
 static var _cache := {}
-## Buildings modelled in Blender (tools/region_kit), used in place of the
-## stand-ins built here when there is one for the kind.
+## Buildings and trees modelled in Blender (tools/region_kit): the long
+## house, stolp, town houses, town hall, church, mill and sails, and the
+## trees; used in place of the stand-ins built here when there is one for
+## the kind (the stand-ins are still drawn past RegionProps.KIT_RANGE).
 const KIT_DIR := "res://assets/region/"
 
 

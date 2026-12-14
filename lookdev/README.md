@@ -95,7 +95,8 @@ The painterly look is the region's default (`RegionWorld.look`). What made
 the biggest difference in all three looks was detail, so that came next:
 
 - **Surface kinds** in the vertex alpha, in eighths (`tools/region_kit/kit.py`):
-  plain, dressed stone, brick, roof tiles, thatch, leaded glass, boards. The
+  plain, dressed stone, brick, roof tiles, thatch, leaded glass, boards
+  (and, later, slate and leaves). The
   models shader draws each in world space and fades it where it would
   shimmer: brick in running bond with lime joints, each brick its own shade,
   some overburnt; pantiles with their S-curve and courses, lichen low down;
@@ -119,7 +120,36 @@ the biggest difference in all three looks was detail, so that came next:
 
 `painterly_detail.jpg`: the farm across its ditch, the polder, Ameldorp,
 the farm's front, a neck-gabled house in Ameldorp, a street in Zijlmonde.
-Still stand-ins: the town hall, churches, mills, stolps and the other farm
-types, gates and towers. Town houses are stretched up to 1.6 times in
-height for a varied skyline, which stretches their windows too; taller
-variants would be better.
+Town houses are stretched up to 1.6 times in height for a varied skyline,
+which stretches their windows too; taller variants would be better.
+
+### Landmarks and trees from the kit
+
+- **Town hall** (`tools/region_kit/civic.py`): after Van Campen's in
+  Amsterdam, scaled to the Dam's 40 x 20 m block: a rusticated plinth, two
+  orders of pilasters, tall windows with mezzanine windows over them, the
+  middle five bays forward under a pediment with figures, five arched
+  doors, a leaded hipped roof, a lantern with a copper dome.
+- **Village church**: a brick hall church with buttresses, pointed
+  windows with tracery, a three-sided choir end, a slate roof with a
+  sanctus turret, a west tower of three stages (blind arcade, clock,
+  louvred belfry) under an eight-sided spire with corner pinnacles.
+- **Polder mill** (`mills.py`): the eight-sided thatched body on its brick
+  base, doors and hoods both sides, a boat-shaped cap with its beard board,
+  the tail pole, struts and capstan wheel, posts round it; the sails, a
+  stock each with its lattice, leading boards and cloth over part of it.
+- **Stolp** (`farms.py`): the pyramid of thatch over tarred walls, a brick
+  front with a raised gable through the roof, the barn door at the side,
+  the farmyard things as at the long house.
+- **Trees** (`trees.py`): broadleaf, fir, avenue lime, fruit tree, pollard
+  willow: flared trunks forking into limbs, crowns of leaf clusters each
+  covered in small two-sided sprays of leaf that break the outline (a new
+  leaf surface, kind 0; slate is kind 1). About 1-3k triangles a tree.
+
+`kit_landmarks.jpg`: the town hall, a church, a mill and a stolp in the
+region; `kit_pieces.jpg`: each piece alone. Still stand-ins: the other
+farm types (river farm, geest farm, hall house, cottage, country house),
+the town gates and towers, bridges and sluices, and the far wood masses.
+The trees are the weakest of the new pieces: better than the stand-ins'
+balls, but still clusters of shapes; textured leaf cards would be the
+step after.

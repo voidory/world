@@ -3,7 +3,9 @@ extends SceneTree
 ## views, for comparing looks side by side (needs a display):
 ## LOOK=<style> [VIEWS=0,3] godot --path . -s lookdev/outdoor.gd -- <out_prefix>
 ## Views: a long-house farm across its ditches; the polder from higher up;
-## the street in Ameldorp. The HUD is hidden.
+## the street in Ameldorp; the farm's front and an Ameldorp house close; a
+## Zijlmonde street; then the kit's landmarks: the town hall on the Dam, a
+## village church, a mill, a stolp. The HUD is hidden.
 func _initialize() -> void:
 	InputSetup.ensure()
 	_run.call_deferred()
@@ -47,6 +49,31 @@ func _town_at(main: Node3D) -> Vector2:
 	return (h["pos"] as Vector2) + (h["dir"] as Vector2) * 7.0 + (h["dir"] as Vector2).orthogonal() * 30.0
 
 
+## A view of the site of a kind nearest to near: from dist off its front
+## (turned up to 80 degrees either way to stand on dry land), a little to
+## one side, looking at its middle raised by lift.
+func _site_view(main: Node3D, kind: String, near: Vector2, dist: float, pitch: float, lift := 0.0) -> Array:
+	var best := {}
+	var bd := INF
+	for st: Dictionary in main.ground.sites.list:
+		if st["kind"] == kind and (st["pos"] as Vector2).distance_to(near) < bd:
+			bd = (st["pos"] as Vector2).distance_to(near)
+			best = st
+	var p: Vector2 = best["pos"]
+	var d: Vector2 = best["dir"]
+	var terrain: TerrainWorld = main.terrain
+	var cam := p + d.rotated(0.5) * dist
+	for k in 17:
+		var a := d.rotated(0.5 + (k / 2 + 1) * 0.15 * (1 if k % 2 == 0 else -1))
+		var q := p + a * dist
+		terrain.load_around(Vector3(q.x, 0, q.y))
+		if not terrain.is_underwater(q.x, q.y):
+			cam = q
+			break
+	# The pitch is the arm's; lift aims the camera above the ground.
+	return [cam, p + (p - cam).normalized() * lift, pitch, 6.0]
+
+
 func _run() -> void:
 	var out := OS.get_cmdline_user_args()[0]
 	var main: Node3D = load("res://scenes/region.tscn").instantiate()
@@ -75,7 +102,11 @@ func _run() -> void:
 		[(inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 9.0 + (inn["dir"] as Vector2).orthogonal() * 30.0, (inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 6.0 - (inn["dir"] as Vector2).orthogonal() * 20.0, -6.0, 5.0],
 		[fp + fd * 19.0 + fd.orthogonal() * 7.0, fp + fd * 10.0, -4.0, 4.0],
 		[(inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 12.0 + (inn["dir"] as Vector2).orthogonal() * 4.0, inn["pos"], -3.0, 4.0],
-		[_town_cam(main), _town_at(main), -5.0, 5.0]]
+		[_town_cam(main), _town_at(main), -5.0, 5.0],
+		_site_view(main, "townhall", fp, 70.0, -2.0),
+		_site_view(main, "church", inn["pos"], 55.0, -3.0),
+		_site_view(main, "mill", fp, 50.0, -2.0),
+		_site_view(main, "stolp", fp, 50.0, -6.0)]
 	var only := OS.get_environment("VIEWS")
 	for i in views.size():
 		if only != "" and not str(i) in only.split(","):

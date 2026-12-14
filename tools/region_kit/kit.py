@@ -11,7 +11,7 @@ colour (sRGB) goes into the vertex colour, and its alpha names the surface
 for the models shader (assets/shaders/models.gdshader), which draws the
 detail in world space. The alpha is a surface kind in eighths: 1 plain,
 7/8 dressed stone, 6/8 brick, 5/8 roof tiles, 4/8 thatch, 3/8 leaded
-glass, 2/8 boards.
+glass, 2/8 boards, 1/8 slate, 0 leaves.
 """
 
 import math
@@ -20,13 +20,14 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-PLAIN, STONE, BRICK, TILES, THATCH, GLASS, BOARDS = 1.0, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25
+PLAIN, STONE, BRICK, TILES, THATCH, GLASS, BOARDS, SLATE, LEAVES = 1.0, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125, 0.0
 
 # name: (sRGB colour, surface)
 SURFACES = {
     "brick": ((0.6, 0.29, 0.21), BRICK),
     "brick_dark": ((0.42, 0.22, 0.17), BRICK),
     "thatch": ((0.6, 0.5, 0.31), THATCH),
+    "thatch_old": ((0.44, 0.4, 0.31), THATCH),
     "ridge": ((0.36, 0.31, 0.25), PLAIN),
     "tar": ((0.17, 0.17, 0.16), BOARDS),
     "green": ((0.18, 0.33, 0.25), BOARDS),
@@ -41,6 +42,20 @@ SURFACES = {
     "oxblood": ((0.4, 0.13, 0.1), BOARDS),
     "copper": ((0.72, 0.46, 0.26), PLAIN),
     "logs": ((0.5, 0.38, 0.26), PLAIN),
+    "stone_dark": ((0.58, 0.56, 0.52), STONE),
+    "slate": ((0.3, 0.32, 0.36), SLATE),
+    "copper_green": ((0.38, 0.6, 0.52), PLAIN),
+    "gilt": ((0.8, 0.62, 0.25), PLAIN),
+    "canvas": ((0.86, 0.82, 0.72), PLAIN),
+    "dark": ((0.08, 0.08, 0.09), PLAIN),
+    "bark": ((0.33, 0.29, 0.24), PLAIN),
+    "bark_pale": ((0.45, 0.42, 0.36), PLAIN),
+    "leaf": ((0.3, 0.44, 0.22), LEAVES),
+    "leaf_dark": ((0.2, 0.32, 0.18), LEAVES),
+    "leaf_light": ((0.4, 0.52, 0.26), LEAVES),
+    "leaf_willow": ((0.48, 0.56, 0.4), LEAVES),
+    "leaf_fir": ((0.16, 0.26, 0.17), LEAVES),
+    "fruit_red": ((0.66, 0.2, 0.12), PLAIN),
     "iron": ((0.14, 0.14, 0.15), PLAIN),
     "wood": ((0.45, 0.33, 0.22), BOARDS),
 }
@@ -134,6 +149,104 @@ class Model:
         m.angle_limit = math.radians(30)
         m.harden_normals = False
         _apply(ob, m)
+
+    def lathe(self, profile, surface, centre=(0, 0, 0), seg=16, smooth=True, phase=0.0, rmod=None):
+        """Turn a profile [(radius, z), ...] (bottom to top) about the
+        vertical through centre. A radius of 0 closes that end. rmod(k, r)
+        may change each ring's radius per segment k, for rough edges."""
+        cx, cy, cz = centre
+        verts = []
+        rings = []
+        for r, z in profile:
+            if r <= 1e-6:
+                rings.append([len(verts)])
+                verts.append((cx, cy, cz + z))
+                continue
+            ring = []
+            for k in range(seg):
+                a = phase + 2 * math.pi * k / seg
+                rr = rmod(k, r) if rmod else r
+                ring.append(len(verts))
+                verts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr, cz + z))
+            rings.append(ring)
+        faces = []
+        for a, b in zip(rings, rings[1:]):
+            if len(a) == 1 and len(b) == 1:
+                continue
+            if len(a) == 1:
+                faces += [(a[0], b[k], b[(k + 1) % seg]) for k in range(seg)]
+            elif len(b) == 1:
+                faces += [(a[k], a[(k + 1) % seg], b[0]) for k in range(seg)]
+            else:
+                faces += [(a[k], a[(k + 1) % seg], b[(k + 1) % seg], b[k]) for k in range(seg)]
+        return self.mesh(verts, faces, surface, smooth)
+
+    def extrude(self, poly, z0, z1, surface, bevel=0.02):
+        """A polygon in the XY plane (a plan) extruded from z0 up to z1."""
+        n = len(poly)
+        verts = [(x, y, z0) for x, y in poly] + [(x, y, z1) for x, y in poly]
+        faces = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))]
+        faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        ob = self.mesh(verts, faces, surface)
+        if bevel > 0:
+            self.bevel(ob, bevel, 1)
+        return ob
+
+    def limb(self, a, b, r0, r1, surface, seg=6):
+        """A tapering round limb (a trunk, a branch) from a to b."""
+        from mathutils import Matrix
+        a, b = Vector(a), Vector(b)
+        d = b - a
+        start = len(self.parts)
+        self.lathe([(r0, 0.0), (r1, d.length)], surface, seg=seg, smooth=True)
+        q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+        self.parts[start].data.transform(Matrix.Translation(a) @ q.to_matrix().to_4x4())
+        return self.parts[start]
+
+    def blob(self, c, r, surface, subdiv=2, rough=0.25, seed=0, sprays=0, spray=0.9):
+        """A lumpy ball (a leaf cluster, say): an icosphere scaled to radii r
+        and pushed in and out by noise, smooth shaded. With sprays, also that
+        many small diamond cards of leaf sticking out of it, tilted like
+        shingles and two-sided, to break up its outline."""
+        import random
+        from mathutils import noise
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
+        off = Vector((seed * 3.1, seed * 1.7, seed * 2.3))
+        for v in bm.verts:
+            d = v.co.normalized()
+            k = 1.0 + rough * noise.noise(d * 1.8 + off)
+            v.co = Vector((d.x * r[0] * k + c[0], d.y * r[1] * k + c[1], d.z * r[2] * k + c[2]))
+        ob = self._ob(bm, surface, True)
+        if sprays:
+            rnd = random.Random(int(seed * 1000) + 1)
+            bm = bmesh.new()
+            for _ in range(sprays):
+                d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1) + 0.25)).normalized()
+                k = 1.0 + rough * noise.noise(d * 1.8 + off)
+                p = Vector((d.x * r[0], d.y * r[1], d.z * r[2])) * k * 0.97 + Vector(c)
+                t1 = d.orthogonal().normalized()
+                t2 = d.cross(t1)
+                a = rnd.random() * math.tau
+                u = t1 * math.cos(a) + t2 * math.sin(a)
+                tilt = math.radians(rnd.uniform(35, 65))
+                w = d.cross(u) * math.cos(tilt) + d * math.sin(tilt)
+                L = spray * rnd.uniform(0.7, 1.2)
+                q = [p - u * L * 0.5, p - w * L * 0.3 + d * L * 0.15, p + u * L * 0.5, p + w * L * 0.45 + d * L * 0.25]
+                f = [bm.verts.new(x) for x in q]
+                bm.faces.new(f)
+                g = [bm.verts.new(x) for x in q]
+                bm.faces.new(list(reversed(g)))
+            self._ob(bm, surface, False)
+        return ob
+
+    def turn(self, start, angle, origin=(0, 0, 0), axis="Z"):
+        """Turn every part made since index start about an axis through
+        origin (the vertical by default) by angle (radians)."""
+        from mathutils import Matrix
+        m = Matrix.Translation(origin) @ Matrix.Rotation(angle, 4, axis) @ Matrix.Translation(Vector(origin) * -1)
+        for ob in self.parts[start:]:
+            ob.data.transform(m)
 
     def window(self, x, y, z0, w, h, face=1, shutters=True, cross=True):
         """A cross window in a wall facing +Y (face=1) or -Y (face=-1) at

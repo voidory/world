@@ -13,11 +13,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit  # noqa: E402
 import farms  # noqa: E402
 import houses  # noqa: E402
+import civic  # noqa: E402
+import mills  # noqa: E402
+import trees  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT = os.path.join(ROOT, "assets", "region")
 MODELS = dict(farms.MODELS)
-MODELS.update(houses.MODELS)
+for mod in (houses, civic, mills, trees):
+    MODELS.update(mod.MODELS)
 
 
 def main():

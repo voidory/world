@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode cull_back;
 // The region's buildings, trees and pieces. Colour from the vertices (sRGB);
 // the alpha is the surface kind in eighths (tools/region_kit/kit.py): 8 plain,
-// 7 dressed stone, 6 brick, 5 roof tiles, 4 thatch, 3 leaded glass, 2 boards.
+// 7 dressed stone, 6 brick, 5 roof tiles, 4 thatch, 3 leaded glass, 2 boards,
+// 1 slate, 0 leaves.
 // In the toy and painterly looks each kind gets its detail drawn in world
 // space (fading where it would shimmer), and walls get damp and grime low
 // down and rain streaks.
@@ -95,6 +96,25 @@ void fragment() {
 			c = mix(c * (0.9 + lk_hash(floor(b)) * 0.3), vec3(0.04), lead * near);
 			rough = mix(0.04, 0.6, lead * near);
 			spec = 0.9;
+		} else if (kind == 1) {
+			// Slates, small and square-cut in courses, each a little
+			// different, lighter where weathered.
+			vec2 b = vec2(across / 0.3, along / 0.2);
+			b.x += mod(floor(b.y), 2.0) * 0.5;
+			vec2 f = fract(b);
+			float hs = lk_hash(floor(b) + 7.0);
+			c *= (1.0 + (hs - 0.5) * 0.22 * mid) * mix(1.0, 0.75, (1.0 - smoothstep(0.0, 0.15, f.y)) * near);
+			rough = 0.6;
+			spec = 0.45;
+		} else if (kind == 0) {
+			// Leaves (the crowns' clusters and the sprays over them): clumps
+			// of foliage, lit tips and shadowed hollows, matt.
+			float clump = lk_fbm(wpos.xz * 1.6 + wpos.y * 1.3);
+			float leaf = lk_noise(wpos.xy * 7.0 + wpos.z * 5.0);
+			c *= mix(0.62, 1.18, smoothstep(0.25, 0.75, clump)) * mix(0.85, 1.1, leaf);
+			c *= mix(0.75, 1.05, wnrm.y * 0.5 + 0.5);
+			rough = 1.0;
+			spec = 0.05;
 		} else if (kind == 2 && wall) {
 			// Boards, lapped, 22 cm; a shadow under each lap.
 			float v = uv.y / 0.22;
