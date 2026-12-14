@@ -380,8 +380,7 @@ Huygens's Hofwijck; Vijverhof and the Vecht country places; Elswout),
 and say where they're my reading instead. Prices, budgets and fees are game
 values.
 
-Known limits of this step: sluices open for a passing barge but it doesn't
-wait for them or lock up or down (the buildings, trees, bridges and sluices are now from the Blender kit, `tools/region_kit`,
+Known limits of this step: only the Binnenzee barge passes a lock (the buildings, trees, bridges and sluices are now from the Blender kit, `tools/region_kit`,
 see `lookdev/README.md`; stand-ins past 600 m); the towns are rows along canals and streets
 with no plots, squares or harbour; sluice gates don't open; barges
 and carts wait wherever you call them, with no timetable; the trees are one model per kind, and woods have no

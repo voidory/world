@@ -26,10 +26,10 @@ const KIT_RANGE_OF := {"tree": 350.0, "fir": 350.0, "willow": 350.0}
 ## How far each kind is drawn (0: always).
 const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
 	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0}
-## A sluice opens (gates back to the walls, the drawbridge up) when a barge
-## is this near, over this many seconds.
-const LOCK_NEAR := 150.0
+## A sluice's gates and drawbridge take this long to open or shut; its
+## chamber's water rises or falls this fast (m/s).
 const LOCK_TIME := 3.0
+const LOCK_FILL := 0.25
 ## The drawbridge's angle when up.
 const DECK_UP := deg_to_rad(78.0)
 ## Lone trees per 16 m cell of each cover, and the share that are firs.
@@ -55,10 +55,13 @@ var _canopy := {}  # Vector2i -> MultiMeshInstance3D
 var _loaded := {}  # Vector2i -> Node3D
 var _sails: Array[Node3D] = []
 var _gardens := {}  # site index -> the country house's garden
-## Sluices: {pos, rigid, sc, open, target, parts: [4 leaves, deck], body}
+## Sluices: {pos, dir, rigid, sc, gate (the chamber's half length),
+## levels [the -dir side's, the +dir side's], holds (they differ),
+## now/want: {a, b (the gate pairs on the -dir and +dir sides, 0 shut to
+## 1 open), deck (0 down, 1 up), level (the chamber's water)},
+## parts: [4 leaves, deck], body, water (the chamber's, when it holds)}.
+## The barges work them (RegionTravel).
 var locks: Array[Dictionary] = []
-## Where the barges are (RegionTravel.barges), set by the world.
-var vessels := Callable()
 var _landmarks: Node3D
 var _check := 0.0
 ## Counts, for tests and the smoke run.
@@ -276,15 +279,19 @@ func _add_collision(body: StaticBody3D, s: Dictionary, xf: Transform3D) -> void:
 
 ## A sluice's moving parts, in its frame (the rigid transform of its
 ## site; sc its scale: x the lock's width, z the model's 6.4 m along it):
-## the four gate leaves, mitred shut (open 0) or back against the walls
-## (open 1), then the drawbridge deck, hinged on the -x wall, down or up.
+## the four gate leaves (the pair on the -dir side, then the +dir side),
+## mitred shut (0) or back against the walls (1), then the drawbridge
+## deck, hinged on the -x wall, down (0) or up (1).
 ## (tools/region_kit/water.py: leaves hinged at x = +-0.5, y = +-2.6,
 ## meeting 0.12 upstream; the deck 1.6 wide.)
-static func sluice_parts(sc: Vector3, open: float) -> Array[Transform3D]:
+static func sluice_parts(sc: Vector3, a: float, b := -1.0, deck := -1.0) -> Array[Transform3D]:
+	b = a if b < 0.0 else b
+	deck = a if deck < 0.0 else deck
 	var out: Array[Transform3D] = []
 	var w := sc.x
 	for gy: float in [-2.6, 2.6]:
 		var point := 1.0 if gy > 0.0 else -1.0
+		var open := a if gy < 0.0 else b
 		for sd: float in [-1.0, 1.0]:
 			# Blender (x, y, z) is Godot (x, z, -y).
 			var hinge := Vector3(sd * 0.5 * w, 0.0, -gy * sc.z)
@@ -293,10 +300,10 @@ static func sluice_parts(sc: Vector3, open: float) -> Array[Transform3D]:
 			var span := shut.length()
 			var a0 := atan2(-shut.z, shut.x)
 			var a1 := atan2(point, 0.0)  # along the wall, upstream: Godot -z * point
-			var a := lerp_angle(a0, a1, open)
-			var x := Vector3(cos(a), 0.0, -sin(a))
+			var ang := lerp_angle(a0, a1, open)
+			var x := Vector3(cos(ang), 0.0, -sin(ang))
 			out.append(Transform3D(Basis(x * span, Vector3.UP, x.cross(Vector3.UP)), hinge))
-	var up := DECK_UP * open
+	var up := DECK_UP * deck
 	var dx := Vector3(cos(up), sin(up), 0.0)
 	var dy := Vector3(-sin(up), cos(up), 0.0)
 	out.append(Transform3D(Basis(dx * w, dy, Vector3(0, 0, 1.6 * sc.z)), Vector3(-0.5 * w, 0.0, 0.0)))
@@ -306,7 +313,10 @@ static func sluice_parts(sc: Vector3, open: float) -> Array[Transform3D]:
 func _add_lock(s: Dictionary, xf: Transform3D) -> void:
 	var sc: Vector3 = s["scale"]
 	var rigid := Transform3D(xf.basis.orthonormalized(), xf.origin)
-	var lk := {"pos": s["pos"], "rigid": rigid, "sc": sc, "open": 0.0, "target": 0.0, "parts": []}
+	var levels: Array = s.get("levels", [0.0, 0.0])
+	var state := {"a": 0.0, "b": 0.0, "deck": 0.0, "level": float(levels[1])}
+	var lk := {"pos": s["pos"], "dir": s["dir"], "rigid": rigid, "sc": sc, "gate": 2.6 * sc.z,
+		"levels": levels, "holds": levels[0] != levels[1], "now": state, "want": state.duplicate(), "parts": []}
 	var xfs := sluice_parts(sc, 0.0)
 	for i in xfs.size():
 		var mi := MeshInstance3D.new()
@@ -320,39 +330,76 @@ func _add_lock(s: Dictionary, xf: Transform3D) -> void:
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	_box_shape(body, Vector3(sc.x, 0.5, 1.6 * sc.z), Transform3D(Basis.IDENTITY, Vector3(0.5 * sc.x, -0.25, 0.0)))
-	body.transform = rigid * Transform3D(Basis.IDENTITY, Vector3(-0.5 * sc.x, 0.0, 0.0))
 	_landmarks.add_child(body)
 	lk["body"] = body
+	# A lock holding a difference of level: its chamber's own water.
+	if lk["holds"]:
+		var wm := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(sc.x - 0.15, 2.0 * float(lk["gate"]) + 0.3)
+		wm.mesh = plane
+		wm.material_override = RegionLook.water_material()
+		wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_landmarks.add_child(wm)
+		lk["water"] = wm
 	locks.append(lk)
+	_pose_lock(lk)
 
 
-## Opens the sluices a barge is near, closes the rest, a little each frame.
+## The sluice nearest a point, within reach, or {}.
+func lock_near(p: Vector2, reach := 12.0) -> Dictionary:
+	for lk in locks:
+		if (lk["pos"] as Vector2).distance_to(p) < reach:
+			return lk
+	return {}
+
+
+## Sets what a sluice is to do: gate pairs a and b, the deck, the
+## chamber's level; it moves there a little each frame.
+func work_lock(lk: Dictionary, want: Dictionary) -> void:
+	(lk["want"] as Dictionary).merge(want, true)
+
+
+## Whether a sluice is where it was told to be.
+func lock_done(lk: Dictionary) -> bool:
+	var now: Dictionary = lk["now"]
+	var want: Dictionary = lk["want"]
+	for k in now:
+		if absf(float(now[k]) - float(want[k])) > 0.001:
+			return false
+	return true
+
+
 func _work_locks(dt: float) -> void:
-	if locks.is_empty():
-		return
-	var boats: Array = vessels.call() if vessels.is_valid() else []
 	for lk: Dictionary in locks:
-		var near := false
-		for b: Vector3 in boats:
-			if Vector2(b.x, b.z).distance_to(lk["pos"]) < LOCK_NEAR:
-				near = true
-				break
-		lk["target"] = 1.0 if near else 0.0
-		var o: float = move_toward(lk["open"], lk["target"], dt / LOCK_TIME)
-		if o == lk["open"]:
+		if lock_done(lk):
 			continue
-		set_lock(lk, o)
+		var now: Dictionary = lk["now"]
+		var want: Dictionary = lk["want"]
+		for k in ["a", "b", "deck"]:
+			now[k] = move_toward(now[k], want[k], dt / LOCK_TIME)
+		now["level"] = move_toward(now["level"], want["level"], dt * LOCK_FILL)
+		_pose_lock(lk)
 
 
-func set_lock(lk: Dictionary, o: float) -> void:
-	lk["open"] = o
+## Sets a sluice at once (the lookdev, tests).
+func set_lock(lk: Dictionary, state: Dictionary) -> void:
+	(lk["now"] as Dictionary).merge(state, true)
+	(lk["want"] as Dictionary).merge(state, true)
+	_pose_lock(lk)
+
+
+func _pose_lock(lk: Dictionary) -> void:
 	var rigid: Transform3D = lk["rigid"]
 	var sc: Vector3 = lk["sc"]
-	var xfs := sluice_parts(sc, smoothstep(0.0, 1.0, o))
+	var now: Dictionary = lk["now"]
+	var xfs := sluice_parts(sc, smoothstep(0.0, 1.0, now["a"]), smoothstep(0.0, 1.0, now["b"]), smoothstep(0.0, 1.0, now["deck"]))
 	for i in xfs.size():
 		(lk["parts"][i] as Node3D).transform = rigid * xfs[i]
-	var up := DECK_UP * smoothstep(0.0, 1.0, o)
+	var up := DECK_UP * smoothstep(0.0, 1.0, now["deck"])
 	(lk["body"] as Node3D).transform = rigid * Transform3D(Basis(Vector3.BACK, up), Vector3(-0.5 * sc.x, 0.0, 0.0))
+	if lk.has("water"):
+		(lk["water"] as Node3D).global_transform = Transform3D(rigid.basis, Vector3(rigid.origin.x, float(now["level"]), rigid.origin.z))
 
 
 func _box_shape(body: CollisionObject3D, size: Vector3, xf: Transform3D) -> void:

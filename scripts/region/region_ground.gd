@@ -32,7 +32,7 @@ const DITCH_DROP := 0.45
 ## Where digging reaches ground water (see water_table).
 const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -485,6 +485,25 @@ func _crossings() -> void:
 			var sl := sites.add("sluice", p, cd)
 			sl["y"] = crest
 			sl["scale"] = Vector3(lw * 2.0, 1.0, foot * 2.0 / 6.4)
+			# Where the channel runs on to open water at another level, the
+			# lock holds the difference: the chamber between its gates, and
+			# beyond the outer gates the open water's level.
+			var gate := 2.6 * foot * 2.0 / 6.4
+			var levels := [_level[c], _level[c]]
+			for side in [0, 1]:
+				var sgn := -1.0 if side == 0 else 1.0
+				for k in range(1, 40):
+					var q := p + cd * sgn * k * 4.0
+					var lv := _big_at(q.x, q.y)
+					if lv == WorldData.NO_WATER:
+						continue
+					if absf(lv - _level[c]) > 0.05:
+						levels[side] = lv
+						_add(p + cd * sgn * gate, q + cd * sgn * 8.0, F_POOL, _hw[c] + 1.5, lv, 0.0, 0.0, 1.0, _hw[c] + 3.0)
+					break
+			sl["levels"] = levels
+			if levels[0] != levels[1]:
+				_add(p - cd * gate, p + cd * gate, F_POOL, lw, WorldData.NO_WATER, 0.0, 0.0, 1.0, lw + 2.0)
 		else:
 			var foot2 := _hw[r] + 1.5
 			_add(p - rd * half, p + rd * half, F_BRIDGE, foot2, 0.0, 0.0, 0.0, 1.0, half + foot2 + 2.0)
@@ -599,6 +618,9 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 	var carve_small := PackedFloat32Array()
 	carve_small.resize(count)
 	carve_small.fill(INF)
+	var pool := PackedFloat32Array()
+	pool.resize(count)
+	pool.fill(INF)
 	var road_g := PackedByteArray()  # 0 none, else the ground kind
 	road_g.resize(count)
 	var on_road := PackedByteArray()
@@ -641,7 +663,7 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 				if seen.has(s):
 					continue
 				seen[s] = true
-				_apply_segment(s, x0, z0, n, ref, big, bank, dmin, raise, carve_big, carve_small, road_g, on_road, quay, water)
+				_apply_segment(s, x0, z0, n, ref, big, bank, dmin, raise, carve_big, carve_small, road_g, on_road, quay, water, pool)
 
 	# Combine: ditches down, then river banks up over them (ditches stop at
 	# the bank), roads and dikes up, channels down (small channels not under
@@ -656,6 +678,8 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 		if on_road[k] != 1:  # no road, or a bridge over the channel
 			e = minf(e, carve_small[k])
 		heights[k] = e
+		if pool[k] != INF and water[k] != WorldData.NO_WATER:
+			water[k] = pool[k]
 		var g := base_g[k]
 		var lv := water[k]
 		if lv != WorldData.NO_WATER:
@@ -676,7 +700,7 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, big: PackedFloat32Array,
 		bank: PackedFloat32Array, dmin: PackedFloat32Array, raise: PackedFloat32Array,
 		carve_big: PackedFloat32Array, carve_small: PackedFloat32Array, road_g: PackedByteArray,
-		on_road: PackedByteArray, quay: PackedByteArray, water: PackedFloat32Array) -> void:
+		on_road: PackedByteArray, quay: PackedByteArray, water: PackedFloat32Array, pool: PackedFloat32Array) -> void:
 	var cs := TerrainWorld.CELL_SIZE
 	var ax := _ax[s]
 	var ay := _ay[s]
@@ -757,6 +781,12 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 				F_BRIDGE:
 					if d < hw:
 						on_road[k] |= 2
+				F_POOL:
+					# A lock's chamber (level NO_WATER: the game draws its
+					# water, at whatever level it's at) or the channel beyond
+					# it, at the level of the open water it runs out to.
+					if d <= hw:
+						pool[k] = level
 				F_RAMP:
 					# level: the deck's height; depth: the road's over the
 					# land; bank: the ramp's length, the first 2 m flat.

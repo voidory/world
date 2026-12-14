@@ -122,23 +122,48 @@ func _run() -> void:
 	pl["owned"] = false
 	main.load_region()
 	expect(pl["owned"] and is_equal_approx(terrain.get_height(spot.x, spot.z), dug_h), "the land and the digging save and load")
-	# A sluice opens for a barge near it and shuts once it has gone.
-	var lk: Dictionary = main.props.locks[0]
-	var lp: Vector2 = lk["pos"]
-	var keep: Callable = main.props.vessels
-	main.props.vessels = func() -> Array: return [Vector3(lp.x, 0.0, lp.y + 40.0)]
-	var t_open := Time.get_ticks_msec()
-	while float(lk["open"]) < 1.0 and Time.get_ticks_msec() - t_open < 8000:
-		await process_frame
-	var opened: float = lk["open"]
-	var deck_up: float = (lk["parts"][4] as Node3D).global_transform.basis.x.normalized().y
-	main.props.vessels = func() -> Array: return []
-	t_open = Time.get_ticks_msec()
-	while float(lk["open"]) > 0.0 and Time.get_ticks_msec() - t_open < 8000:
-		await process_frame
-	expect(opened == 1.0 and deck_up > 0.9 and float(lk["open"]) == 0.0,
-		"a sluice opens for a barge (deck up %.2f) and shuts after (%d sluices)" % [deck_up, main.props.locks.size()])
-	main.props.vessels = keep
+	# The Binnenzee barge works through the sea dike's lock: it waits, goes
+	# in, the water falls or rises to the far side's, and it goes on.
+	var trv: RegionTravel = main.travel
+	var bz: Dictionary = trv.routes.filter(func(x): return x["id"] == "binnenzee")[0]
+	var locks_on: Array = bz["locks"]
+	var L0: Dictionary = locks_on[0] if not locks_on.is_empty() else {}
+	var passed := false
+	var ys := []
+	var phases := {}
+	if not L0.is_empty():
+		var lk0: Dictionary = L0["lk"]
+		Engine.time_scale = 6.0
+		for way in [1, -1]:
+			bz["s"] = float(L0["s"]) - way * (float(lk0["gate"]) + 60.0)
+			bz["dir"] = way
+			bz["speed"] = 0.0
+			passed = false
+			var t_lock := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t_lock < 30000:
+				await process_frame
+				var cur: Dictionary = bz["lock"]
+				if not cur.is_empty():
+					phases[cur["phase"]] = true
+				ys.append((bz["vehicle"] as Node3D).global_position.y)
+				if (float(bz["s"]) - float(L0["s"])) * way > float(lk0["gate"]) + 20.0:
+					passed = true
+					break
+			if not passed:
+				break
+		Engine.time_scale = 1.0
+		# Back where it was docked.
+		bz["dir"] = 0
+		bz["s"] = 0.0
+		bz["at"] = 0
+		bz["lock"] = {}
+		props_settle(main.props, lk0)
+	var jump := 0.0
+	for k in range(1, ys.size()):
+		jump = maxf(jump, absf(float(ys[k]) - float(ys[k - 1])))
+	expect(passed and phases.size() == 7 and absf(float(ys[0]) - float(ys[ys.size() - 1])) < 0.05 and jump < 0.15,
+		"the Binnenzee barge locks through the sea dike and back (%s, never jumping more than %.2f m; water %.1f to %.1f and back; through all of %s)" % [
+			"passed" if passed else "stuck", jump, float(ys[0]) if ys.size() else 0.0, float(ys.max()) if ys.size() else 0.0, phases.keys()])
 	# Zones: Spaarnhem is closed until you're known and introduced.
 	var zones: RegionZones = main.zones
 	var travel: RegionTravel = main.travel
@@ -303,3 +328,7 @@ func _garden_job(main: Node3D) -> void:
 	var given: String = main.interact()
 	expect(career.job.is_empty() and "erf_amel" in career.done and career.reputation > rep0 and career.purse > purse0,
 		"handed in: %s (satisfaction %.2f, reputation %+.1f)" % [given, res["satisfaction"], career.reputation - rep0])
+
+
+func props_settle(props: RegionProps, lk: Dictionary) -> void:
+	props.set_lock(lk, {"a": 0.0, "b": 0.0, "deck": 0.0, "level": lk["levels"][1]})

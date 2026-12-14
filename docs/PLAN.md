@@ -173,8 +173,7 @@ Next, in the order proposed:
      were stand-ins (since replaced near the player by the Blender kit,
      `tools/region_kit`); the towns are rows of houses
      along canals and arc streets, with no plots, squares or harbour
-     works; the sluices open for a barge, which neither waits nor locks
-     up or down; the
+     works; the Binnenzee barge locks through the sea dike; the
      barge can't pass them yet; only the farmyards near the start are for
      sale, and buying one gives you the land, not the house's use.
    - (d) is done: `RegionZones` keeps which zones are open; each zone but

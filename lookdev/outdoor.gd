@@ -117,13 +117,22 @@ func _run() -> void:
 		_site_view(main, "bridge", fp, 18.0, -4.0, 0.0, 1.3),
 		_site_view(main, "sluice", fp, 22.0, -5.0),
 		_site_view(main, "bridge", Vector2(6707, 1187), 45.0, -6.0, 0.0, PI - 0.45),
-		_site_view(main, "sluice", Vector2(12147, 1190), 30.0, -6.0, 0.0, 0.9)]
+		_site_view(main, "sluice", Vector2(12147, 1190), 30.0, -6.0, 0.0, 0.9),
+		[Vector2(12147.56, 1189.91) + Vector2(0.986, -0.166) * 11.0, Vector2(12147.56, 1189.91), -55.0, 13.0]]
 	# OPEN_LOCKS=1: every sluice open, as for a barge.
 	if OS.get_environment("OPEN_LOCKS") != "":
-		main.props.vessels = func() -> Array: return []
 		for lk: Dictionary in main.props.locks:
-			main.props.set_lock(lk, 1.0)
-		main.props.set_process(false)
+			main.props.set_lock(lk, {"a": 1.0, "b": 1.0, "deck": 1.0})
+	# LOCK_STAGE=1: the Binnenzee barge in the sea dike's lock, the water
+	# down at the sea's level, the inner gates still shut.
+	if OS.get_environment("LOCK_STAGE") != "":
+		var bz: Dictionary = main.travel.routes.filter(func(x): return x["id"] == "binnenzee")[0]
+		var L: Dictionary = bz["locks"][0]
+		var lv: Array = L["lk"]["levels"]
+		main.props.set_lock(L["lk"], {"a": 0.0, "b": 0.0, "deck": 1.0, "level": minf(lv[0], lv[1])})
+		bz["lock"] = {"L": L, "phase": "level", "in": 0}
+		bz["s"] = L["s"]
+		main.travel._place(bz)
 	var only := OS.get_environment("VIEWS")
 	for i in views.size():
 		if only != "" and not str(i) in only.split(","):

@@ -226,7 +226,128 @@ func _at(r: Dictionary, s: float) -> Transform3D:
 
 
 func _place(r: Dictionary) -> void:
-	(r["vehicle"] as Node3D).transform = _at(r, r["s"])
+	var xf := _at(r, r["s"])
+	var ly := _lock_y(r)
+	if not is_nan(ly):
+		xf.origin.y = ly
+	(r["vehicle"] as Node3D).transform = xf
+
+
+# -- locks ------------------------------------------------------------------------------------
+
+## A barge waits this far (past the gates, for its own length) from a
+## lock's chamber, and starts working it from this far off.
+const LOCK_WAIT := 9.0
+const LOCK_CALL := 120.0
+
+var props: RegionProps
+
+
+## Finds the sluices on each barge route (RegionProps.locks), which the
+## barge works through: it waits, the gates on its side open, it goes
+## into the chamber, they shut, the water rises or falls to the far
+## side's, those gates open and it goes on.
+func use_locks(p_props: RegionProps) -> void:
+	props = p_props
+	for r in routes:
+		r["locks"] = []
+		r["lock"] = {}
+		if r["kind"] != "barge":
+			continue
+		var path: PackedVector3Array = r["path"]
+		var cum: PackedFloat32Array = r["cum"]
+		var seen := {}
+		for i in path.size():
+			var q := Vector2(path[i].x, path[i].z)
+			var lk := props.lock_near(q, 10.0)
+			if lk.is_empty() or seen.has(lk["pos"]):
+				continue
+			seen[lk["pos"]] = true
+			# The nearest path point, and which side of the lock comes first.
+			var best := i
+			for j in range(i, mini(i + 6, path.size())):
+				if Vector2(path[j].x, path[j].z).distance_to(lk["pos"]) < Vector2(path[best].x, path[best].z).distance_to(lk["pos"]):
+					best = j
+			var before := Vector2(path[maxi(best - 3, 0)].x, path[maxi(best - 3, 0)].z)
+			var low := 0 if (before - (lk["pos"] as Vector2)).dot(lk["dir"]) < 0.0 else 1
+			r["locks"].append({"lk": lk, "s": cum[best], "low": low})
+
+
+## Where the barge may go to now (its goal, or a hold short of a lock),
+## working the lock it is at a step on.
+func _lock_goal(r: Dictionary, goal: float) -> float:
+	if props == null or (r.get("locks", []) as Array).is_empty():
+		return goal
+	var d := float(r["dir"])
+	var s := float(r["s"])
+	var cur: Dictionary = r["lock"]
+	if cur.is_empty():
+		var near := {}
+		for L: Dictionary in r["locks"]:
+			var ahead := (float(L["s"]) - s) * d
+			var g: float = L["lk"]["gate"]
+			if ahead > g + LOCK_WAIT - 0.5 and ahead < g + LOCK_WAIT + LOCK_CALL and (near.is_empty() or ahead < (float(near["s"]) - s) * d):
+				near = L
+		if near.is_empty():
+			return goal
+		var into: int = near["low"] if d > 0.0 else 1 - int(near["low"])
+		cur = {"L": near, "phase": "ready", "in": into}
+		r["lock"] = cur
+		props.work_lock(near["lk"], {"a": 0.0, "b": 0.0, "deck": 1.0, "level": near["lk"]["levels"][into]})
+	var L: Dictionary = cur["L"]
+	var lk: Dictionary = L["lk"]
+	var g2: float = lk["gate"]
+	var wait := float(L["s"]) - d * (g2 + LOCK_WAIT)
+	var key_in := "a" if int(cur["in"]) == 0 else "b"
+	var key_out := "b" if int(cur["in"]) == 0 else "a"
+	var done := props.lock_done(lk)
+	match cur["phase"]:
+		"ready":
+			if done:
+				props.work_lock(lk, {key_in: 1.0})
+				cur["phase"] = "open_in"
+			return wait
+		"open_in":
+			if done:
+				cur["phase"] = "enter"
+			return wait
+		"enter":
+			if absf(s - float(L["s"])) < 0.05:
+				props.work_lock(lk, {key_in: 0.0})
+				cur["phase"] = "close_in"
+			return L["s"]
+		"close_in":
+			if done:
+				props.work_lock(lk, {"level": lk["levels"][1 - int(cur["in"])]})
+				cur["phase"] = "level"
+			return L["s"]
+		"level":
+			if done:
+				props.work_lock(lk, {key_out: 1.0})
+				cur["phase"] = "open_out"
+			return L["s"]
+		"open_out":
+			if done:
+				cur["phase"] = "leave"
+			return L["s"]
+		"leave":
+			if (s - float(L["s"])) * d > g2 + LOCK_WAIT:
+				props.work_lock(lk, {key_out: 0.0, "deck": 0.0})
+				r["lock"] = {}
+	return goal
+
+
+## The barge's height while it's in or at a lock: the chamber's water.
+func _lock_y(r: Dictionary) -> float:
+	var cur: Dictionary = r.get("lock", {})
+	if cur.is_empty() or cur["phase"] in ["ready", "open_in"]:
+		return NAN
+	var L: Dictionary = cur["L"]
+	# Out to where it waits: the route's heights in the chamber (no water
+	# of the ground's there) are only the near side's.
+	if absf(float(r["s"]) - float(L["s"])) > float(L["lk"]["gate"]) + LOCK_WAIT:
+		return NAN
+	return L["lk"]["now"]["level"]
 
 
 func _process(dt: float) -> void:
@@ -235,12 +356,13 @@ func _process(dt: float) -> void:
 			continue
 		var end: float = r["cum"][r["cum"].size() - 1]
 		var goal := end if int(r["dir"]) > 0 else 0.0
-		var left := absf(goal - float(r["s"]))
+		var hold := _lock_goal(r, goal)
+		var left := absf(hold - float(r["s"]))
 		var top: float = SPEEDS[r["kind"]]
 		# Speed up, and slow for the stop.
 		var want := minf(top, sqrt(2.0 * ACCEL * left) + 0.6)
 		r["speed"] = move_toward(r["speed"], want, ACCEL * dt)
-		r["s"] = move_toward(r["s"], goal, float(r["speed"]) * dt)
+		r["s"] = move_toward(r["s"], hold, float(r["speed"]) * dt)
 		_place(r)
 		if not riding.is_empty() and riding == r:
 			var v: Node3D = r["vehicle"]
@@ -266,15 +388,6 @@ func _alight(r: Dictionary) -> void:
 
 ## The stop the player is standing at: {route, stop (index), other (the
 ## far stop)} or {}.
-## Where the barges are, for the sluices to open for them.
-func barges() -> Array:
-	var out := []
-	for r: Dictionary in routes:
-		if r["kind"] == "barge" and r.has("vehicle"):
-			out.append((r["vehicle"] as Node3D).global_position if (r["vehicle"] as Node3D).is_inside_tree() else (r["vehicle"] as Node3D).position)
-	return out
-
-
 func stop_near(p: Vector3) -> Dictionary:
 	if not riding.is_empty():
 		return {}

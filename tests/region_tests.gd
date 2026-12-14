@@ -263,8 +263,9 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 		var sp0: Vector2 = sl0["pos"]
 		var ac0: Vector2 = (sl0["dir"] as Vector2).orthogonal()
 		var mid0: Vector3 = at.call(sp0.x, sp0.y)
-		if mid0.y != WorldData.NO_WATER and mid0.y > mid0.x:
-			wet_lock += 1
+		var lv0: Array = sl0.get("levels", [0.0, 0.0])
+		if (mid0.y != WorldData.NO_WATER and mid0.y > mid0.x) or lv0[0] != lv0[1]:
+			wet_lock += 1  # (a lock holding a difference: the game fills its chamber)
 		if lw0 < 3.99:
 			continue
 		wide += 1
@@ -275,8 +276,9 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 			dry0 = dry0 and (h0.y == WorldData.NO_WATER or h0.y < h0.x)
 		if dry0:
 			dammed += 1
-	r.check(wet_lock == by["sluice"].size() and dammed == wide,
-		"each sluice's lock is wet through (%d of %d) and the wide ones dammed beside it (%d of %d)" % [wet_lock, by["sluice"].size(), dammed, wide])
+	var holds: Array = (by["sluice"] as Array).filter(func(x): return x.has("levels") and x["levels"][0] != x["levels"][1])
+	r.check(wet_lock == by["sluice"].size() and dammed == wide and holds.size() >= 1,
+		"each sluice's lock is wet through (%d of %d), the wide ones dammed beside it (%d of %d); %d hold a difference of level" % [wet_lock, by["sluice"].size(), dammed, wide, holds.size()])
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())
 	# Trees by the farms and along the roads, none in water or on a road.
 	var trees: Array = by.get("tree", [])

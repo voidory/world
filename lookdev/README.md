@@ -247,3 +247,23 @@ now dams the channel either side of the lock. (The mouth sluices here
 are on streams, no wider than a lock.)
 
 `kit_lock.jpg`: a sluice shut and open, and the Binnenzee route's.
+
+### Locking through
+
+A sluice where a channel runs on to open water at another level now
+holds the difference: the ground keeps the open water's level up to the
+lock's outer gates (`RegionGround.F_POOL`; it had run the channel's level
+some 30 m past the dike), and leaves the chamber's water to the game,
+which draws it at whatever level it's at. Three sluices do (the
+Binnenzee route's, 0.0 m outside and 0.4 m in).
+
+The barge works the lock (`RegionTravel._lock_goal`): it waits short of
+the gates, the drawbridge lifts and the chamber is brought to its side's
+level, its gates open, it goes in, they shut, the water rises or falls
+(0.25 m/s), the far gates open and it goes on; behind it the gates shut
+and the deck comes down. Each gate pair and the deck move on their own
+(`RegionProps.work_lock`). Its height in and near the lock follows the
+chamber's water. The smoke run takes it through and back.
+
+`kit_lock_through.jpg`: the barge in the chamber, the water down at the
+sea's level.
