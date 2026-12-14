@@ -187,15 +187,28 @@ func _build_path(r: Dictionary, pts: PackedVector2Array) -> void:
 	r["stops"] = stops
 
 
-## The nearest dry ground to a barge stop, searching outward.
+## The nearest dry ground to a barge stop, searching outward: dry for
+## 3 m all round, so you're set down clear of the edge (a quay drops
+## sheer into the water).
 func _dry_near(p: Vector3, _inward: int, _path: PackedVector3Array) -> Vector3:
 	for ring in range(1, 30):
 		for k in 16:
 			var q := Vector2(p.x, p.z) + Vector2.from_angle(TAU * k / 16.0) * ring * 4.0
-			var g := ground.sample(q.x, q.y)
-			if g.y == WorldData.NO_WATER or g.y < g.x - 0.05:
-				return Vector3(q.x, g.x, q.y)
+			if not _dry(q):
+				continue
+			var clear := true
+			for m in 8:
+				if not _dry(q + Vector2.from_angle(TAU * m / 8.0) * 3.0):
+					clear = false
+					break
+			if clear:
+				return Vector3(q.x, ground.sample(q.x, q.y).x, q.y)
 	return p
+
+
+func _dry(q: Vector2) -> bool:
+	var g := ground.sample(q.x, q.y)
+	return g.y == WorldData.NO_WATER or g.y < g.x - 0.05
 
 
 # -- moving -----------------------------------------------------------------------------
