@@ -139,12 +139,26 @@ func _towns() -> void:
 					g["town"] = id
 		# Towers: the great church by the old centre, a second further out.
 		var c: Vector2 = st["pos"]
-		var spots := [c + Vector2(-140, 40), c + Vector2(260, 260)] if id == "zijlmonde" else [c + Vector2(40, -30)]
-		for sp: Vector2 in spots:
-			var q2 := _clear_spot(sp, 30.0)
-			_site("tower", q2, Vector2.LEFT, Vector3.ZERO, true)
-			var ch := _site("church", q2 + Vector2(0, 0) + Vector2.RIGHT * 17.0, Vector2.LEFT, Vector3.ZERO, true)
-			ch["scale"] = Vector3(1.6, 1.4, 1.5)
+		# Zijlmonde: the old church in the old core, between its first street
+		# and canal east of the river, its tower to the north; a second
+		# church out on the merchants' canals; the new church by the Dam,
+		# without a tower (as Amsterdam's Oude, Wester- and Nieuwe Kerk).
+		var spots: Array = [[c + Vector2(40, -30), Vector2.LEFT, true]]
+		if id == "zijlmonde":
+			var pl0 := layout.town_plan(id)
+			var dam: Vector2 = pl0["c"]
+			var oy := dam.y + 250.0
+			var ny := dam.y + 120.0
+			spots = [[Vector2(_river_x(oy) + 76.0, oy), Vector2.UP, true],
+				[RegionLayout.plan_point(pl0, 1.5, 0.55), Vector2.LEFT, true],
+				[Vector2(_river_x(ny) - 76.0, ny), Vector2.UP, false]]
+		for sp: Array in spots:
+			var q2: Vector2 = sp[0] if id == "zijlmonde" else _clear_spot(sp[0], 30.0)
+			var cd: Vector2 = sp[1]
+			if sp[2]:
+				_site("tower", q2, cd, Vector3.ZERO, true)
+			var ch := _site("church", q2 - cd * 17.0, cd, Vector3.ZERO, true)
+			ch["scale"] = Vector3(1.6, 1.4, 1.5) if sp[2] else Vector3(1.5, 1.3, 1.3)
 			ch["town"] = id
 		# Zijlmonde's town hall on the Dam, facing the harbour: where the
 		# town board is (commissions, houses for sale).
@@ -203,17 +217,29 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				run = PackedVector2Array()
 		if run.size() > 1:
 			lines.append({"pts": run, "k": NAN, "front": hw + 6.0, "canal": true, "water": hw})
+	# The old core's lines first (after the river): solid blocks, no gardens.
+	var core: Array = []
 	for tc: Dictionary in layout.town_canals:
-		if tc["town"] == id:
+		if tc["town"] == id and tc.has("core"):
+			core.append({"pts": tc["points"], "k": NAN, "front": float(tc["hw"]) + 4.0, "canal": true, "water": float(tc["hw"]), "core": tc["core"], "out": tc["out"]})
+	for ts: Dictionary in layout.town_streets:
+		if ts["town"] == id and ts.has("core"):
+			core.append({"pts": ts["points"], "k": NAN, "front": float(ts["hw"]) + 0.5, "canal": false, "water": 0.0, "core": ts["core"], "out": ts["out"]})
+	lines.append_array(core)
+	for tc: Dictionary in layout.town_canals:
+		if tc["town"] == id and not tc.has("core"):
 			lines.append({"pts": tc["points"], "k": float(tc["k"]), "front": CANAL_FRONT, "canal": true, "water": 10.0})
 	var radials: Array = []
+	var across: Array = []
 	for ts: Dictionary in layout.town_streets:
 		if ts["town"] != id:
 			continue
 		if ts.has("ring"):
 			lines.append({"pts": ts["points"], "k": float(ts["ring"]), "front": STREET_FRONT, "canal": false, "water": 0.0})
-		else:
+		elif ts.has("radial"):
 			radials.append(ts)
+		elif ts.has("cross"):
+			across.append(ts)
 	# The country roads that run into the town (to a gate, a stop) stay
 	# clear of houses, as the cross streets do.
 	var through: Array = []
@@ -223,15 +249,23 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 		var rp: PackedVector2Array = rd["points"]
 		for j in rp.size() - 1:
 			if Geometry2D.is_point_in_polygon(rp[j], poly) or Geometry2D.is_point_in_polygon(rp[j + 1], poly):
+				# A road along the river's quay is the quay street: the
+				# river's houses face it.
+				if _by_river((rp[j] + rp[j + 1]) * 0.5, 40.0):
+					continue
+				# In the old core its own streets and alleys are the way.
+				if RegionLayout.plan_k(pl, (rp[j] + rp[j + 1]) * 0.5) < 0.0:
+					continue
 				through.append({"points": PackedVector2Array([rp[j], rp[j + 1]]), "hw": 3.0})
-	var clear: Array = radials + through
+	var clear: Array = radials + through + across
 	var taken := {}  # 8 m cell -> [point, house], so houses don't overlap
 	var gardens: Array = []  # [back, n, t, w, g, house], laid out last
 	var house := 0
 	for ln: Dictionary in lines:
 		var pts: PackedVector2Array = ln["pts"]
 		var k: float = ln["k"]
-		var river := is_nan(k)
+		var river := is_nan(k) and not ln.has("core")
+		var in_core := ln.has("core")
 		var front: float = ln["front"]
 		var canal: bool = ln["canal"]
 		var i := rings.find(k)
@@ -250,16 +284,23 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				var span := a2.distance_to(b2)
 				var t := (b2 - a2) / span
 				var n := t.orthogonal()
-				if not river and n.dot(a2 - c) < 0.0:
+				if not river and not in_core and n.dot(a2 - c) < 0.0:
 					n = -n
 				n *= side
 				while walk < span:
-					var w := _rng.randf_range(7.0, 9.5) if canal else _rng.randf_range(5.5, 8.0)
+					var w := _rng.randf_range(7.0, 9.5) if canal and not in_core else _rng.randf_range(5.5, 8.5)
 					var p := a2 + t * (walk + w * 0.5)
-					var room := 34.0 if river else half * RegionLayout.plan_spacing(pl, _plan_angle(pl, p, k)) - front
-					var depth := minf(_rng.randf_range(15.0, 21.0) if canal else _rng.randf_range(11.0, 16.0), room - 3.0)
+					var room := 0.0
+					var depth := 0.0
+					if in_core or (river and RegionLayout.plan_k(pl, p) < 0.0):
+						# Built solid: back to back with the next line's houses.
+						room = _core_room(absf(float(ln.get("core", 0.0))), n.dot(ln.get("out", n)) > 0.0 if in_core else true)
+						depth = room - 0.3
+					else:
+						room = 34.0 if river else half * RegionLayout.plan_spacing(pl, _plan_angle(pl, p, k)) - front
+						depth = minf(_rng.randf_range(15.0, 21.0) if canal else _rng.randf_range(11.0, 16.0), room - 3.0)
 					var f0 := p + n * front
-					if depth < 8.0 or not _town_spot(f0, n, depth, w, poly, keep_clear, clear, taken, not river):
+					if depth < 6.0 or not _town_spot(f0, n, depth, w, poly, keep_clear, clear, taken, not river):
 						walk += 2.0
 						continue
 					walk += w
@@ -267,13 +308,14 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 					h["scale"] = Vector3(w / 6.0, _rng.randf_range(1.15, 1.6) if canal else _rng.randf_range(0.95, 1.35), depth / 9.0)
 					h["town"] = id
 					house += 1
-					_take(taken, f0, n, depth, house)
+					_take(taken, f0, n, depth, house, w)
 					gardens.append([f0 + n * depth, n, t, w, room - depth, house])
 				walk -= span
 			if canal:
 				_quay_trees(pts, front - 3.5, side, c, radials, river)
 				_quay_walls(pts, float(ln["water"]), side, c, river)
-	# The cross streets' own houses, between the terraces' corners.
+	# The cross streets' own houses, between the terraces' corners (out of
+	# the old core, which is built solid along its own lines).
 	for rs: Dictionary in radials:
 		var pts: PackedVector2Array = rs["points"]
 		var a0 := pts[0]
@@ -289,7 +331,7 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				var p := a0 + t * (walk + w * 0.5)
 				var depth := _rng.randf_range(9.0, 12.0)
 				var f0 := p + n * (float(rs["hw"]) + 0.5)
-				if not _off_rings(pl, rings, lines, f0, n, depth, w) or not _town_spot(f0, n, depth, w, poly, keep_clear, others, taken, true):
+				if RegionLayout.plan_k(pl, f0) < 0.1 or not _off_rings(pl, rings, lines, f0, n, depth, w) or not _town_spot(f0, n, depth, w, poly, keep_clear, others, taken, true):
 					walk += 2.0
 					continue
 				walk += w
@@ -297,7 +339,7 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				h["scale"] = Vector3(w / 6.0, _rng.randf_range(0.95, 1.3), depth / 9.0)
 				h["town"] = id
 				house += 1
-				_take(taken, f0, n, depth, house)
+				_take(taken, f0, n, depth, house, w)
 	# The gardens, each stopping short of any other house in its way.
 	for gd: Array in gardens:
 		var back: Vector2 = gd[0]
@@ -310,6 +352,29 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				break
 			u += 2.0
 		_garden(back, n, gd[2], gd[3], g)
+
+
+## How deep a house in the old core may be: to the middle of the block,
+## between its line's fronts and the next line's (the river's quay, its
+## streets and canals: RegionLayout.CORE_LINES); d its line's distance
+## from the river, out whether it faces away from the river.
+static func _core_room(d: float, out: bool) -> float:
+	var ds: Array = [[0.0, 30.0]]
+	for cl: Array in RegionLayout.CORE_LINES:
+		ds.append([float(cl[0]), float(cl[2]) + (4.0 if cl[1] == "canal" else 0.5)])
+	var i := 0
+	for j in ds.size():
+		if absf(float(ds[j][0]) - d) < 1.0:
+			i = j
+	if out:
+		if i == ds.size() - 1:
+			return 14.0
+		var f0: float = ds[i][0] + ds[i][1]
+		var f1: float = ds[i + 1][0] - ds[i + 1][1]
+		return (f1 - f0) * 0.5
+	var g0: float = ds[i - 1][0] + ds[i - 1][1]
+	var g1: float = ds[i][0] - ds[i][1]
+	return (g1 - g0) * 0.5
 
 
 ## Whether a cross street's house (front at f0, n into the block) keeps
@@ -408,10 +473,7 @@ func _town_spot(f0: Vector2, n: Vector2, depth: float, w: float, poly: PackedVec
 			return false
 	if keep_clear.any(func(kc): return kc.distance_to(f0) < 30.0 or kc.distance_to(back) < 30.0):
 		return false
-	for u: float in [0.15, 0.5, 0.85]:
-		if _taken_near(taken, f0 + n * depth * u, 4.5, -1):
-			return false
-	return true
+	return not _cuts(taken, f0 + n * depth * 0.5, n, w * 0.5 - 0.15, depth * 0.5 - 0.15)
 
 
 func _taken_near(taken: Dictionary, q: Vector2, r: float, except: int) -> bool:
@@ -424,13 +486,42 @@ func _taken_near(taken: Dictionary, q: Vector2, r: float, except: int) -> bool:
 	return false
 
 
-func _take(taken: Dictionary, f0: Vector2, n: Vector2, depth: float, house: int) -> void:
+func _take(taken: Dictionary, f0: Vector2, n: Vector2, depth: float, house: int, w := 6.0) -> void:
 	for u: float in [0.15, 0.5, 0.85]:
 		var q := f0 + n * depth * u
 		var cell := Vector2i(floori(q.x / 8.0), floori(q.y / 8.0))
 		if not taken.has(cell):
 			taken[cell] = []
 		taken[cell].append([q, house])
+	# The footprint itself, for overlaps (by its middle's 32 m cell).
+	var m := f0 + n * depth * 0.5
+	var key := Vector3i(floori(m.x / 32.0), floori(m.y / 32.0), 1)
+	if not taken.has(key):
+		taken[key] = []
+	taken[key].append([m, n, w * 0.5, depth * 0.5])
+
+
+## Whether a footprint (middle m, n along its depth, half extents hw, hd)
+## overlaps one already taken (separating axes of the two rectangles).
+static func _cuts(taken: Dictionary, m: Vector2, n: Vector2, hw: float, hd: float) -> bool:
+	var c := Vector2i(floori(m.x / 32.0), floori(m.y / 32.0))
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			for o: Array in taken.get(Vector3i(c.x + dx, c.y + dy, 1), []):
+				var om: Vector2 = o[0]
+				if om.distance_to(m) > hd + hw + float(o[2]) + float(o[3]):
+					continue
+				var on: Vector2 = o[1]
+				var sep := false
+				for ax: Vector2 in [n, n.orthogonal(), on, on.orthogonal()]:
+					var e1 := absf(n.dot(ax)) * hd + absf(n.orthogonal().dot(ax)) * hw
+					var e2 := absf(on.dot(ax)) * float(o[3]) + absf(on.orthogonal().dot(ax)) * float(o[2])
+					if absf((om - m).dot(ax)) >= e1 + e2:
+						sep = true
+						break
+				if not sep:
+					return true
+	return false
 
 
 ## Whether p is within r of a street's edge (its middle within r + hw).
@@ -441,6 +532,28 @@ static func _near_street(p: Vector2, streets: Array, r: float) -> bool:
 		if q.distance_to(p) < r + float(ts["hw"]):
 			return true
 	return false
+
+
+## Whether p is within r of the Amel's or the Spaar's middle.
+func _by_river(p: Vector2, r: float) -> bool:
+	for wt: Dictionary in layout.waters:
+		if wt["id"] in ["amel", "spaar"]:
+			var pts: PackedVector2Array = wt["points"]
+			for i in pts.size() - 1:
+				if Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1]).distance_to(p) < r:
+					return true
+	return false
+
+
+## The Amel's middle (x) at a given y, where it runs north to the dam.
+func _river_x(y: float) -> float:
+	for wt: Dictionary in layout.waters:
+		if wt["id"] == "amel":
+			var pts: PackedVector2Array = wt["points"]
+			for i in pts.size() - 1:
+				if (pts[i].y - y) * (pts[i + 1].y - y) <= 0.0:
+					return lerpf(pts[i].x, pts[i + 1].x, (y - pts[i].y) / (pts[i + 1].y - pts[i].y + 1e-6))
+	return 0.0
 
 
 func _near_kind(p: Vector2, kind: String, r: float) -> bool:

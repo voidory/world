@@ -254,7 +254,8 @@ run to the horizon. What the 1 m ground adds to the 16 m plan:
 
 - **Channels** cut to their width from their lines (the Amel 48 m, the
   canals 22 m, the side streams 12 m), with sloping banks, and quays in
-  Zijlmonde's canal rings.
+  Zijlmonde's canals: a long medieval core of streets and burgwallen
+  along the Amel, the planned canal ring outside it.
 - **Ditches** along both long edges of every peat strip and drained plot,
   and down the middle of the wide peat strips.
 - **Dikes** with a road on the crest: low kades along the Amel and round

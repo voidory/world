@@ -520,16 +520,25 @@ func _towns() -> void:
 	var zpoly := _bastioned(zc + Vector2(0, -120), Vector2(980, 700), 11, 0.18, true)
 	settlements.append({"id": "zijlmonde", "name": T["zijlmonde"]["name"], "kind": "town", "pos": zc, "poly": zpoly})
 	_fill_poly(zpoly, Cover.TOWN, [Cover.PEAT, Cover.MARSH, Cover.GEEST, Cover.LAKE])
-	# The canal rings: half-ellipses round the old centre at the dam.
+	# The canal rings: half-ellipses round the old town at the dam. The
+	# innermost is the old town moat (as Amsterdam's Singel), round a core
+	# that runs long and narrow up the river; the next two the merchants'
+	# canals of the 17th-century extension.
 	var dam := Vector2(zc.x, shore_y(zc.x) + 60.0)
+	var zrad: Array = []
+	for a: float in [0.2, 0.42, 0.64, 0.88, 1.12, 1.36]:
+		zrad.append(a)
+		zrad.append(PI - a)
+	# Between the merchants' canals no street: the gardens meet back to
+	# back. Beyond the outer canal, a district of narrow lanes.
+	var zplan := {"town": "zijlmonde", "c": dam, "r0": Vector2(250, 480), "step": Vector2(180, 150),
+		"a0": 0.0, "a1": PI, "rings": [0.0, 1.0, 2.0, 2.5, 3.0, 3.5, 4.0, 4.4], "canals": [0.0, 1.0, 2.0],
+		"radials": zrad, "k_in": -0.25, "k_out": 5.2}
 	for k in 3:
-		var rx := 330.0 + 190.0 * k
-		var ry := 250.0 + 140.0 * k
 		var arc := PackedVector2Array()
-		for i in 25:
-			var a := PI * i / 24.0
-			arc.append(dam + Vector2(-cos(a) * rx, sin(a) * ry))
-		town_canals.append({"town": "zijlmonde", "points": arc, "k": float(k), "name": ["Oude Kade", "Herenwal", "Tuinen"][k]})
+		for i in 41:
+			arc.append(plan_point(zplan, float(k), PI * i / 40.0))
+		town_canals.append({"town": "zijlmonde", "points": arc, "k": float(k), "hw": 10.0, "name": ["Oude Singel", "Herenwal", "Tuinen"][k]})
 	# A moat round the walls.
 	var moat := _offset_poly(zpoly, 45.0)
 	moat.append(moat[0])
@@ -554,15 +563,10 @@ func _towns() -> void:
 	for wt in waters:
 		if wt["id"] in ["amel", "spaar"]:
 			_stamp_line(wt["points"], wt["width"], Cover.RIVER, [Cover.INLAND_SEA])
-	# The street plans. Zijlmonde: streets between its canal rings and
-	# beyond them, cross streets on straight lines out from the dam.
-	var zrad: Array = []
-	for a: float in [0.2, 0.42, 0.64, 0.88, 1.12, 1.36]:
-		zrad.append(a)
-		zrad.append(PI - a)
-	_town_plan({"town": "zijlmonde", "c": dam, "r0": Vector2(330, 250), "step": Vector2(190, 140),
-		"a0": 0.0, "a1": PI, "rings": [-0.6, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.2, 3.9, 4.6], "canals": [0.0, 1.0, 2.0],
-		"radials": zrad, "k_in": -1.0, "k_out": 5.2}, zpoly)
+	# The street plans. Zijlmonde: the old core along the river, the lanes
+	# beyond the canals, cross streets on straight lines out from the dam.
+	_town_plan(zplan, zpoly)
+	_town_core(zplan, zpoly)
 	# Spaarnhem: an older round town, rings of streets round the market
 	# and church, lanes out to the walls.
 	var srad: Array = []
@@ -597,6 +601,93 @@ static func plan_k(pl: Dictionary, p: Vector2) -> float:
 		else:
 			hi = k
 	return (lo + hi) * 0.5
+
+
+## Zijlmonde's old core, inside its old moat: streets and two town-wall
+## canals (burgwallen) running with the river either side of it, as the
+## medieval town grew, the blocks between them built solid; narrow alleys
+## across, down to the river, and every third a street bridging the
+## canals. Lines along the river: {town, points, core: d (signed distance
+## from the river, east +), hw} in town_streets or (canals) town_canals.
+const CORE_LINES := [[60.0, "street", 3.0], [100.0, "canal", 8.0], [150.0, "canal", 8.0], [200.0, "street", 3.0]]
+
+func _town_core(pl: Dictionary, poly: PackedVector2Array) -> void:
+	var id: String = pl["town"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 77
+	var dam: Vector2 = pl["c"]
+	var ok := func(p: Vector2, margin: float) -> bool:
+		if not Geometry2D.is_point_in_polygon(p, poly) or p.y < dam.y + 55.0 or is_water(p):
+			return false
+		var kq := plan_k(pl, p)
+		return kq * plan_spacing(pl, atan2((p - dam).y, -(p - dam).x)) < -margin
+	# The river's line through the core, smoothed, south from the dam.
+	var axis := PackedVector2Array()
+	for wt in waters:
+		if wt["id"] == "amel":
+			for p: Vector2 in wt["points"]:
+				if p.y >= dam.y and plan_k(pl, p) < 0.3:
+					axis.append(p)
+	axis.reverse()  # north to south
+	var sm := axis.duplicate()
+	for i in range(2, axis.size() - 2):
+		sm[i] = (axis[i - 2] + axis[i - 1] + axis[i] + axis[i + 1] + axis[i + 2]) / 5.0
+	axis = sm
+	var mean_t := (axis[axis.size() - 1] - axis[0]).normalized()
+	for side: float in [-1.0, 1.0]:
+		var out := Vector2(-mean_t.y, mean_t.x) * side
+		for cl: Array in CORE_LINES:
+			var d: float = cl[0] * side
+			var run := PackedVector2Array()
+			var lines: Array = []
+			for i in axis.size():
+				var t := (axis[mini(i + 1, axis.size() - 1)] - axis[maxi(i - 1, 0)]).normalized()
+				var q := axis[i] + Vector2(-t.y, t.x) * d
+				if ok.call(q, 30.0):
+					run.append(q)
+				elif run.size() > 1:
+					lines.append(run)
+					run = PackedVector2Array()
+				else:
+					run = PackedVector2Array()
+			if run.size() > 1:
+				lines.append(run)
+			for ln: PackedVector2Array in lines:
+				if cl[1] == "canal":
+					town_canals.append({"town": id, "points": ln, "k": NAN, "core": d, "out": out, "hw": cl[2], "name": ""})
+				else:
+					town_streets.append({"town": id, "points": ln, "hw": cl[2], "core": d, "out": out})
+	# Across: alleys every 50-60 m, every third a street over the canals.
+	var walk := 70.0
+	var n := 0
+	var along := 0.0
+	for i in axis.size() - 1:
+		var a := axis[i]
+		var b := axis[i + 1]
+		var span := a.distance_to(b)
+		var t := (b - a) / span
+		while walk < along + span:
+			var p := a + t * (walk - along)
+			var street := n % 3 == 1
+			for side: float in [-1.0, 1.0]:
+				var nn := Vector2(-t.y, t.x) * side
+				# Alleys run between the canals, not over them.
+				var spans: Array = [[30.0, 280.0]] if street else [[30.0, 91.0], [109.0, 141.0], [159.0, 280.0]]
+				for sp: Array in spans:
+					var run := PackedVector2Array()
+					var dd: float = sp[0]
+					while dd <= sp[1]:
+						var q := p + nn * dd
+						if ok.call(q, 15.0):
+							run.append(q)
+						elif run.size() > 1:
+							break
+						dd += 4.0
+					if run.size() > 1:
+						town_streets.append({"town": id, "points": run, "hw": 3.0 if street else 1.2, "cross": true})
+			walk += rng.randf_range(50.0, 60.0)
+			n += 1
+		along += span
 
 
 ## A point of a town plan: ring k, angle a.

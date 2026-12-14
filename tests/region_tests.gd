@@ -374,6 +374,18 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 							beside = true
 			if beside:
 				terraced += 1
+		# Footprints (oriented rectangles) that cut into each other by more
+		# than half a metre.
+		var cut := 0
+		for h: Dictionary in hs:
+			var c := Vector2i(floori((h["pos"] as Vector2).x / 12.0), floori((h["pos"] as Vector2).y / 12.0))
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					for o: Dictionary in cells.get(c + Vector2i(dx, dy), []):
+						if o != h and (o["pos"] as Vector2) < (h["pos"] as Vector2) and _boxes_cut(h, o, 0.5):
+							cut += 1
+		overlaps += cut
+		print("    %s: %d footprints cut into another's" % [id, cut])
 		r.check(hs.size() > 300 and terraced > hs.size() * 0.85 and overlaps == 0,
 			"%s's houses stand in terraces (%d of %d with a neighbour wall to wall), none overlapping" % [id, terraced, hs.size()])
 	var walls: int = by.get("garden_wall", []).size()
@@ -401,6 +413,29 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 		if Geometry2D.is_point_in_polygon(b["pos"], L.settlement("zijlmonde")["poly"]) and (b["scale"] as Vector3).z < 40.0:
 			spans += 1
 	r.check(spans >= 20, "bridges where Zijlmonde's cross streets meet its canals (%d)" % spans)
+
+
+## Whether two houses' footprints overlap by more than tol (separating
+## axes of the two rectangles, each shrunk by tol / 2).
+func _boxes_cut(a: Dictionary, b: Dictionary, tol: float) -> bool:
+	var axes: Array[Vector2] = []
+	var boxes := []
+	for h: Dictionary in [a, b]:
+		var d: Vector2 = h["dir"]
+		var sc: Vector3 = h["scale"]
+		var e := Vector2(3.0 * sc.x - tol * 0.5, 4.5 * sc.z - tol * 0.5)
+		boxes.append([h["pos"], d.orthogonal(), d, e])
+		axes.append(d)
+		axes.append(d.orthogonal())
+	for ax: Vector2 in axes:
+		var r := []
+		for bx: Array in boxes:
+			var c: float = (bx[0] as Vector2).dot(ax)
+			var ext: float = absf((bx[1] as Vector2).dot(ax)) * (bx[3] as Vector2).x + absf((bx[2] as Vector2).dot(ax)) * (bx[3] as Vector2).y
+			r.append([c - ext, c + ext])
+		if r[0][1] <= r[1][0] or r[1][1] <= r[0][0]:
+			return false
+	return true
 
 
 func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:

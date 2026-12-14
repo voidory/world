@@ -379,7 +379,8 @@ func _make_segments() -> void:
 			for sg in range(first, _ax.size()):
 				_moat[sg] = true
 	for tc: Dictionary in layout.town_canals:
-		_add_line(tc["points"], F_QUAY, 10.0, BOEZEM, 2.0, 0.0, 0.3, 16.0)
+		var chw: float = tc.get("hw", 10.0)
+		_add_line(tc["points"], F_QUAY, chw, BOEZEM, 2.0, 0.0, 0.3, chw + 6.0)
 	# The town streets, paved; the rest of the town is its gardens. Squares
 	# before the churches and the town hall (depth 1: a square, which
 	# bridges nothing).
@@ -412,7 +413,12 @@ func _make_segments() -> void:
 				var crest := _dike_crest(pts, String(rd.get("name", "")))
 				_add_line(pts, F_DIKE, 3.0, crest, 0.0, 0.0, 2.5, 3.0 + 2.5 * 6.0)
 			"road", "grid":
-				_add_line(pts, F_ROAD, 2.5, 0.3, 0.0, 0.0, 2.0, 4.5)
+				# Not through a town's old core, built solid on its own
+				# streets (RegionLayout.town_core).
+				var zp := layout.town_plan("zijlmonde")
+				for i in pts.size() - 1:
+					if zp.is_empty() or RegionLayout.plan_k(zp, (pts[i] + pts[i + 1]) * 0.5) >= 0.0:
+						_add(pts[i], pts[i + 1], F_ROAD, 2.5, 0.3, 0.0, 0.0, 2.0, 4.5)
 			"towpath":
 				_add_line(pts, F_ROAD, 1.3, 0.2, 0.0, 0.0, 2.0, 3.0)
 			"track":

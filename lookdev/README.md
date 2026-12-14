@@ -352,3 +352,29 @@ Then the corners and the river:
 `kit_town_corners.jpg`: Zijlmonde from above, the blocks closed by the cross streets' houses and the Amel between quays; the Amel's houses from behind, their gardens; a cross street.
 
 Not yet: the harbour, market buildings (weigh house, fish market).
+
+### Zijlmonde's old core
+
+The whole town had been laid out in concentric rings, which is wrong for
+an Amsterdam-like port: there the medieval core is long and thin, its
+streets and *burgwal* canals parallel to the river, and the 17th-century
+canal ring is a planned half-moon outside it (UNESCO urban heritage atlas,
+Amsterdam; Wikipedia, *Walls of Amsterdam*). Now (`RegionLayout._town_core`):
+
+- the core is built from offset lines along the Amel, alternating streets
+  and two burgwallen, with narrow alleys across every 50–60 m and a street
+  across every third, the blocks built solid (houses 5.5–8.5 m wide,
+  as deep as the block);
+- the canal ring starts outside it. Between the merchants' canals the
+  gardens meet back to back with no street between them;
+- an old church with a tower by the river, a second church with no tower
+  across the water, and a church with a tower on the ring;
+- country roads stop at the core's edge and its own streets take over.
+  Before this, a road through the core kept whole rows of houses off it;
+- houses are now tested as rotated footprints (no two may cut into each
+  other by more than 0.5 m). The test showed that the old check had let
+  hundreds overlap.
+
+`kit_old_core.jpg`: the core and ring from above; from over the Dam.
+Still bare: the waterfront on either side of the Dam. That comes with
+the harbour.
