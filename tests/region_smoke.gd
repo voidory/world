@@ -237,7 +237,8 @@ func _run() -> void:
 	var end_land: Vector3 = trek["stops"][1]["land"]
 	var off := Vector2(player.global_position.x - end_land.x, player.global_position.z - end_land.z).length()
 	expect(not travel.is_riding() and off < 5.0 and main.where(player.global_position)["near"] == "Spaarnhem",
-		"set down at Spaarnhem after %.1f km in %.0f s" % [travel.route_length(trek) / 1000.0, (Time.get_ticks_msec() - t0r) / 1000.0])
+		"set down at Spaarnhem after %.1f km in %.0f s (riding %s, %.1f m off the stop, near %s)" % [travel.route_length(trek) / 1000.0,
+		(Time.get_ticks_msec() - t0r) / 1000.0, travel.is_riding(), off, main.where(player.global_position)["near"]])
 	main.save_region()
 	zones.apply_dict({})
 	main.load_region()
