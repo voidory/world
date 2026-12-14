@@ -286,7 +286,7 @@ that each fade out at a range fitted to their size: willows at 1.8 km,
 trees at 2.5–3 km, houses at 5–6 km; mills, churches, gates and towers
 never, so the skyline of a town or a mill on the ring dike shows from
 anywhere it should. A wood far off is a few low canopy masses; within
-about 200 m they give way to single trees. Only near things collide:
+about 500 m they give way to single trees. Only near things collide:
 buildings in 128 m cells round you, landmarks everywhere; trees don't.
 
 **Land and works** (`RegionPlots`). Six farmyards near the start are for
