@@ -1,0 +1,58 @@
+name: render
+# Screenshots of the region on request, for working without a GPU: renders
+# tools/region_shot.gd under Xvfb with Mesa's software Vulkan (lavapipe)
+# and uploads the PNGs as an artifact. See docs/HANDOFF.md.
+#
+#   gh api -X POST repos/OWNER/REPO/actions/workflows/render.yml/dispatches \
+#     -f ref=main -f "inputs[shots]=7650 1500 0 -89 340  7450 1100 200 -30 200"
+#
+# shots: five numbers per shot (x z yaw pitch arm), any number of shots;
+# "spawn 0 yaw pitch arm" for the start point.
+on:
+  workflow_dispatch:
+    inputs:
+      shots:
+        description: "x z yaw pitch arm, repeated"
+        required: true
+        default: "spawn 0 0 -20 30"
+      size:
+        description: "width x height"
+        required: false
+        default: "1280x720"
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: 4.6-stable
+      SHOTS: ${{ inputs.shots }}
+      SIZE: ${{ inputs.size }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot, Xvfb and software Vulkan
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb mesa-vulkan-drivers libvulkan1
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot
+      - name: Import project
+        run: timeout 300 ./godot --headless --path . --import
+      - name: Render
+        run: |
+          # The inputs only ever reach Godot as separate arguments.
+          [[ "$SIZE" =~ ^[0-9]+x[0-9]+$ ]] || { echo "bad size"; exit 1; }
+          read -ra ARGS <<< "$SHOTS"
+          for a in "${ARGS[@]}"; do
+            [[ "$a" =~ ^(spawn|-?[0-9]+(\.[0-9]+)?)$ ]] || { echo "bad shot argument: $a"; exit 1; }
+          done
+          mkdir -p shots
+          NOHUD=1 timeout 3000 xvfb-run -a -s "-screen 0 ${SIZE}x24" ./godot --path . --resolution "$SIZE" \
+            --rendering-method forward_plus --rendering-driver vulkan \
+            -s tools/region_shot.gd -- shots/shot "${ARGS[@]}" 2>&1 | grep -v "^ALSA\|audio" | tail -40
+          ls -la shots
+          test -n "$(ls shots/*.png 2>/dev/null)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots/*.png
