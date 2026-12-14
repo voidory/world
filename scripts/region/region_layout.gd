@@ -157,6 +157,11 @@ func geest_end(y: float) -> float:
 	return dune_end(y) + 1250.0 + 300.0 * _n1(2, y, 2200.0)
 
 
+## The barge along the Binnenzee keeps this far off the shore (RegionTravel);
+## the harbour's ships and palisade keep out of its way (RegionSites).
+const BARGE_OFF := 90.0
+
+
 ## The Binnenzee's south shore at x, or -1 where there is no inland sea.
 func shore_y(x: float) -> float:
 	var x0 := 4100.0
@@ -164,7 +169,12 @@ func shore_y(x: float) -> float:
 	if x < x0 or x > x1:
 		return -1.0
 	var ramp := minf(smoothstep(x0, x0 + 700.0, x), 1.0 - smoothstep(x1 - 900.0, x1, x))
-	return ramp * (1050.0 + 280.0 * _n1(3, x, 1600.0) + 160.0 * _n1(4, x, 500.0))
+	# Along Zijlmonde's waterfront the small bays are gone: a port's front
+	# was built out and straightened, level with the shore at the Amel's
+	# mouth (zijlmonde_site's x), which stays where it was.
+	var built := 0.85 * (1.0 - smoothstep(900.0, 1400.0, absf(x - 7650.0)))
+	var bay := lerpf(_n1(4, x, 500.0), _n1(4, 7650.0, 500.0), built)
+	return ramp * (1050.0 + 280.0 * _n1(3, x, 1600.0) + 160.0 * bay)
 
 
 func lecht_x(y: float) -> float:
@@ -503,7 +513,7 @@ func _south() -> void:
 
 ## Zijlmonde: behind the Amel's dam on the Binnenzee.
 func zijlmonde_site() -> Vector2:
-	return Vector2(7650, shore_y(7650) + 520.0)
+	return Vector2(7650, shore_y(7650) + 520.0)  # x: shore_y's straightened front
 
 
 ## Spaarnhem: on the Spaar at the east edge of the old dune ridges.

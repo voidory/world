@@ -65,6 +65,9 @@ SURFACES = {
     "fruit_red": ((0.66, 0.2, 0.12), PLAIN),
     "iron": ((0.14, 0.14, 0.15), PLAIN),
     "wood": ((0.45, 0.33, 0.22), BOARDS),
+    "wood_old": ((0.36, 0.31, 0.26), BOARDS),
+    "rope": ((0.22, 0.2, 0.17), PLAIN),
+    "grass": ((0.36, 0.5, 0.26), PLAIN),
 }
 
 

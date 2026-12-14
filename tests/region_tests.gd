@@ -274,6 +274,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 			var h1: Vector3 = at.call(e1.x, e1.y)
 			if h1.y == WorldData.NO_WATER or h1.y <= h1.x:
 				blocked += 1
+				print("    lock at %s blocked at %s: %s" % [sp0, e1, h1])
 		# Beside a dike's lock its slopes go down into the water, no cliffs.
 		if sl0.has("road"):
 			var rd1: Vector2 = sl0["road"]
@@ -345,7 +346,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 ## canals, quay walls and limes along the canals.
 func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	for id in ["zijlmonde", "spaarnhem"]:
-		var hs: Array = by["house"].filter(func(x): return x.get("town", "") == id)
+		var hs: Array = (by["house"] + by.get("warehouse", []) + by.get("hofje", [])).filter(func(x): return x.get("town", "") == id)
 		var cells := {}
 		for h: Dictionary in hs:
 			var c := Vector2i(floori((h["pos"] as Vector2).x / 12.0), floori((h["pos"] as Vector2).y / 12.0))
@@ -356,7 +357,7 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 		var overlaps := 0
 		for h: Dictionary in hs:
 			var p: Vector2 = h["pos"]
-			var w: float = (h["scale"] as Vector3).x * 6.0
+			var w: float = _half(h).x * 2.0
 			var side: Vector2 = (h["dir"] as Vector2).orthogonal()
 			var c := Vector2i(floori(p.x / 12.0), floori(p.y / 12.0))
 			var beside := false
@@ -369,7 +370,7 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 						if d.length() < 3.0:
 							overlaps += 1
 						var across := absf(d.dot(side))
-						var w2: float = (o["scale"] as Vector3).x * 6.0
+						var w2: float = _half(o).x * 2.0
 						if absf(d.dot(h["dir"])) < 4.0 and across < (w + w2) * 0.5 + 0.6:
 							beside = true
 			if beside:
@@ -408,11 +409,42 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	var gardens: int = counts.get(RegionGround.GARDEN, 0)
 	var paved: int = counts.get(RegionLayout.Cover.TOWN, 0) + counts.get(RegionGround.QUAY, 0)
 	r.check(gardens > n * n * 0.2 and paved > n * n * 0.04, "in Zijlmonde, gardens (%d%%) and paved streets and quays (%d%%)" % [100 * gardens / (n * n), 100 * paved / (n * n)])
+	# The port: warehouses on the waterfront, by the Dam and on the outer
+	# canal, the weigh house on the Dam, almshouse courts in both towns, the
+	# palisade and ships in the harbour.
+	var stores: Array = by.get("warehouse", [])
+	var zs := stores.filter(func(x): return x["town"] == "zijlmonde").size()
+	var front := 0
+	for wh: Dictionary in stores:
+		var wp: Vector2 = wh["pos"]
+		if wh["town"] == "zijlmonde" and wp.y < L.shore_y(wp.x) + 60.0:
+			front += 1
+	r.check(zs > 150 and front > 30, "Zijlmonde's warehouses (%d), %d of them on the waterfront" % [zs, front])
+	var hof := {}
+	for hj: Dictionary in by.get("hofje", []):
+		hof[hj["town"]] = hof.get(hj["town"], 0) + 1
+	r.check(hof.get("zijlmonde", 0) >= 2 and hof.get("spaarnhem", 0) >= 2, "almshouse courts: %s" % hof)
+	var waag: Array = by.get("waag", [])
+	var th: Array = by.get("townhall", [])
+	r.check(waag.size() == 1 and (waag[0]["pos"] as Vector2).distance_to(L.town_plan("zijlmonde")["c"]) < 80.0
+		and not L.is_water(waag[0]["pos"]) and (waag[0]["pos"] as Vector2).distance_to(th[0]["pos"]) > 40.0,
+		"the weigh house on the Dam, on dry ground, apart from the town hall")
+	var ships: Array = by.get("ship", [])
+	var piles: Array = by.get("palisade", [])
+	var dry := ships.filter(func(x): return not L.is_water(x["pos"])).size() + piles.filter(func(x): return not L.is_water(x["pos"])).size()
+	r.check(ships.size() >= 12 and piles.size() > 150 and dry == 0, "the harbour: %d ships, %d m of palisade, all on the water" % [ships.size(), piles.size() * 6])
 	var spans := 0
 	for b: Dictionary in by.get("bridge", []):
 		if Geometry2D.is_point_in_polygon(b["pos"], L.settlement("zijlmonde")["poly"]) and (b["scale"] as Vector3).z < 40.0:
 			spans += 1
 	r.check(spans >= 20, "bridges where Zijlmonde's cross streets meet its canals (%d)" % spans)
+
+
+## A building's half width and half depth, from its model's size.
+static func _half(h: Dictionary) -> Vector2:
+	var sz: Vector3 = RegionModels.SIZES[h["kind"]]
+	var sc: Vector3 = h["scale"]
+	return Vector2(sz.x * sc.x, sz.z * sc.z) * 0.5
 
 
 ## Whether two houses' footprints overlap by more than tol (separating
@@ -422,8 +454,7 @@ func _boxes_cut(a: Dictionary, b: Dictionary, tol: float) -> bool:
 	var boxes := []
 	for h: Dictionary in [a, b]:
 		var d: Vector2 = h["dir"]
-		var sc: Vector3 = h["scale"]
-		var e := Vector2(3.0 * sc.x - tol * 0.5, 4.5 * sc.z - tol * 0.5)
+		var e := _half(h) - Vector2(tol, tol) * 0.5
 		boxes.append([h["pos"], d.orthogonal(), d, e])
 		axes.append(d)
 		axes.append(d.orthogonal())
@@ -500,6 +531,18 @@ func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
 			if q.y != WorldData.NO_WATER and q.y > q.x:
 				wet += 1
 		var n := ceili(path.size() / 10.0)
+		# Nothing moored or driven into the water in the way.
+		var blocked := 0
+		for h: Dictionary in g.sites.list:
+			if not h["kind"] in ["ship", "palisade"]:
+				continue
+			var hp: Vector2 = h["pos"]
+			for i in range(0, path.size(), 3):
+				if Vector2(path[i].x, path[i].z).distance_to(hp) < (22.0 if h["kind"] == "ship" else 6.0):
+					blocked += 1
+					print("    in the way: %s at %s (path %s)" % [h["kind"], hp, path[i]])
+					break
+		r.check(blocked == 0, "%s: no ship or pile in the way (%d)" % [rt["name"], blocked])
 		var ok: bool = (wet >= n * 0.9) if rt["kind"] == "barge" else (wet <= n * 0.1)
 		var s0: Dictionary = rt["stops"][0]
 		var s1: Dictionary = rt["stops"][1]
@@ -511,13 +554,13 @@ func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
 		for st: Dictionary in [s0, s1]:
 			var lp := Vector2(st["land"].x, st["land"].z)
 			for h: Dictionary in g.sites.list:
-				if h["kind"] != "house" or (h["pos"] as Vector2).distance_to(lp) > 15.0:
+				if not h["kind"] in ["house", "warehouse", "hofje", "waag", "townhall"] or (h["pos"] as Vector2).distance_to(lp) > 30.0:
 					continue
-				var sc: Vector3 = h["scale"]
+				var hh := _half(h)
 				var d: Vector2 = h["dir"]
 				var off: Vector2 = lp - h["pos"]
-				if absf(off.dot(d)) < 4.5 * sc.z + 0.5 and absf(off.dot(d.orthogonal())) < 3.0 * sc.x + 0.5:
-					r.check(false, "%s's stop at %s is inside a house" % [rt["name"], st["name"]])
+				if absf(off.dot(d)) < hh.y + 0.5 and absf(off.dot(d.orthogonal())) < hh.x + 0.5:
+					r.check(false, "%s's stop at %s is inside a %s" % [rt["name"], st["name"], h["kind"]])
 	t.free()
 
 

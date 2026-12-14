@@ -392,7 +392,7 @@ func _make_segments() -> void:
 		var sq := minf(minf(r.x, r.y) - 20.0, 70.0)
 		_add(pl["c"], (pl["c"] as Vector2) + Vector2(0.01, 0), F_STREET, sq, 0.0, 1.0, 0.0, 1.0, sq + 1.0)
 	for st: Dictionary in sites.list:
-		if st.has("town") and st["kind"] in ["church", "townhall"]:
+		if st.has("town") and st["kind"] in ["church", "townhall", "waag"]:
 			var sp: Vector2 = st["pos"] + (st["dir"] as Vector2) * (30.0 if st["kind"] == "townhall" else 0.0)
 			_add(sp, sp + Vector2(0.01, 0), F_STREET, 30.0, 0.0, 1.0, 0.0, 1.0, 31.0)
 	# Ditches: along both long edges of every strip and plot (strips don't

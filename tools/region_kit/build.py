@@ -17,11 +17,12 @@ import civic  # noqa: E402
 import mills  # noqa: E402
 import trees  # noqa: E402
 import water  # noqa: E402
+import harbour  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT = os.path.join(ROOT, "assets", "region")
 MODELS = dict(farms.MODELS)
-for mod in (houses, civic, mills, trees, water):
+for mod in (houses, civic, mills, trees, water, harbour):
     MODELS.update(mod.MODELS)
 
 

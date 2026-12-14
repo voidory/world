@@ -166,10 +166,21 @@ func _towns() -> void:
 			var dam0 := Vector2(c.x, layout.shore_y(c.x) + 60.0)
 			var th := _site("townhall", _clear_spot(dam0 + Vector2(0, 70), 44.0), Vector2.UP, Vector3.ZERO, true)
 			th["town"] = id
+			# The weigh house standing free on the Dam across the river from
+			# the town hall, its front to the water (as Amsterdam's Waag on
+			# the Dam, pulled down in 1808).
+			var wy := dam0.y + 25.0
+			var amel_hw: float = RegionGround.CHANNELS["amel"][0]
+			var wg := _site("waag", Vector2(_river_x(wy) + amel_hw + 6.0 + 7.0, wy), Vector2.LEFT, Vector3.ZERO, true)
+			wg["town"] = id
+			_harbour(id, poly)
 		var keep_clear: Array[Vector2] = []
 		for st2 in list:
 			if st2["kind"] == "tower" or st2["kind"] == "church" or st2["kind"] == "gate":
 				keep_clear.append(st2["pos"])
+			elif st2["kind"] == "waag":
+				for dz: float in [-9.0, 0.0, 9.0]:
+					keep_clear.append((st2["pos"] as Vector2) + Vector2(0, dz))
 			elif st2["kind"] == "townhall":
 				# A square in front, the building's width either side.
 				var tp: Vector2 = st2["pos"]
@@ -226,6 +237,22 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 		if ts["town"] == id and ts.has("core"):
 			core.append({"pts": ts["points"], "k": NAN, "front": float(ts["hw"]) + 0.5, "canal": false, "water": 0.0, "core": ts["core"], "out": ts["out"]})
 	lines.append_array(core)
+	# The waterfront along the sea dike (as Amsterdam's Zeedijk and
+	# Nieuwendijk): houses and warehouses facing the dike's street, those
+	# on the sea side backing onto the harbour; not over the river's mouth.
+	for rd: Dictionary in layout.roads:
+		if rd.get("name", "") != "Binnenzee dike":
+			continue
+		var run := PackedVector2Array()
+		for p: Vector2 in rd["points"]:
+			if Geometry2D.is_point_in_polygon(p, poly) and absf(p.x - _river_x(p.y)) > 60.0 and RegionLayout._edge_dist(p, poly) > 8.0:
+				run.append(p)
+			else:
+				if run.size() > 1:
+					lines.append({"pts": run, "k": NAN, "front": 6.0, "canal": false, "water": 0.0, "harbour": true})
+				run = PackedVector2Array()
+		if run.size() > 1:
+			lines.append({"pts": run, "k": NAN, "front": 6.0, "canal": false, "water": 0.0, "harbour": true})
 	for tc: Dictionary in layout.town_canals:
 		if tc["town"] == id and not tc.has("core"):
 			lines.append({"pts": tc["points"], "k": float(tc["k"]), "front": CANAL_FRONT, "canal": true, "water": 10.0})
@@ -256,15 +283,19 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				# In the old core its own streets and alleys are the way.
 				if RegionLayout.plan_k(pl, (rp[j] + rp[j + 1]) * 0.5) < 0.0:
 					continue
-				through.append({"points": PackedVector2Array([rp[j], rp[j + 1]]), "hw": 3.0})
+				through.append({"points": PackedVector2Array([rp[j], rp[j + 1]]), "hw": 3.0, "dike": rd.get("name", "") == "Binnenzee dike"})
 	var clear: Array = radials + through + across
+	# The waterfront's houses front the dike's own street.
+	var clear_front: Array = clear.filter(func(o): return not o.get("dike", false))
+	var hofjes: Array[Vector2] = []
 	var taken := {}  # 8 m cell -> [point, house], so houses don't overlap
 	var gardens: Array = []  # [back, n, t, w, g, house], laid out last
 	var house := 0
 	for ln: Dictionary in lines:
 		var pts: PackedVector2Array = ln["pts"]
 		var k: float = ln["k"]
-		var river := is_nan(k) and not ln.has("core")
+		var harbour: bool = ln.get("harbour", false)
+		var river := is_nan(k) and not ln.has("core") and not harbour
 		var in_core := ln.has("core")
 		var front: float = ln["front"]
 		var canal: bool = ln["canal"]
@@ -288,28 +319,70 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 					n = -n
 				n *= side
 				while walk < span:
-					var w := _rng.randf_range(7.0, 9.5) if canal and not in_core else _rng.randf_range(5.5, 8.5)
+					var p0 := a2 + t * walk
+					# An almshouse court on the outer streets, now and then, apart.
+					if not canal and not is_nan(k) and k >= (2.5 if id == "zijlmonde" else 1.0) and hofjes.size() < 5 \
+							and hofjes.all(func(o): return o.distance_to(p0) > 300.0) and _rng.randf() < 0.03:
+						var hp := p0 + t * 12.0
+						var hroom := half * RegionLayout.plan_spacing(pl, _plan_angle(pl, hp, k)) - front
+						var hf := hp + n * front
+						if hroom > 29.0 and _town_spot(hf, n, 28.0, 24.0, poly, keep_clear, clear, taken, true):
+							var hj := _site("hofje", hf + n * 14.0, -n, Vector3.ZERO, true)
+							hj["town"] = id
+							house += 1
+							_take(taken, hf, n, 28.0, house, 24.0)
+							hofjes.append(p0)
+							walk += 24.0
+							continue
+					# Warehouses where goods came in by water: on the waterfront,
+					# along the river by the Dam, in the old core and on the
+					# outermost canal.
+					var wh := 0.0
+					if harbour:
+						wh = 0.55
+					elif river:
+						wh = 0.45 if p0.distance_to(c) < 450.0 else 0.15
+					elif in_core:
+						wh = 0.2 if canal else 0.05
+					elif canal:
+						wh = 0.25 if k == (pl["canals"] as Array).max() else 0.05
+					var store := _rng.randf() < wh
+					var w := _rng.randf_range(6.5, 8.0) if store else (_rng.randf_range(7.0, 9.5) if canal and not in_core else _rng.randf_range(5.5, 8.5))
 					var p := a2 + t * (walk + w * 0.5)
 					var room := 0.0
 					var depth := 0.0
-					if in_core or (river and RegionLayout.plan_k(pl, p) < 0.0):
+					if harbour:
+						# On the sea side as deep as the land goes; inland, a
+						# house with its garden.
+						room = (p.y + n.y * front - layout.shore_y(p.x) - 22.0) if n.y < 0.0 else 30.0
+						depth = minf(_rng.randf_range(15.0, 21.0) if store else _rng.randf_range(11.0, 16.0), room - (0.0 if n.y < 0.0 else 3.0))
+						# Back to the town's edge at most.
+						while depth > 8.0 and not Geometry2D.is_point_in_polygon(p + n * (front + depth), poly):
+							depth -= 1.0
+					elif in_core or (river and RegionLayout.plan_k(pl, p) < 0.0):
 						# Built solid: back to back with the next line's houses.
 						room = _core_room(absf(float(ln.get("core", 0.0))), n.dot(ln.get("out", n)) > 0.0 if in_core else true)
 						depth = room - 0.3
 					else:
 						room = 34.0 if river else half * RegionLayout.plan_spacing(pl, _plan_angle(pl, p, k)) - front
-						depth = minf(_rng.randf_range(15.0, 21.0) if canal else _rng.randf_range(11.0, 16.0), room - 3.0)
+						depth = minf((_rng.randf_range(16.0, 22.0) if store else _rng.randf_range(15.0, 21.0)) if canal else _rng.randf_range(11.0, 16.0), room - 3.0)
 					var f0 := p + n * front
-					if depth < 6.0 or not _town_spot(f0, n, depth, w, poly, keep_clear, clear, taken, not river):
+					if depth < 6.0 or not _town_spot(f0, n, depth, w, poly, keep_clear, clear_front if harbour else clear, taken, not river and not harbour):
 						walk += 2.0
 						continue
 					walk += w
-					var h := _site("house", f0 + n * depth * 0.5, -n, Vector3.ZERO, true)
-					h["scale"] = Vector3(w / 6.0, _rng.randf_range(1.15, 1.6) if canal else _rng.randf_range(0.95, 1.35), depth / 9.0)
-					h["town"] = id
+					if store:
+						var wa := _site("warehouse", f0 + n * depth * 0.5, -n, Vector3.ZERO, true)
+						wa["scale"] = Vector3(w / 7.0, _rng.randf_range(0.8, 1.1), depth / 18.0)
+						wa["town"] = id
+					else:
+						var h := _site("house", f0 + n * depth * 0.5, -n, Vector3.ZERO, true)
+						h["scale"] = Vector3(w / 6.0, _rng.randf_range(1.15, 1.6) if canal else _rng.randf_range(0.95, 1.35), depth / 9.0)
+						h["town"] = id
 					house += 1
 					_take(taken, f0, n, depth, house, w)
-					gardens.append([f0 + n * depth, n, t, w, room - depth, house])
+					if not store:
+						gardens.append([f0 + n * depth, n, t, w, room - depth, house])
 				walk -= span
 			if canal:
 				_quay_trees(pts, front - 3.5, side, c, radials, river)
@@ -352,6 +425,70 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				break
 			u += 2.0
 		_garden(back, n, gd[2], gd[3], g)
+
+
+## The harbour before a port town's waterfront: a palisade of piles out
+## in the water with openings to sail through (one before the river's
+## mouth), merchant ships moored inside it, more lying out in the roads.
+func _harbour(id: String, poly: PackedVector2Array) -> void:
+	var x0 := INF
+	var x1 := -INF
+	for p: Vector2 in poly:
+		if p.y < layout.shore_y(p.x) + 30.0:
+			x0 = minf(x0, p.x)
+			x1 = maxf(x1, p.x)
+	var mouth := _river_x(layout.shore_y((x0 + x1) * 0.5) + 10.0)
+	var gaps: Array[float] = [mouth, lerpf(x0, x1, 0.22), lerpf(x0, x1, 0.8)]
+	# The barge to the Lecht leaves from inside (RegionTravel): its lane.
+	var lane_x0 := (layout.settlement(id).get("pos", Vector2.ZERO) as Vector2).x - 150.0
+	var in_lane := func(q: Vector2, r: float) -> bool:
+		for k in 5:
+			var lx := q.x + (k - 2) * r * 0.5
+			if lx >= lane_x0 and absf(q.y - (layout.shore_y(lx) - RegionLayout.BARGE_OFF)) < r:
+				return true
+		return false
+	# The palisade: 130 m out, along the shore; pieces of 6 m.
+	var prev := Vector2(x0 - 100.0, layout.shore_y(x0 - 100.0) - 130.0)
+	var x := x0 - 100.0
+	while x < x1 + 100.0:
+		x += 0.5
+		var q := Vector2(x, layout.shore_y(x) - 130.0)
+		if q.distance_to(prev) < 6.0:
+			continue
+		var mid := (q + prev) * 0.5
+		var along := (q - prev).normalized()
+		prev = q
+		if gaps.any(func(g): return absf(mid.x - g) < 30.0) or not layout.is_water(mid) or in_lane.call(mid, 12.0):
+			continue
+		var pa := _site("palisade", mid, along.orthogonal(), Vector3.ZERO, true)
+		pa["y"] = 0.05
+		pa["town"] = id
+	# Ships: inside the palisade, along the waterfront; out in the roads.
+	var placed: Array[Vector2] = []
+	for pass_: Array in [[30.0, 62.0, 75.0, 18], [190.0, 340.0, 260.0, 6]]:
+		x = x0 + 60.0
+		var n := 0
+		while x < x1 - 60.0 and n < int(pass_[3]):
+			x += float(pass_[2]) * _rng.randf_range(0.8, 1.3)
+			if absf(x - mouth) < 90.0:
+				continue
+			var y := layout.shore_y(x) - _rng.randf_range(pass_[0], pass_[1])
+			var tan := Vector2(20.0, layout.shore_y(x + 10.0) - layout.shore_y(x - 10.0)).normalized()
+			var d := tan.rotated(_rng.randf_range(-0.3, 0.3)) * (1.0 if _rng.randf() < 0.5 else -1.0)
+			var p := Vector2(x, y)
+			var ok: bool = placed.all(func(o): return o.distance_to(p) > 45.0) and not in_lane.call(p, 28.0)
+			for u: float in [-18.0, 18.0]:
+				for v: float in [-5.0, 5.0]:
+					ok = ok and layout.is_water(p + d * u + d.orthogonal() * v)
+			if not ok:
+				continue
+			var sh := _site("ship", p, d, Vector3.ZERO, true)
+			var k := _rng.randf_range(0.75, 1.0)
+			sh["scale"] = Vector3(k, k, k)
+			sh["y"] = 0.05
+			sh["town"] = id
+			placed.append(p)
+			n += 1
 
 
 ## How deep a house in the old core may be: to the middle of the block,

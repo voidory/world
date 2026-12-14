@@ -26,7 +26,8 @@ const KIT_RANGE_OF := {"tree": 350.0, "fir": 350.0, "willow": 350.0}
 ## How far each kind is drawn (0: always).
 const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
 	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0,
-	"garden_wall": 700.0, "quay_wall": 900.0, "fruit_tree": 900.0, "avenue_tree": 1500.0}
+	"garden_wall": 700.0, "quay_wall": 900.0, "fruit_tree": 900.0, "avenue_tree": 1500.0,
+	"warehouse": 6000.0, "hofje": 3000.0, "palisade": 1500.0}
 ## A sluice's gates and drawbridge take this long to open or shut; its
 ## chamber's water rises or falls this fast (m/s).
 const LOCK_TIME := 3.0
@@ -83,13 +84,13 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 	for i in list.size():
 		var s: Dictionary = list[i]
 		var kind: String = s["kind"]
-		var tall: bool = kind in ["mill", "church", "tower", "gate", "townhall"]
+		var tall: bool = kind in ["mill", "church", "tower", "gate", "townhall", "waag"]
 		var xf := site_transform(s, tall or kind == "bridge" or kind == "sluice")
 		_group(groups, s["pos"], _mesh_kind(s), kind, xf)
 		counts[kind] = counts.get(kind, 0) + 1
 		if tall:
 			_add_collision(body, s, xf)
-		elif not kind in ["willow", "tree", "fruit_tree", "avenue_tree", "quay_wall"]:
+		elif not kind in ["willow", "tree", "fruit_tree", "avenue_tree", "quay_wall", "ship", "palisade"]:
 			var c := cell_of(s["pos"])
 			if not _cells.has(c) and not _wood_cells.has(c):
 				_cells[c] = []
@@ -224,6 +225,10 @@ func _mesh_kind(s: Dictionary) -> String:
 		return "house_a" if hh < 0.4 else ("house_b" if hh < 0.65 else "house_c")
 	if s["kind"] == "gate":
 		return "town_gate"
+	if s["kind"] == "warehouse":
+		return "pakhuis"
+	if s["kind"] == "ship":
+		return "fluit"
 	if s["kind"] == "bridge":
 		# Arches of some 10 m: three, five or nine across the span.
 		var span: float = (s["scale"] as Vector3).z
@@ -256,6 +261,14 @@ func _add_collision(body: StaticBody3D, s: Dictionary, xf: Transform3D) -> void:
 		return
 	var sc: Vector3 = s["scale"]
 	var rigid := Transform3D(xf.basis.orthonormalized(), xf.origin)
+	if s["kind"] == "hofje":
+		# Its four ranges round the open court (tools/region_kit/harbour.py),
+		# the gate passage open (the front to -Z).
+		for bx: Array in [[Vector3(-6.8, 3.5, -10.25), Vector3(10.4, 7.0, 7.5)], [Vector3(6.8, 3.5, -10.25), Vector3(10.4, 7.0, 7.5)],
+				[Vector3(-9.25, 2.5, 3.75), Vector3(5.5, 5.0, 20.5)], [Vector3(9.25, 2.5, 3.75), Vector3(5.5, 5.0, 20.5)],
+				[Vector3(0, 2.5, 11.25), Vector3(13.0, 5.0, 5.5)]]:
+			_box(body, bx[1], rigid * Transform3D(Basis.IDENTITY, bx[0]))
+		return
 	if s["kind"] == "bridge":
 		# The deck to walk on, humped as the model's (tools/region_kit/
 		# water.py: HUMP * (1 - (2t)^2) along the unit span), in pieces.

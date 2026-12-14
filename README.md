@@ -256,6 +256,11 @@ run to the horizon. What the 1 m ground adds to the 16 m plan:
   canals 22 m, the side streams 12 m), with sloping banks, and quays in
   Zijlmonde's canals: a long medieval core of streets and burgwallen
   along the Amel, the planned canal ring outside it.
+- **The port**: houses and warehouses along the sea dike, backing onto
+  the harbour; a palisade of piles out in the water with openings, and
+  fluyts moored inside it and lying out in the roads; the weigh house on
+  the Dam; warehouses by the Dam, in the old core and on the outer
+  canal; almshouse courts (hofjes) in both towns.
 - **Ditches** along both long edges of every peat strip and drained plot,
   and down the middle of the wide peat strips.
 - **Dikes** with a road on the crest: low kades along the Amel and round
@@ -389,7 +394,7 @@ and say where they're my reading instead. Prices, budgets and fees are game
 values.
 
 Known limits of this step: only the Binnenzee barge passes a lock (the buildings, trees, bridges and sluices are now from the Blender kit, `tools/region_kit`,
-see `lookdev/README.md`; stand-ins past 600 m); the towns have no harbour or market buildings; barges
+see `lookdev/README.md`; stand-ins past 600 m); the harbour's ships lie still (nothing in the region moves yet but the barges, carts and sails); barges
 and carts wait wherever you call them, with no timetable; the trees are one model per kind, and woods have no
 undergrowth or edges; pieces can't be moved, only taken up; grass
 tufts grow through beds and paths; a village client's ground runs up to

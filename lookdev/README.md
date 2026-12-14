@@ -378,3 +378,47 @@ Amsterdam; Wikipedia, *Walls of Amsterdam*). Now (`RegionLayout._town_core`):
 `kit_old_core.jpg`: the core and ring from above; from over the Dam.
 Still bare: the waterfront on either side of the Dam. That comes with
 the harbour.
+
+### The port
+
+`tools/region_kit/harbour.py`, placed by `RegionSites` (`_harbour`, and
+in `_town_blocks`):
+
+- **Warehouses** (*pakhuizen*): four lofts over a ground floor, a spout
+  gable, loading doors up the middle under a hoisting beam, shuttered
+  windows with no glass, no garden behind. Over half the buildings on the
+  waterfront are warehouses, nearly half along the river by the Dam, a
+  fifth on the core's burgwallen and a quarter on the outermost canal
+  (where Amsterdam's Prinsengracht and Brouwersgracht had theirs). The
+  shares are my judgement, not sourced counts.
+- **The waterfront** along the sea dike, as Amsterdam's Zeedijk and
+  Nieuwendijk: the buildings on the sea side face the dike's street
+  with their backs to the harbour. There was no quay along the front
+  until the 19th century (from my own knowledge; I haven't checked it
+  against a source).
+- **The front is straightened**: the shoreline's small bays are levelled
+  out along the town (`RegionLayout.shore_y`). The Amel's mouth stays
+  where it was, so the river and everything south of the town is
+  unchanged.
+- **The harbour**: a palisade of piles (*paalwerk*) 130 m out with three
+  openings (one before the river's mouth), fluyts moored inside, more
+  lying out in the roads. All are kept clear of the barge's lane.
+- **The weigh house** (*waag*) standing free on the Dam across the river
+  from the town hall, arches below for the scales, as Amsterdam's on
+  the Dam (pulled down in 1808).
+- **Almshouse courts** (*hofjes*): five in each town, on the outer
+  streets: one-room dwellings round a garden with a pump, behind a
+  gatehouse with the regents' room over the passage.
+
+The models are my reading of 17th-century prints and surviving
+buildings in general, not of particular ones. Weigh houses stood by the
+market and the water (Karl Kiem's book on Dutch weigh houses); hofjes
+were courtyard almshouses, many built in the 17th century (DASH,
+https://doi.org/10.7480/dash.01.4522).
+
+`kit_port.jpg`: the models; the waterfront and harbour from over the
+water; the weigh house; a hofje; fluyts moored off the front.
+
+Still bare: a band of open ground between the waterfront row and the
+ends of the canal ring. In Amsterdam another street ran there,
+parallel to the front.

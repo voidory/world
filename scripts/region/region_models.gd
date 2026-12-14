@@ -47,6 +47,11 @@ const SIZES := {
 	"church": Vector3(10.0, 8.0, 26.0),
 	"tower": Vector3(8.0, 24.0, 8.0),
 	"townhall": Vector3(40.0, 18.0, 20.0),
+	# The port (tools/region_kit/harbour.py).
+	"warehouse": Vector3(7.0, 12.0, 18.0),
+	"waag": Vector3(22.0, 9.0, 14.0),
+	"hofje": Vector3(24.0, 6.0, 28.0),
+	"palisade": Vector3(6.0, 1.3, 0.4),
 }
 
 static var _cache := {}
@@ -159,6 +164,18 @@ static func stand_in(kind: String) -> ArrayMesh:
 				_garden_wall(b)
 			"quay_wall":
 				_quay_wall(b)
+			"pakhuis":
+				_warehouse(b)
+			"waag":
+				_waag(b)
+			"hofje":
+				_hofje(b)
+			"fluit":
+				_ship(b)
+			"palisade":
+				for i in 14:
+					b.box(Vector3(-2.9 + i * 0.42, -1.0, 0), Vector3(0.3, 4.6, 0.3), WOOD.darkened(0.2))
+				b.box(Vector3(0, 0.82, -0.27), Vector3(6.0, 0.25, 0.23), WOOD)
 			"hedge":
 				_hedge(b, 0.9, 1.8, HEDGE)
 			"low_hedge":
@@ -288,6 +305,53 @@ static func _town_house(b: _Builder) -> void:
 	b.roof(Vector3(0, s.y, 0), s.x + 0.4, s.z, 4.0, TILES, 0.0, 0.0)
 	_windows(b, -s.z * 0.5 - 0.03, s.x, s.y, 2, true)
 	_windows(b, -s.z * 0.5 - 0.03, s.x * 0.6, s.y + 1.8, 1, false)
+
+
+## The port's buildings, far off (the kit's are in tools/region_kit/harbour.py).
+static func _warehouse(b: _Builder) -> void:
+	var s: Vector3 = SIZES["warehouse"]
+	b.box(Vector3(0, s.y * 0.5, 0), s, BRICK)
+	b.roof(Vector3(0, s.y, 0), s.x + 0.4, s.z, 5.6, TILES, 0.0, 0.0)
+	b.box(Vector3(0, s.y + 2.6, -s.z * 0.5 + 0.15), Vector3(3.0, 6.6, 0.3), BRICK)
+	b.box(Vector3(0, s.y * 0.5, -s.z * 0.5 - 0.03), Vector3(1.6, s.y - 1.0, 0.06), GREEN_BOARD)
+
+
+static func _waag(b: _Builder) -> void:
+	var s: Vector3 = SIZES["waag"]
+	b.box(Vector3(0, s.y * 0.5, 0), s, BRICK)
+	b.roof(Vector3(0, s.y, 0), s.x + 0.6, s.z + 0.6, 5.0, SLATE, 0.4, 0.4)
+	b.box(Vector3(0, 4.7, 0), Vector3(s.x + 0.1, 0.25, s.z + 0.1), STONE)
+	for i in 5:
+		for z: float in [-s.z * 0.5 - 0.03, s.z * 0.5 + 0.03]:
+			b.box(Vector3(-8.0 + i * 4.0, 1.9, z), Vector3(2.4, 2.6, 0.06), DARK)
+	b.frustum(Vector3(0, s.y + 4.7, 0), 1.2, 1.2, 1.6, 8, WOOD)
+	b.pyramid(Vector3(0, s.y + 6.3, 0), 2.4, 2.4, 2.8, SLATE)
+
+
+static func _hofje(b: _Builder) -> void:
+	# Its front (the gatehouse range) to -Z; the court open in the middle.
+	b.box(Vector3(0, 3.0, -10.25), Vector3(24.0, 6.0, 7.5), BRICK)
+	b.roof(Vector3(0, 6.0, -10.25), 24.4, 7.9, 4.4, TILES, 0.0, 0.0)
+	for x: float in [-9.25, 9.25]:
+		b.box(Vector3(x, 1.5, 3.75), Vector3(5.5, 3.0, 20.5), BRICK)
+		b.roof(Vector3(x, 3.0, 3.75), 6.2, 20.5, 3.3, TILES, 0.0, 0.0)
+	b.box(Vector3(0, 1.5, 11.25), Vector3(13.0, 3.0, 5.5), BRICK)
+	b.box(Vector3(0, 0.05, 1.0), Vector3(13.0, 0.1, 15.0), Color(0.36, 0.5, 0.26))
+	b.box(Vector3(0, 1.6, -14.03), Vector3(2.8, 3.2, 0.06), Color(0.4, 0.13, 0.1))
+
+
+## A fluyt: bow to -Z, the waterline at y = 0.
+static func _ship(b: _Builder) -> void:
+	b.box(Vector3(0, 0.6, 0), Vector3(6.4, 4.4, 26.0), TAR)
+	b.box(Vector3(0, 0.6, -15.0), Vector3(3.6, 4.0, 4.0), TAR)
+	b.box(Vector3(0, 3.5, 15.0), Vector3(2.8, 5.0, 4.0), TAR)
+	for m: Vector2 in [Vector2(-1.5, 30.0), Vector2(-10.0, 25.0), Vector2(9.5, 17.0)]:
+		b.beam(Vector3(0, 2.6, m.x), Vector3(0, 2.6 + m.y, m.x), 0.4, WOOD)
+		for f: float in [0.32, 0.58, 0.85]:
+			if m.y < 20.0 and f != 0.58:
+				continue
+			b.box(Vector3(0, 2.6 + m.y * f - 0.3, m.x + 0.2), Vector3(m.y * 0.35, 0.5, 0.5), SAIL)
+	b.beam(Vector3(0, 3.6, -15.0), Vector3(0, 6.6, -24.0), 0.3, WOOD)
 
 
 ## A village church: nave, a west tower with a spire at the front.

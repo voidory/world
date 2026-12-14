@@ -124,7 +124,7 @@ func _route_points(id: String) -> PackedVector2Array:
 			var mouth := lecht[lecht.size() - 1]
 			var x := x0
 			while x < mouth.x - 60.0:
-				out.append(Vector2(x, L.shore_y(x) - 90.0))
+				out.append(Vector2(x, L.shore_y(x) - RegionLayout.BARGE_OFF))
 				x += 40.0
 			out.append(Vector2(mouth.x, L.shore_y(mouth.x) - 60.0))
 			out.append_array(_between(lecht, mouth, pos.call("lechtsluis")))
