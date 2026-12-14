@@ -339,5 +339,16 @@ a plan (`RegionLayout.town_plans`, `RegionSites._town_blocks`):
 
 `kit_town_blocks.jpg`: a canal with its quay and limes; the blocks and gardens from above; Spaarnhem's rings round its market; the Dam.
 
-Not yet: houses on the corners of the cross streets (their sides show
-garden walls), quays along the Amel through Zijlmonde, the harbour.
+Then the corners and the river:
+
+- houses face the cross streets between the terraces' corners, so each
+  block is closed all round; the gardens beside them stop short of them;
+- the Amel through Zijlmonde and the Spaar through Spaarnhem run between
+  brick quays (`RegionLayout.quayed`), lined with houses facing the water,
+  limes along the quays; outside the towns their banks still slope;
+- houses keep off the country roads that run into the towns (a cart's
+  stop in Spaarnhem had been inside one; a test now checks every stop).
+
+`kit_town_corners.jpg`: Zijlmonde from above, the blocks closed by the cross streets' houses and the Amel between quays; the Amel's houses from behind, their gardens; a cross street.
+
+Not yet: the harbour, market buildings (weigh house, fish market).

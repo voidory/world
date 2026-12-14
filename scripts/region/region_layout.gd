@@ -573,6 +573,32 @@ func _towns() -> void:
 		"radials": srad, "k_in": 0.0, "k_out": 5.0}, spoly)
 
 
+## Whether a river runs between quays here: inside a built town, well in
+## from its walls.
+func quayed(p: Vector2) -> bool:
+	for pl: Dictionary in town_plans:
+		var st := settlement(String(pl["town"]))
+		var poly: PackedVector2Array = st["poly"]
+		if Geometry2D.is_point_in_polygon(p, poly) and _edge_dist(p, poly) > 60.0:
+			return true
+	return false
+
+
+## The ring a point lies on in a town plan (fractional k), by bisection.
+static func plan_k(pl: Dictionary, p: Vector2) -> float:
+	var d := p - (pl["c"] as Vector2)
+	var lo := -3.0
+	var hi := 12.0
+	for i in 24:
+		var k := (lo + hi) * 0.5
+		var r: Vector2 = (pl["r0"] as Vector2) + (pl["step"] as Vector2) * k
+		if (d.x / r.x) * (d.x / r.x) + (d.y / r.y) * (d.y / r.y) > 1.0:
+			lo = k
+		else:
+			hi = k
+	return (lo + hi) * 0.5
+
+
 ## A point of a town plan: ring k, angle a.
 static func plan_point(pl: Dictionary, k: float, a: float) -> Vector2:
 	var r: Vector2 = (pl["r0"] as Vector2) + (pl["step"] as Vector2) * k

@@ -171,44 +171,76 @@ const CANAL_FRONT := 15.0
 ## A town street's half width, and its houses' fronts from its middle.
 const STREET_FRONT := 4.5
 
-## A town's blocks, from its plan: along each canal and ring street a
-## terrace of narrow, deep houses shoulder to shoulder, gables to the
-## street, each with its walled garden behind, out to the middle of the
-## block where it meets the gardens of the next street's houses. The
-## terraces break for the cross streets, and the canals have limes along
-## their quays.
+## A town's blocks, from its plan: along each canal, ring street and the
+## river's quays a terrace of narrow, deep houses shoulder to shoulder,
+## gables to the street, each with its walled garden behind, out to the
+## middle of the block where it meets the gardens of the next street's
+## houses. Along the cross streets, houses face them between the terraces'
+## corners, and the gardens beside them stop short. The canals and the
+## river have quay walls and limes.
 func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector2]) -> void:
 	var pl := layout.town_plan(id)
 	if pl.is_empty():
 		return
 	var rings: Array = (pl["rings"] as Array).duplicate()
 	rings.sort()
-	var lines: Array = []  # [points, k, front, canal]
+	var c: Vector2 = pl["c"]
+	# Lines with houses along them: {pts, k (ring; NAN for the river),
+	# front (middle to house fronts), canal (quays and limes), water (half
+	# width of the water)}.
+	var lines: Array = []
+	for wt: Dictionary in layout.waters:
+		if not wt["id"] in ["amel", "spaar"]:
+			continue
+		var hw: float = RegionGround.CHANNELS[wt["id"]][0]
+		var run := PackedVector2Array()
+		for p: Vector2 in wt["points"]:
+			if layout.quayed(p) and Geometry2D.is_point_in_polygon(p, poly) and p.distance_to(c) > 90.0:
+				run.append(p)
+			else:
+				if run.size() > 1:
+					lines.append({"pts": run, "k": NAN, "front": hw + 6.0, "canal": true, "water": hw})
+				run = PackedVector2Array()
+		if run.size() > 1:
+			lines.append({"pts": run, "k": NAN, "front": hw + 6.0, "canal": true, "water": hw})
 	for tc: Dictionary in layout.town_canals:
 		if tc["town"] == id:
-			lines.append([tc["points"], float(tc["k"]), CANAL_FRONT, true])
+			lines.append({"pts": tc["points"], "k": float(tc["k"]), "front": CANAL_FRONT, "canal": true, "water": 10.0})
 	var radials: Array = []
 	for ts: Dictionary in layout.town_streets:
 		if ts["town"] != id:
 			continue
 		if ts.has("ring"):
-			lines.append([ts["points"], float(ts["ring"]), STREET_FRONT, false])
+			lines.append({"pts": ts["points"], "k": float(ts["ring"]), "front": STREET_FRONT, "canal": false, "water": 0.0})
 		else:
 			radials.append(ts)
-	var c: Vector2 = pl["c"]
-	var taken := {}  # 8 m cell -> house centres, so terraces don't overlap
-	for ln: Array in lines:
-		var pts: PackedVector2Array = ln[0]
-		var k: float = ln[1]
-		var front: float = ln[2]
-		var canal: bool = ln[3]
+	# The country roads that run into the town (to a gate, a stop) stay
+	# clear of houses, as the cross streets do.
+	var through: Array = []
+	for rd: Dictionary in layout.roads:
+		if rd["kind"] == "ferry":
+			continue
+		var rp: PackedVector2Array = rd["points"]
+		for j in rp.size() - 1:
+			if Geometry2D.is_point_in_polygon(rp[j], poly) or Geometry2D.is_point_in_polygon(rp[j + 1], poly):
+				through.append({"points": PackedVector2Array([rp[j], rp[j + 1]]), "hw": 3.0})
+	var clear: Array = radials + through
+	var taken := {}  # 8 m cell -> [point, house], so houses don't overlap
+	var gardens: Array = []  # [back, n, t, w, g, house], laid out last
+	var house := 0
+	for ln: Dictionary in lines:
+		var pts: PackedVector2Array = ln["pts"]
+		var k: float = ln["k"]
+		var river := is_nan(k)
+		var front: float = ln["front"]
+		var canal: bool = ln["canal"]
 		var i := rings.find(k)
 		for side: float in [-1.0, 1.0]:
 			# The middle of the block on this side: halfway to the next ring.
 			var kn: float = k + side * 1.0
-			if side < 0.0 and i > 0:
+			if not river and side < 0.0 and i > 0:
 				kn = rings[i - 1]
-			elif side > 0.0 and i < rings.size() - 1:
+			elif not river and side > 0.0 and i < rings.size() - 1:
 				kn = rings[i + 1]
 			var half := absf(kn - k) * 0.5
 			var walk := 0.0
@@ -218,30 +250,84 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				var span := a2.distance_to(b2)
 				var t := (b2 - a2) / span
 				var n := t.orthogonal()
-				if n.dot(a2 - c) < 0.0:
+				if not river and n.dot(a2 - c) < 0.0:
 					n = -n
 				n *= side
 				while walk < span:
 					var w := _rng.randf_range(7.0, 9.5) if canal else _rng.randf_range(5.5, 8.0)
 					var p := a2 + t * (walk + w * 0.5)
-					var ang := _plan_angle(pl, p, k)
-					var room := half * RegionLayout.plan_spacing(pl, ang) - front
+					var room := 34.0 if river else half * RegionLayout.plan_spacing(pl, _plan_angle(pl, p, k)) - front
 					var depth := minf(_rng.randf_range(15.0, 21.0) if canal else _rng.randf_range(11.0, 16.0), room - 3.0)
 					var f0 := p + n * front
-					var q := f0 + n * depth * 0.5
-					if depth < 8.0 or not _town_spot(f0, n, depth, w, poly, keep_clear, radials, taken):
+					if depth < 8.0 or not _town_spot(f0, n, depth, w, poly, keep_clear, clear, taken, not river):
 						walk += 2.0
 						continue
 					walk += w
-					var h := _site("house", q, -n, Vector3.ZERO, true)
+					var h := _site("house", f0 + n * depth * 0.5, -n, Vector3.ZERO, true)
 					h["scale"] = Vector3(w / 6.0, _rng.randf_range(1.15, 1.6) if canal else _rng.randf_range(0.95, 1.35), depth / 9.0)
 					h["town"] = id
-					_take(taken, f0, n, depth)
-					_garden(f0 + n * depth, n, t, w, room - depth)
+					house += 1
+					_take(taken, f0, n, depth, house)
+					gardens.append([f0 + n * depth, n, t, w, room - depth, house])
 				walk -= span
 			if canal:
-				_quay_trees(pts, front - 2.5, side, c, radials)
-				_quay_walls(pts, side, c)
+				_quay_trees(pts, front - 3.5, side, c, radials, river)
+				_quay_walls(pts, float(ln["water"]), side, c, river)
+	# The cross streets' own houses, between the terraces' corners.
+	for rs: Dictionary in radials:
+		var pts: PackedVector2Array = rs["points"]
+		var a0 := pts[0]
+		var a1 := pts[pts.size() - 1]
+		var span := a0.distance_to(a1)
+		var t := (a1 - a0) / span
+		var others := clear.filter(func(o): return o != rs)
+		for side: float in [-1.0, 1.0]:
+			var n := t.orthogonal() * side
+			var walk := 0.0
+			while walk < span:
+				var w := _rng.randf_range(5.5, 7.5)
+				var p := a0 + t * (walk + w * 0.5)
+				var depth := _rng.randf_range(9.0, 12.0)
+				var f0 := p + n * (float(rs["hw"]) + 0.5)
+				if not _off_rings(pl, rings, lines, f0, n, depth, w) or not _town_spot(f0, n, depth, w, poly, keep_clear, others, taken, true):
+					walk += 2.0
+					continue
+				walk += w
+				var h := _site("house", f0 + n * depth * 0.5, -n, Vector3.ZERO, true)
+				h["scale"] = Vector3(w / 6.0, _rng.randf_range(0.95, 1.3), depth / 9.0)
+				h["town"] = id
+				house += 1
+				_take(taken, f0, n, depth, house)
+	# The gardens, each stopping short of any other house in its way.
+	for gd: Array in gardens:
+		var back: Vector2 = gd[0]
+		var n: Vector2 = gd[1]
+		var g: float = gd[4]
+		var u := 1.0
+		while u < g:
+			if _taken_near(taken, back + n * u, 3.2, gd[5]):
+				g = u - 2.0
+				break
+			u += 2.0
+		_garden(back, n, gd[2], gd[3], g)
+
+
+## Whether a cross street's house (front at f0, n into the block) keeps
+## clear of the ring streets' and canals' terraces: its corners further
+## from each ring than that ring's house fronts.
+func _off_rings(pl: Dictionary, rings: Array, lines: Array, f0: Vector2, n: Vector2, depth: float, w: float) -> bool:
+	var t := n.orthogonal()
+	var fronts := {}
+	for ln: Dictionary in lines:
+		if not is_nan(float(ln["k"])):
+			fronts[float(ln["k"])] = float(ln["front"])
+	for q: Vector2 in [f0 + t * w * 0.5, f0 - t * w * 0.5, f0 + n * depth + t * w * 0.5, f0 + n * depth - t * w * 0.5]:
+		var kq := RegionLayout.plan_k(pl, q)
+		var sp := RegionLayout.plan_spacing(pl, _plan_angle(pl, q, kq))
+		for k: float in rings:
+			if absf(kq - k) * sp < float(fronts.get(k, STREET_FRONT)) + 0.5:
+				return false
+	return true
 
 
 ## A walled garden behind a house: its back wall, the wall down one side
@@ -260,7 +346,7 @@ func _garden(back: Vector2, n: Vector2, t: Vector2, w: float, g: float) -> void:
 
 
 ## Limes along a canal's quay, every 10 m, clear of the bridges.
-func _quay_trees(pts: PackedVector2Array, off: float, side: float, c: Vector2, radials: Array) -> void:
+func _quay_trees(pts: PackedVector2Array, off: float, side: float, c: Vector2, radials: Array, river := false) -> void:
 	var walk := 5.0
 	for j in pts.size() - 1:
 		var a2 := pts[j]
@@ -268,12 +354,12 @@ func _quay_trees(pts: PackedVector2Array, off: float, side: float, c: Vector2, r
 		var span := a2.distance_to(b2)
 		var t := (b2 - a2) / span
 		var n := t.orthogonal()
-		if n.dot(a2 - c) < 0.0:
+		if not river and n.dot(a2 - c) < 0.0:
 			n = -n
 		while walk < span:
 			var p := a2 + t * walk + n * side * off
 			walk += 10.0
-			if layout.is_water(p) or _near_street(p, radials, 6.0):
+			if (not river and layout.is_water(p)) or _near_street(p, radials, 6.0):
 				continue
 			var tr := _site("avenue_tree", p, Vector2.from_angle(_rng.randf() * TAU))
 			var s := _rng.randf_range(0.85, 1.1)
@@ -284,19 +370,19 @@ func _quay_trees(pts: PackedVector2Array, off: float, side: float, c: Vector2, r
 ## A town canal's brick quay walls, in lengths of about 6 m along its
 ## edge (its water 10 m from the middle; RegionGround cuts it sheer there,
 ## over a metre the wall covers).
-func _quay_walls(pts: PackedVector2Array, side: float, c: Vector2) -> void:
+func _quay_walls(pts: PackedVector2Array, water: float, side: float, c: Vector2, river := false) -> void:
 	for j in pts.size() - 1:
 		var a2 := pts[j]
 		var b2 := pts[j + 1]
 		var span := a2.distance_to(b2)
 		var t := (b2 - a2) / span
 		var n := t.orthogonal()
-		if n.dot(a2 - c) < 0.0:
+		if not river and n.dot(a2 - c) < 0.0:
 			n = -n
 		var m := ceili(span / 6.0)
 		for i in m:
-			var p := a2 + t * span * (i + 0.5) / m + n * side * 10.75
-			if layout.is_water(p):
+			var p := a2 + t * span * (i + 0.5) / m + n * side * (water + 0.75)
+			if not river and layout.is_water(p):
 				continue
 			var qw := _site("quay_wall", p, t)
 			qw["scale"] = Vector3(1.0, 1.0, span / m + 0.3)
@@ -313,33 +399,38 @@ static func _plan_angle(pl: Dictionary, p: Vector2, k: float) -> float:
 ## the town, dry, off the squares, clear of the cross streets and of the
 ## houses already placed.
 func _town_spot(f0: Vector2, n: Vector2, depth: float, w: float, poly: PackedVector2Array,
-		keep_clear: Array[Vector2], radials: Array, taken: Dictionary) -> bool:
+		keep_clear: Array[Vector2], radials: Array, taken: Dictionary, front_dry := true) -> bool:
 	var back := f0 + n * depth
 	for p: Vector2 in [f0, back]:
-		if not Geometry2D.is_point_in_polygon(p, poly) or not _dry(p, 4.0):
+		if not Geometry2D.is_point_in_polygon(p, poly) or ((p == back or front_dry) and not _dry(p, 4.0)):
 			return false
 		if _near_street(p, radials, w * 0.5 + 0.3):
 			return false
 	if keep_clear.any(func(kc): return kc.distance_to(f0) < 30.0 or kc.distance_to(back) < 30.0):
 		return false
 	for u: float in [0.15, 0.5, 0.85]:
-		var q := f0 + n * depth * u
-		var cell := Vector2i(floori(q.x / 8.0), floori(q.y / 8.0))
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
-				for o: Vector2 in taken.get(cell + Vector2i(dx, dy), []):
-					if o.distance_to(q) < 4.5:
-						return false
+		if _taken_near(taken, f0 + n * depth * u, 4.5, -1):
+			return false
 	return true
 
 
-func _take(taken: Dictionary, f0: Vector2, n: Vector2, depth: float) -> void:
+func _taken_near(taken: Dictionary, q: Vector2, r: float, except: int) -> bool:
+	var cell := Vector2i(floori(q.x / 8.0), floori(q.y / 8.0))
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			for o: Array in taken.get(cell + Vector2i(dx, dy), []):
+				if o[1] != except and (o[0] as Vector2).distance_to(q) < r:
+					return true
+	return false
+
+
+func _take(taken: Dictionary, f0: Vector2, n: Vector2, depth: float, house: int) -> void:
 	for u: float in [0.15, 0.5, 0.85]:
 		var q := f0 + n * depth * u
 		var cell := Vector2i(floori(q.x / 8.0), floori(q.y / 8.0))
 		if not taken.has(cell):
 			taken[cell] = []
-		taken[cell].append(q)
+		taken[cell].append([q, house])
 
 
 ## Whether p is within r of a street's edge (its middle within r + hw).

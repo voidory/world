@@ -361,6 +361,19 @@ func _make_segments() -> void:
 		var hw: float = p[0]
 		var slope: float = p[4]
 		var first := _ax.size()
+		if id in ["amel", "spaar"]:
+			# Through the towns, between quay walls; sloping banks outside.
+			var run := PackedVector2Array([pts[0]])
+			var q0 := layout.quayed(pts[0])
+			for i in range(1, pts.size()):
+				var qi := layout.quayed((pts[i - 1] + pts[i]) * 0.5)
+				if qi != q0:
+					_river_run(run, q0, p)
+					run = PackedVector2Array([pts[i - 1]])
+					q0 = qi
+				run.append(pts[i])
+			_river_run(run, q0, p)
+			continue
 		_add_line(pts, F_CHANNEL, hw, p[1], p[2], p[3], slope, maxf(p[3], hw + slope * 3.0) + 2.0)
 		if kind == "moat":
 			for sg in range(first, _ax.size()):
@@ -589,6 +602,17 @@ func _crossings() -> void:
 					var ramp := 2.0 + lift * 12.0
 					_add(a, a + rd * sgn * ramp, F_RAMP, _hw[r], br["y"], gr.x - land_at(beyond.x, beyond.y), ramp, _slope[r], _hw[r] + _slope[r] * lift + 2.0)
 			br["scale"] = Vector3(maxf(1.0, foot2 * 2.0 / 5.0), 1.0, half * 2.0 + 3.0)
+
+
+## A reach of a river: between quays (in town) or banks.
+func _river_run(run: PackedVector2Array, quays: bool, p: Array) -> void:
+	if run.size() < 2:
+		return
+	var hw: float = p[0]
+	if quays:
+		_add_line(run, F_QUAY, hw, p[1], p[2], hw + 6.0, 0.3, hw + 8.0)
+	else:
+		_add_line(run, F_CHANNEL, hw, p[1], p[2], p[3], p[4], maxf(p[3], hw + float(p[4]) * 3.0) + 2.0)
 
 
 ## Sluices where a channel at its own level runs out into open water at

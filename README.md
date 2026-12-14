@@ -288,8 +288,10 @@ What stands on it (`RegionSites`, `RegionModels`, `RegionProps`):
   ring streets between them, straight cross streets out from the Dam
   bridging the canals; along each canal and street a terrace of deep,
   narrow houses wall to wall, each with a walled garden behind out to the
-  middle of the block. Spaarnhem the same, an older round town of ring
-  streets and lanes round its market. Seen from the start, a kilometre
+  middle of the block; houses along the cross streets too, between the
+  terraces' corners; the Amel between quays lined with houses. Spaarnhem
+  the same, an older round town of ring streets and lanes round its
+  market, the Spaar between quays. Seen from the start, a kilometre
   off, it's a roofline with its towers over the polder, as it should be.
 - **Pollard willows** beside the farmyards, down the ditches behind them
   and along the roads near farms.
@@ -386,9 +388,7 @@ and say where they're my reading instead. Prices, budgets and fees are game
 values.
 
 Known limits of this step: only the Binnenzee barge passes a lock (the buildings, trees, bridges and sluices are now from the Blender kit, `tools/region_kit`,
-see `lookdev/README.md`; stand-ins past 600 m); the towns' blocks have no corner houses on the cross streets, the Amel
-through Zijlmonde has sloping banks rather than quays, and there's no
-harbour; barges
+see `lookdev/README.md`; stand-ins past 600 m); the towns have no harbour or market buildings; barges
 and carts wait wherever you call them, with no timetable; the trees are one model per kind, and woods have no
 undergrowth or edges; pieces can't be moved, only taken up; grass
 tufts grow through beds and paths; a village client's ground runs up to

@@ -472,6 +472,17 @@ func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
 			and Vector2(s1["land"].x, s1["land"].z).distance_to(L.settlement(rt["to"])["pos"]) < 1200.0)
 		r.check(ok and ends_ok, "%s: %.1f km, %s, %s to %s" % [rt["name"], t.route_length(rt) / 1000.0,
 			"on the water" if rt["kind"] == "barge" else "on land", s0["name"], s1["name"]])
+		# Nowhere to step off inside a house.
+		for st: Dictionary in [s0, s1]:
+			var lp := Vector2(st["land"].x, st["land"].z)
+			for h: Dictionary in g.sites.list:
+				if h["kind"] != "house" or (h["pos"] as Vector2).distance_to(lp) > 15.0:
+					continue
+				var sc: Vector3 = h["scale"]
+				var d: Vector2 = h["dir"]
+				var off: Vector2 = lp - h["pos"]
+				if absf(off.dot(d)) < 4.5 * sc.z + 0.5 and absf(off.dot(d.orthogonal())) < 3.0 * sc.x + 0.5:
+					r.check(false, "%s's stop at %s is inside a house" % [rt["name"], st["name"]])
 	t.free()
 
 
