@@ -170,7 +170,7 @@ func _ground(L: RegionLayout) -> void:
 	r.check(sea.y == 0.0 and sea.x < -1.0, "the North Sea's surface is at 0 m")
 	var zs := L.zijlmonde_site()
 	var town: Vector3 = at.call(zs.x - 250, zs.y + 150)
-	r.check(int(town.z) == RegionLayout.Cover.TOWN and town.x > 0.5 and not (town.y > town.x),
+	r.check(int(town.z) in [RegionLayout.Cover.TOWN, RegionGround.GARDEN, RegionGround.QUAY] and town.x > 0.5 and not (town.y > town.x),
 		"Zijlmonde stands dry on raised ground (%.1f m)" % town.x)
 	# Chunks: deterministic, quick, and no bed shown above the water.
 	var x0 := int(p.x) - 16
@@ -333,9 +333,74 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	r.check(top > town.x + 3.0, "a rampart round Zijlmonde (%.1f m over the town)" % (top - town.x))
 	var houses: Array = by["house"].filter(func(x): return x.get("town", "") == "zijlmonde")
 	r.check(houses.size() > 1000, "Zijlmonde built up with houses (%d)" % houses.size())
+	_town_blocks(L, g, by)
 	_zones_and_routes(L, g)
 	_gardens(L, g)
 	_kit()
+
+
+## The towns are built in blocks: terraces of houses shoulder to shoulder
+## (each with a neighbour at its side, none overlapping), walled gardens
+## behind them, paved streets, bridges where the cross streets meet the
+## canals, quay walls and limes along the canals.
+func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
+	for id in ["zijlmonde", "spaarnhem"]:
+		var hs: Array = by["house"].filter(func(x): return x.get("town", "") == id)
+		var cells := {}
+		for h: Dictionary in hs:
+			var c := Vector2i(floori((h["pos"] as Vector2).x / 12.0), floori((h["pos"] as Vector2).y / 12.0))
+			if not cells.has(c):
+				cells[c] = []
+			cells[c].append(h)
+		var terraced := 0
+		var overlaps := 0
+		for h: Dictionary in hs:
+			var p: Vector2 = h["pos"]
+			var w: float = (h["scale"] as Vector3).x * 6.0
+			var side: Vector2 = (h["dir"] as Vector2).orthogonal()
+			var c := Vector2i(floori(p.x / 12.0), floori(p.y / 12.0))
+			var beside := false
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					for o: Dictionary in cells.get(c + Vector2i(dx, dy), []):
+						if o == h:
+							continue
+						var d: Vector2 = (o["pos"] as Vector2) - p
+						if d.length() < 3.0:
+							overlaps += 1
+						var across := absf(d.dot(side))
+						var w2: float = (o["scale"] as Vector3).x * 6.0
+						if absf(d.dot(h["dir"])) < 4.0 and across < (w + w2) * 0.5 + 0.6:
+							beside = true
+			if beside:
+				terraced += 1
+		r.check(hs.size() > 300 and terraced > hs.size() * 0.85 and overlaps == 0,
+			"%s's houses stand in terraces (%d of %d with a neighbour wall to wall), none overlapping" % [id, terraced, hs.size()])
+	var walls: int = by.get("garden_wall", []).size()
+	var limes: int = by.get("avenue_tree", []).size()
+	var quays: int = by.get("quay_wall", []).size()
+	r.check(walls > 4000 and limes > 300 and quays > 300, "walled gardens behind the houses (%d walls), limes (%d) and quay walls (%d) along the canals" % [walls, limes, quays])
+	# Inside the blocks it's gardens; the streets are paved.
+	var heights := PackedFloat32Array()
+	var ground := PackedByteArray()
+	var water := PackedFloat32Array()
+	var counts := {}
+	var n := 256
+	heights.resize(n * n)
+	ground.resize(n * n)
+	water.resize(n * n)
+	var zc: Vector2 = L.settlement("zijlmonde")["pos"]
+	g.fill(int(zc.x - 128), int(zc.y + 100), n, heights, ground, water)
+	for k in n * n:
+		counts[ground[k]] = counts.get(ground[k], 0) + 1
+	var gardens: int = counts.get(RegionGround.GARDEN, 0)
+	var paved: int = counts.get(RegionLayout.Cover.TOWN, 0) + counts.get(RegionGround.QUAY, 0)
+	r.check(gardens > n * n * 0.2 and paved > n * n * 0.04, "in Zijlmonde, gardens (%d%%) and paved streets and quays (%d%%)" % [100 * gardens / (n * n), 100 * paved / (n * n)])
+	var spans := 0
+	for b: Dictionary in by.get("bridge", []):
+		if Geometry2D.is_point_in_polygon(b["pos"], L.settlement("zijlmonde")["poly"]) and (b["scale"] as Vector3).z < 40.0:
+			spans += 1
+	r.check(spans >= 20, "bridges where Zijlmonde's cross streets meet its canals (%d)" % spans)
 
 
 func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:

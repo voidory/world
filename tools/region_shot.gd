@@ -17,6 +17,8 @@ func _run() -> void:
 		(main.get_node("Sun") as DirectionalLight3D).shadow_enabled = false
 	var player: Player = main.get_node("Player")
 	var terrain: TerrainWorld = main.get_node("Terrain")
+	if OS.get_environment("NOHUD") != "":
+		(main.get_node("HUD") as CanvasLayer).visible = false
 	var k := 1
 	var shot := 0
 	while k + 4 < args.size():
@@ -24,6 +26,7 @@ func _run() -> void:
 		var z := player.global_position.z if args[k] == "spawn" else float(args[k + 1])
 		terrain.load_around(Vector3(x, 0, z))
 		player.teleport(Vector3(x, terrain.get_height(x, z) + 0.2, z))
+		player.set_physics_process(false)
 		player.camera_pivot.rotation.y = deg_to_rad(float(args[k + 2]))
 		player.spring_arm.rotation.x = deg_to_rad(float(args[k + 3]))
 		player.spring_arm.spring_length = float(args[k + 4])

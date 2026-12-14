@@ -317,3 +317,27 @@ wait for another's lock.
 Checked and not a bug: Zijlmonde's moat bridge and its gate are on one
 line (0.6 m off), the gate turned 8°; it only looked askew from the
 camera's angle.
+
+### Towns in blocks
+
+Zijlmonde and Spaarnhem were single rows of houses along each canal and
+street, with 50-80 m of bare ground behind them. They're now built from
+a plan (`RegionLayout.town_plans`, `RegionSites._town_blocks`):
+
+- ring streets between the canal rings and beyond them, and straight
+  cross streets out from the Dam (Spaarnhem: rings round its market,
+  lanes out to the walls), paved; bridges where the cross streets meet
+  the canals;
+- along each canal and ring street a terrace of houses wall to wall,
+  narrow (5.5-9.5 m) and deep (11-21 m), the canal houses the larger and
+  taller, gables to the street;
+- behind each a walled garden out to the middle of the block, often with
+  a fruit tree; the town's ground is garden where it isn't street, quay
+  or square;
+- brick quay walls with a stone kerb along the canals, limes along the
+  quays; squares before the churches and the town hall.
+
+`kit_town_blocks.jpg`: a canal with its quay and limes; the blocks and gardens from above; Spaarnhem's rings round its market; the Dam.
+
+Not yet: houses on the corners of the cross streets (their sides show
+garden walls), quays along the Amel through Zijlmonde, the harbour.

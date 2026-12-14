@@ -27,6 +27,9 @@ func build(ground: RegionGround) -> void:
 			var c := L.cover[k]
 			var e := ground._land[k]
 			var col: Color = RegionGround.COLOURS.get(c, TerrainSource.GRASS)
+			if c == RegionLayout.Cover.TOWN:
+				# Streets and roofs and gardens, seen from afar.
+				col = col.lerp(RegionGround.COLOURS[RegionGround.GARDEN], 0.55)
 			var level := ground._big[k]
 			if c == RegionLayout.Cover.RIVER or c == RegionLayout.Cover.CANAL:
 				if absf(p.y - L.breede_y(p.x)) < L.breede_half(p.x) + 20.0:

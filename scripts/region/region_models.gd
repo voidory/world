@@ -42,6 +42,8 @@ const SIZES := {
 	"cottage": Vector3(5.0, 2.4, 8.0),
 	"buitenplaats": Vector3(14.0, 7.0, 12.0),
 	"house": Vector3(6.0, 4.5, 9.0),
+	"garden_wall": Vector3(0.35, 1.9, 1.0),
+	"quay_wall": Vector3(1.7, 2.6, 1.0),
 	"church": Vector3(10.0, 8.0, 26.0),
 	"tower": Vector3(8.0, 24.0, 8.0),
 	"townhall": Vector3(40.0, 18.0, 20.0),
@@ -153,6 +155,10 @@ static func stand_in(kind: String) -> ArrayMesh:
 				_fruit_tree(b)
 			"avenue_tree":
 				_avenue_tree(b)
+			"garden_wall":
+				_garden_wall(b)
+			"quay_wall":
+				_quay_wall(b)
 			"hedge":
 				_hedge(b, 0.9, 1.8, HEDGE)
 			"low_hedge":
@@ -483,6 +489,24 @@ static func _avenue_tree(b: _Builder) -> void:
 ## A clipped hedge, unit length along Z (scaled to the run).
 static func _hedge(b: _Builder, w: float, h: float, col: Color) -> void:
 	b.box(Vector3(0, h * 0.5, 0), Vector3(w, h, 1.0), col)
+
+
+## A town garden's brick wall, a metre of it (scaled along Z), with a
+## brick-on-edge coping.
+static func _garden_wall(b: _Builder) -> void:
+	var s: Vector3 = SIZES["garden_wall"]
+	b.box(Vector3(0, s.y * 0.5, 0), Vector3(s.x, s.y, s.z), BRICK)
+	b.box(Vector3(0, s.y + 0.06, 0), Vector3(s.x + 0.08, 0.12, s.z), BRICK_DARK)
+
+
+## A canal's quay wall, a metre of it (scaled along Z): brick from under
+## the water up to the quay, a stone kerb along the top, wide enough to
+## cover the ground's 1 m step down to the water. Its origin is at the
+## quay's level.
+static func _quay_wall(b: _Builder) -> void:
+	var s: Vector3 = SIZES["quay_wall"]
+	b.box(Vector3(0, -s.y * 0.5, 0), Vector3(s.x, s.y, s.z), BRICK_DARK)
+	b.box(Vector3(0, 0.02, 0), Vector3(s.x + 0.1, 0.12, s.z), STONE.darkened(0.15))
 
 
 ## A kitchen bed, 4 m by 1.5: dark soil and rows of greens.

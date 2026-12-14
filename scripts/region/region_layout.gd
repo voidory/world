@@ -48,8 +48,15 @@ var parcels: Array = []
 var farms: Array = []
 ## settlements: {id, name, kind (town|lint|polder|geest|fishing|river|brink), pos, poly, zone}
 var settlements: Array = []
-## canals inside towns, drawn on the map: {town, points}
+## canals inside towns, drawn on the map: {town, points, k (its ring in the plan)}
 var town_canals: Array = []
+## Town plans: rings (canals and streets) round a centre, cut by straight
+## cross streets: {town, c, r0: Vector2, step: Vector2 (ring k's radii are
+## r0 + step * k), a0, a1 (the arc's angles), rings: [k], radials: [a]}
+var town_plans: Array = []
+## Streets inside the towns: {town, points, hw, ring (k, or none on a cross
+## street), radial (a, on a cross street)}
+var town_streets: Array = []
 ## mills: {pos, kind}
 var mills: Array = []
 ## zones from the data, in unlock order: {id, name, order, reputation, ...}
@@ -107,6 +114,8 @@ func generate() -> void:
 	farms.clear()
 	settlements.clear()
 	town_canals.clear()
+	town_plans.clear()
+	town_streets.clear()
 	mills.clear()
 	_breede_line()
 	_lecht_line()
@@ -520,7 +529,7 @@ func _towns() -> void:
 		for i in 25:
 			var a := PI * i / 24.0
 			arc.append(dam + Vector2(-cos(a) * rx, sin(a) * ry))
-		town_canals.append({"town": "zijlmonde", "points": arc, "name": ["Oude Kade", "Herenwal", "Tuinen"][k]})
+		town_canals.append({"town": "zijlmonde", "points": arc, "k": float(k), "name": ["Oude Kade", "Herenwal", "Tuinen"][k]})
 	# A moat round the walls.
 	var moat := _offset_poly(zpoly, 45.0)
 	moat.append(moat[0])
@@ -545,6 +554,100 @@ func _towns() -> void:
 	for wt in waters:
 		if wt["id"] in ["amel", "spaar"]:
 			_stamp_line(wt["points"], wt["width"], Cover.RIVER, [Cover.INLAND_SEA])
+	# The street plans. Zijlmonde: streets between its canal rings and
+	# beyond them, cross streets on straight lines out from the dam.
+	var zrad: Array = []
+	for a: float in [0.2, 0.42, 0.64, 0.88, 1.12, 1.36]:
+		zrad.append(a)
+		zrad.append(PI - a)
+	_town_plan({"town": "zijlmonde", "c": dam, "r0": Vector2(330, 250), "step": Vector2(190, 140),
+		"a0": 0.0, "a1": PI, "rings": [-0.6, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.2, 3.9, 4.6], "canals": [0.0, 1.0, 2.0],
+		"radials": zrad, "k_in": -1.0, "k_out": 5.2}, zpoly)
+	# Spaarnhem: an older round town, rings of streets round the market
+	# and church, lanes out to the walls.
+	var srad: Array = []
+	for i in 8:
+		srad.append((i + 0.5) * TAU / 8.0)
+	_town_plan({"town": "spaarnhem", "c": sc, "r0": Vector2(120, 105), "step": Vector2(95, 82),
+		"a0": 0.0, "a1": TAU, "rings": [0.0, 1.0, 2.0, 3.0, 4.0], "canals": [],
+		"radials": srad, "k_in": 0.0, "k_out": 5.0}, spoly)
+
+
+## A point of a town plan: ring k, angle a.
+static func plan_point(pl: Dictionary, k: float, a: float) -> Vector2:
+	var r: Vector2 = (pl["r0"] as Vector2) + (pl["step"] as Vector2) * k
+	return (pl["c"] as Vector2) + Vector2(-cos(a) * r.x, sin(a) * r.y)
+
+
+## How far apart rings are (m per unit of k) at angle a.
+static func plan_spacing(pl: Dictionary, a: float) -> float:
+	var st: Vector2 = pl["step"]
+	return Vector2(cos(a) * st.x, sin(a) * st.y).length()
+
+
+func town_plan(id: String) -> Dictionary:
+	for pl: Dictionary in town_plans:
+		if pl["town"] == id:
+			return pl
+	return {}
+
+
+## A town's streets from its plan: the rings that aren't canals, and the
+## cross streets, each cut where it leaves the town (short of the rampart)
+## or meets the river.
+func _town_plan(pl: Dictionary, poly: PackedVector2Array) -> void:
+	town_plans.append(pl)
+	var id: String = pl["town"]
+	var ok := func(p: Vector2) -> bool:
+		if not Geometry2D.is_point_in_polygon(p, poly) or _edge_dist(p, poly) < 24.0:
+			return false
+		for o: Vector2 in [Vector2.ZERO, Vector2(7, 0), Vector2(-7, 0), Vector2(0, 7), Vector2(0, -7)]:
+			if is_water(p + o):
+				return false
+		return true
+	for k: float in pl["rings"]:
+		if k in pl["canals"]:
+			continue
+		var n := 160
+		var run := PackedVector2Array()
+		for i in n + 1:
+			var a := lerpf(pl["a0"], pl["a1"], float(i) / n)
+			var p := plan_point(pl, k, a)
+			if ok.call(p):
+				run.append(p)
+			else:
+				_add_street(id, run, 4.0, {"ring": k})
+				run = PackedVector2Array()
+		_add_street(id, run, 4.0, {"ring": k})
+	for a: float in pl["radials"]:
+		var k0: float = pl["k_in"]
+		var k1: float = pl["k_out"]
+		var n := ceili(plan_spacing(pl, a) * (k1 - k0) / 8.0)
+		var run := PackedVector2Array()
+		for i in n + 1:
+			var p := plan_point(pl, lerpf(k0, k1, float(i) / n), a)
+			if ok.call(p):
+				run.append(p)
+			else:
+				_add_street(id, run, 3.5, {"radial": a})
+				run = PackedVector2Array()
+		_add_street(id, run, 3.5, {"radial": a})
+
+
+func _add_street(id: String, run: PackedVector2Array, hw: float, extra: Dictionary) -> void:
+	if run.size() < 3:
+		return
+	var st := {"town": id, "points": run, "hw": hw}
+	st.merge(extra)
+	town_streets.append(st)
+
+
+static func _edge_dist(p: Vector2, poly: PackedVector2Array) -> float:
+	var best := INF
+	for i in poly.size():
+		var q := Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()])
+		best = minf(best, q.distance_to(p))
+	return best
 
 
 ## An ellipse with bastions (points pushed out) for a 17th-century town,

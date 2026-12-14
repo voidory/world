@@ -25,7 +25,8 @@ const KIT_RANGE_OF := {"tree": 350.0, "fir": 350.0, "willow": 350.0}
 
 ## How far each kind is drawn (0: always).
 const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
-	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0}
+	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0,
+	"garden_wall": 700.0, "quay_wall": 900.0, "fruit_tree": 900.0, "avenue_tree": 1500.0}
 ## A sluice's gates and drawbridge take this long to open or shut; its
 ## chamber's water rises or falls this fast (m/s).
 const LOCK_TIME := 3.0
@@ -88,7 +89,7 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		counts[kind] = counts.get(kind, 0) + 1
 		if tall:
 			_add_collision(body, s, xf)
-		elif kind != "willow" and kind != "tree":
+		elif not kind in ["willow", "tree", "fruit_tree", "avenue_tree", "quay_wall"]:
 			var c := cell_of(s["pos"])
 			if not _cells.has(c) and not _wood_cells.has(c):
 				_cells[c] = []

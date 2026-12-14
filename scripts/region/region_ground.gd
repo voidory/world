@@ -21,7 +21,7 @@ extends TerrainSource
 ## terrain z is layout y. Ground kinds are RegionLayout.Cover, plus the
 ## close-up kinds below.
 
-enum { ROAD = 32, TRACK, DIKE, BED, REED, QUAY, YARD }
+enum { ROAD = 32, TRACK, DIKE, BED, REED, QUAY, YARD, GARDEN }
 
 const Cover := RegionLayout.Cover
 ## The boezem's level (m): the drainage waters the polder mills pump into.
@@ -32,7 +32,7 @@ const DITCH_DROP := 0.45
 ## Where digging reaches ground water (see water_table).
 const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM, F_STREET }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -62,7 +62,7 @@ const COLOURS := {
 	Cover.CLAY: Color(0.5, 0.68, 0.35),
 	ROAD: Color(0.66, 0.56, 0.42), TRACK: Color(0.7, 0.62, 0.46), DIKE: Color(0.52, 0.68, 0.37),
 	BED: Color(0.36, 0.34, 0.26), REED: Color(0.64, 0.66, 0.4), QUAY: Color(0.58, 0.44, 0.38),
-	YARD: Color(0.6, 0.6, 0.4),
+	YARD: Color(0.6, 0.6, 0.4), GARDEN: Color(0.4, 0.56, 0.3),
 }
 
 const NAMES := {
@@ -73,7 +73,7 @@ const NAMES := {
 	Cover.HEATH: "Heath", Cover.WOOD: "Wood", Cover.ES: "Open field", Cover.TOWN: "Town",
 	Cover.VILLAGE: "Village", Cover.MARSH: "Marsh", Cover.CLAY: "Sea clay",
 	ROAD: "Road", TRACK: "Track", DIKE: "Dike", BED: "Water", REED: "Reed", QUAY: "Quay",
-	YARD: "Farmyard",
+	YARD: "Farmyard", GARDEN: "Garden",
 }
 
 ## Grass and tree density per kind, 0..1 (kinds not listed: open grass, no trees).
@@ -81,7 +81,7 @@ const DENSITY := {
 	Cover.BEACH: [0.05, 0.0], Cover.DUNE: [0.3, 0.0], Cover.DUNE_VALLEY: [0.8, 0.0],
 	Cover.GEEST: [0.9, 0.0], Cover.HEATH: [0.5, 0.0], Cover.WOOD: [0.5, 0.0], Cover.ES: [0.15, 0.0],
 	Cover.TOWN: [0.0, 0.0], Cover.VILLAGE: [0.6, 0.0], Cover.LEVEE: [1.0, 0.0],
-	ROAD: [0.0, 0.0], TRACK: [0.05, 0.0], QUAY: [0.0, 0.0], YARD: [0.2, 0.0], BED: [0.0, 0.0], REED: [1.0, 0.0],
+	ROAD: [0.0, 0.0], TRACK: [0.05, 0.0], QUAY: [0.0, 0.0], YARD: [0.2, 0.0], GARDEN: [0.5, 0.0], BED: [0.0, 0.0], REED: [1.0, 0.0],
 	Cover.SEA: [0.0, 0.0], Cover.INLAND_SEA: [0.0, 0.0], Cover.LAKE: [0.0, 0.0],
 	Cover.RIVER: [0.0, 0.0], Cover.CANAL: [0.0, 0.0],
 }
@@ -366,7 +366,21 @@ func _make_segments() -> void:
 			for sg in range(first, _ax.size()):
 				_moat[sg] = true
 	for tc: Dictionary in layout.town_canals:
-		_add_line(tc["points"], F_QUAY, 10.0, BOEZEM, 2.0, 0.0, 0.3, 14.0)
+		_add_line(tc["points"], F_QUAY, 10.0, BOEZEM, 2.0, 0.0, 0.3, 16.0)
+	# The town streets, paved; the rest of the town is its gardens. Squares
+	# before the churches and the town hall (depth 1: a square, which
+	# bridges nothing).
+	for ts: Dictionary in layout.town_streets:
+		_add_line(ts["points"], F_STREET, ts["hw"], 0.0, 0.0, 0.0, 1.0, float(ts["hw"]) + 1.0)
+	# The market in the middle of the rings.
+	for pl: Dictionary in layout.town_plans:
+		var r: Vector2 = (pl["r0"] as Vector2) + (pl["step"] as Vector2) * float((pl["rings"] as Array).min())
+		var sq := minf(minf(r.x, r.y) - 20.0, 70.0)
+		_add(pl["c"], (pl["c"] as Vector2) + Vector2(0.01, 0), F_STREET, sq, 0.0, 1.0, 0.0, 1.0, sq + 1.0)
+	for st: Dictionary in sites.list:
+		if st.has("town") and st["kind"] in ["church", "townhall"]:
+			var sp: Vector2 = st["pos"] + (st["dir"] as Vector2) * (30.0 if st["kind"] == "townhall" else 0.0)
+			_add(sp, sp + Vector2(0.01, 0), F_STREET, 30.0, 0.0, 1.0, 0.0, 1.0, 31.0)
 	# Ditches: along both long edges of every strip and plot (strips don't
 	# quite abut, so each keeps its own), across the back, and down the
 	# middle of the wide peat strips.
@@ -442,12 +456,14 @@ func _crossings() -> void:
 		var roads: Array[int] = []
 		var chans: Array[int] = []
 		for sg: int in _buckets[key]:
-			if _kind[sg] == F_ROAD or _kind[sg] == F_DIKE:
+			if _kind[sg] == F_ROAD or _kind[sg] == F_DIKE or (_kind[sg] == F_STREET and _depth[sg] == 0.0):
 				roads.append(sg)
-			elif _kind[sg] == F_CHANNEL and _hw[sg] <= 30.0:
+			elif (_kind[sg] == F_CHANNEL or _kind[sg] == F_QUAY) and _hw[sg] <= 30.0:
 				chans.append(sg)
 		for r in roads:
 			for c in chans:
+				if _kind[r] == F_DIKE and _kind[c] == F_QUAY:
+					continue  # a dike by a town canal crosses it nowhere
 				var pair := r * 1000003 + c
 				if hits.has(pair):
 					continue
@@ -743,6 +759,8 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 			g = road_g[k]
 		elif quay[k] != 0:
 			g = QUAY
+		elif g == Cover.TOWN:
+			g = GARDEN
 		ground[k] = g
 	return wet
 
@@ -792,7 +810,7 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 						carve_small[k] = minf(carve_small[k], prof)
 					if d <= hw + 1.0 and not open:
 						water[k] = maxf(water[k], level)
-					if kind == F_QUAY and d < hw + 2.5:
+					if kind == F_QUAY and d < hw + 5.5:
 						quay[k] = 1
 				F_GREAT:
 					var ghw := layout.breede_half(px)
@@ -831,6 +849,9 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 				F_BRIDGE:
 					if d < hw:
 						on_road[k] |= 2
+				F_STREET:
+					if d < hw:
+						road_g[k] = Cover.TOWN
 				F_DAM:
 					dam[k] = maxf(dam[k], level - maxf(0.0, d - hw) / slope)
 				F_POOL:

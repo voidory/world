@@ -283,8 +283,13 @@ What stands on it (`RegionSites`, `RegionModels`, `RegionProps`):
 - **Mills** on the Wijde's ring and by Middelwijde, sails turning; a church
   in every village, houses along the village roads.
 - **Zijlmonde** walled: an earth rampart inside the moat, gatehouses where
-  the roads come in, two church towers, and close-packed houses along the
-  canal rings and the streets between. Seen from the start, a kilometre
+  the roads come in, two church towers, and built in blocks from a plan
+  (`RegionLayout.town_plans`): canal rings with brick quay walls and limes,
+  ring streets between them, straight cross streets out from the Dam
+  bridging the canals; along each canal and street a terrace of deep,
+  narrow houses wall to wall, each with a walled garden behind out to the
+  middle of the block. Spaarnhem the same, an older round town of ring
+  streets and lanes round its market. Seen from the start, a kilometre
   off, it's a roofline with its towers over the polder, as it should be.
 - **Pollard willows** beside the farmyards, down the ditches behind them
   and along the roads near farms.
@@ -381,8 +386,9 @@ and say where they're my reading instead. Prices, budgets and fees are game
 values.
 
 Known limits of this step: only the Binnenzee barge passes a lock (the buildings, trees, bridges and sluices are now from the Blender kit, `tools/region_kit`,
-see `lookdev/README.md`; stand-ins past 600 m); the towns are rows along canals and streets
-with no plots, squares or harbour; barges
+see `lookdev/README.md`; stand-ins past 600 m); the towns' blocks have no corner houses on the cross streets, the Amel
+through Zijlmonde has sloping banks rather than quays, and there's no
+harbour; barges
 and carts wait wherever you call them, with no timetable; the trees are one model per kind, and woods have no
 undergrowth or edges; pieces can't be moved, only taken up; grass
 tufts grow through beds and paths; a village client's ground runs up to
