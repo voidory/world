@@ -233,6 +233,12 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	var under: Vector3 = at.call((b["pos"] as Vector2).x, (b["pos"] as Vector2).y)
 	r.check(by["bridge"].size() >= 5 and under.y != WorldData.NO_WATER and under.y > under.x + 0.5,
 		"%d bridges, the water carried on under them (%.1f m deep)" % [by["bridge"].size(), under.y - under.x])
+	var drowned := 0
+	for bb: Dictionary in by["bridge"]:
+		var w: Vector3 = at.call((bb["pos"] as Vector2).x, (bb["pos"] as Vector2).y)
+		if w.y != WorldData.NO_WATER and float(bb["y"]) < w.y + 0.5:
+			drowned += 1
+	r.check(drowned == 0, "every bridge's deck stands clear of the water it crosses (%d under)" % drowned)
 	r.check(by.get("sluice", []).size() >= 3, "sluices where dikes cross channels and rivers meet open water (%d)" % by["sluice"].size())
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())
 	# Trees by the farms and along the roads, none in water or on a road.

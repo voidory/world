@@ -12,7 +12,7 @@ import math
 import random
 
 
-def _crown(m, rnd, centres, colours=("leaf", "leaf_dark", "leaf_light"), spray=0.5, density=12.0):
+def _crown(m, rnd, centres, colours=("leaf", "leaf_dark", "leaf_light"), spray=1.0, density=15.0, shape=0, core=0.72):
     """Leaf clusters at (centre, radii), each with sprays of leaf over it
     (density times its radii's product); darker low down, lighter on top."""
     zs = [c[0][2] for c in centres]
@@ -20,7 +20,7 @@ def _crown(m, rnd, centres, colours=("leaf", "leaf_dark", "leaf_light"), spray=0
     for i, (c, r) in enumerate(centres):
         t = (c[2] - lo) / max(hi - lo, 1e-3)
         col = colours[1] if t < 0.3 else (colours[2] if t > 0.75 else colours[0])
-        m.blob(c, r, col, 2, 0.3, rnd.random() * 50, int(density * r[0] * r[1]), spray)
+        m.blob(c, r, col, 2, 0.3, rnd.random() * 50, int(density * r[0] * r[1]), spray, shape, core)
 
 
 def _ring(rnd, n, rad, z, r, jitter=0.35, phase=None):
@@ -113,7 +113,7 @@ def willow(m):
     cl = [((0.0, 0.0, 3.3), (0.8, 0.8, 0.6))]
     for e in tips:
         cl.append(((e[0] * 0.9, e[1] * 0.9, e[2] - 0.5), (0.5, 0.5, 0.75)))
-    _crown(m, rnd, cl, ("leaf_willow", "leaf_willow", "leaf_willow"), 0.4, 18.0)
+    _crown(m, rnd, cl, ("leaf_willow", "leaf_willow", "leaf_willow"), 0.7, 45.0, 1, 0.02)
 
 
 MODELS = {"tree": tree, "fir": fir, "avenue_tree": avenue_tree, "fruit_tree": fruit_tree, "willow": willow}

@@ -186,3 +186,26 @@ Two fixes on the way: woods with no buildings in their 128 m cell never
 loaded their trees, so their far masses stood close by (seen at the hall
 house); and kit trees are drawn to 350 m (`RegionProps.KIT_RANGE_OF`), the
 stand-in trees beyond, since there are many more of them than buildings.
+
+### Leaves, bridges and sluices
+
+- **Leaf cards** (`kit.blob(..., sprays=)`, `trees.py`): a crown is now a
+  small dark core with leaf cards round it, tilted 30–60°, with normals
+  bent out from the crown's centre so they light as one mass. The leaves
+  are drawn on the cards by the shader (`models.gdshader`, kind 0): nine
+  leaves along a stem, alternate, each with a vein and its own tint, the
+  rest discarded; leaves grow a little at distance so the crown doesn't
+  thin out. The willow has long narrow leaves and almost no core. The fir
+  still has no cards.
+- **Bridges** (`water.py`): brick, with three, five or nine arches chosen by
+  span (under 45 m, under 70 m, beyond), stone cutwaters, dark arch rings,
+  and a deck and parapets humping 1.4 m over the middle; collision follows
+  the hump. The old stand-in was one stretched arch whose opening stood
+  under the water on the wide crossings.
+- **Sluices**: walls, mitre gates with balance beams, a walkway and rails
+  (the gates still don't open).
+
+A fix on the way: a bridge over a canal raised above the land sat on the
+land, its deck 2.5 m under the canal's water; decks now stand at least
+0.6 m over the water they cross (checked in `region_tests`). The roads
+don't ramp up to the hump or to a lifted bridge, so there's a step.

@@ -105,6 +105,8 @@ static func has_kit(kind: String) -> bool:
 static func stand_in(kind: String) -> ArrayMesh:
 	if kind.begins_with("house_"):
 		kind = "house"
+	if kind.begins_with("bridge_"):
+		kind = "bridge"
 	var key := "~" + kind
 	if not _cache.has(key):
 		var b := _Builder.new()

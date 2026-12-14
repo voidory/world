@@ -18,6 +18,8 @@ const BLOCK := 512.0
 ## Within this distance of a block, kit buildings are drawn; past it, their
 ## stand-ins.
 const KIT_RANGE := 600.0
+## The bridges' deck rises this much at mid-span (tools/region_kit/water.py).
+const BRIDGE_HUMP := 1.4
 ## Trees are many: their kit models are drawn nearer, the stand-ins beyond.
 const KIT_RANGE_OF := {"tree": 350.0, "fir": 350.0, "willow": 350.0}
 
@@ -205,6 +207,10 @@ func _mesh_kind(s: Dictionary) -> String:
 		return "house_a" if hh < 0.4 else ("house_b" if hh < 0.65 else "house_c")
 	if s["kind"] == "gate":
 		return "town_gate"
+	if s["kind"] == "bridge":
+		# Arches of some 10 m: three, five or nine across the span.
+		var span: float = (s["scale"] as Vector3).z
+		return "bridge_3" if span < 45.0 else ("bridge_5" if span < 70.0 else "bridge_9")
 	return "mill_body" if s["kind"] == "mill" else String(s["kind"])
 
 
@@ -233,10 +239,25 @@ func _add_collision(body: StaticBody3D, s: Dictionary, xf: Transform3D) -> void:
 		return
 	var sc: Vector3 = s["scale"]
 	var rigid := Transform3D(xf.basis.orthonormalized(), xf.origin)
-	if s["kind"] == "bridge" or s["kind"] == "sluice":
-		# The deck to walk on, its top at the model's y = 0.
-		var deck_size := Vector3(5.0 * sc.x, 0.5, sc.z) if s["kind"] == "bridge" else Vector3(sc.x, 0.5, 2.0)
-		_box(body, deck_size, rigid * Transform3D(Basis.IDENTITY, Vector3(0, -0.25, 0)))
+	if s["kind"] == "bridge":
+		# The deck to walk on, humped as the model's (tools/region_kit/
+		# water.py: HUMP * (1 - (2t)^2) along the unit span), in pieces.
+		var n := 8
+		for k in n:
+			var t0 := -0.5 + float(k) / n
+			var t1 := t0 + 1.0 / n
+			var z0 := t0 * sc.z
+			var z1 := t1 * sc.z
+			var h0 := BRIDGE_HUMP * (1.0 - 4.0 * t0 * t0)
+			var h1 := BRIDGE_HUMP * (1.0 - 4.0 * t1 * t1)
+			var seg := Vector2(z1 - z0, h1 - h0)
+			var bas := Basis(Vector3.RIGHT, -atan2(seg.y, seg.x))
+			var mid := Vector3(0, (h0 + h1) * 0.5, (z0 + z1) * 0.5) - bas.y * 0.25
+			_box(body, Vector3(5.0 * sc.x, 0.5, seg.length() + 0.1), rigid * Transform3D(bas, mid))
+		return
+	if s["kind"] == "sluice":
+		# The walkway, its top at the model's y = 0.
+		_box(body, Vector3(sc.x, 0.5, 2.0), rigid * Transform3D(Basis.IDENTITY, Vector3(0, -0.25, 0)))
 		return
 	if size == Vector3.ZERO:
 		return

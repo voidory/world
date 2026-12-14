@@ -6,7 +6,8 @@ extends SceneTree
 ## the street in Ameldorp; the farm's front and an Ameldorp house close; a
 ## Zijlmonde street; then the kit's landmarks: the town hall on the Dam, a
 ## village church, a mill, a stolp; a hall house, a river farm, a
-## fisherman's cottage, a country house, a town gate. The HUD is hidden.
+## fisherman's cottage, a country house, a town gate; a bridge, a sluice.
+## The HUD is hidden.
 func _initialize() -> void:
 	InputSetup.ensure()
 	_run.call_deferred()
@@ -51,9 +52,9 @@ func _town_at(main: Node3D) -> Vector2:
 
 
 ## A view of the site of a kind nearest to near: from dist off its front
-## (turned up to 80 degrees either way to stand on dry land), a little to
+## (turned by turn, then up to 80 degrees either way to stand on dry land), a little to
 ## one side, looking at its middle raised by lift.
-func _site_view(main: Node3D, kind: String, near: Vector2, dist: float, pitch: float, lift := 0.0) -> Array:
+func _site_view(main: Node3D, kind: String, near: Vector2, dist: float, pitch: float, lift := 0.0, turn := 0.5) -> Array:
 	var best := {}
 	var bd := INF
 	for st: Dictionary in main.ground.sites.list:
@@ -63,9 +64,9 @@ func _site_view(main: Node3D, kind: String, near: Vector2, dist: float, pitch: f
 	var p: Vector2 = best["pos"]
 	var d: Vector2 = best["dir"]
 	var terrain: TerrainWorld = main.terrain
-	var cam := p + d.rotated(0.5) * dist
+	var cam := p + d.rotated(turn) * dist
 	for k in 17:
-		var a := d.rotated(0.5 + (k / 2 + 1) * 0.15 * (1 if k % 2 == 0 else -1))
+		var a := d.rotated(turn + (k / 2 + 1) * 0.15 * (1 if k % 2 == 0 else -1))
 		var q := p + a * dist
 		terrain.load_around(Vector3(q.x, 0, q.y))
 		if not terrain.is_underwater(q.x, q.y):
@@ -112,7 +113,9 @@ func _run() -> void:
 		_site_view(main, "riverfarm", fp, 45.0, -5.0),
 		_site_view(main, "cottage", fp, 22.0, -4.0),
 		_site_view(main, "buitenplaats", fp, 55.0, -10.0),
-		_site_view(main, "gate", fp, 40.0, -3.0)]
+		_site_view(main, "gate", fp, 40.0, -3.0),
+		_site_view(main, "bridge", fp, 18.0, -4.0, 0.0, 1.3),
+		_site_view(main, "sluice", fp, 22.0, -5.0)]
 	var only := OS.get_environment("VIEWS")
 	for i in views.size():
 		if only != "" and not str(i) in only.split(","):

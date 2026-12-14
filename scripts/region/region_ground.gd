@@ -485,6 +485,11 @@ func _crossings() -> void:
 			_add(p - rd * half, p + rd * half, F_BRIDGE, foot2, 0.0, 0.0, 0.0, 1.0, half + foot2 + 2.0)
 			var br := sites.add("bridge", p, rd)
 			br["y"] = land + _level[r]
+			# Never under the water it crosses (a canal raised above the
+			# land): the deck's ends at least 0.6 m over it.
+			var under := sample(p.x, p.y)
+			if under.y != WorldData.NO_WATER:
+				br["y"] = maxf(br["y"], under.y + 0.6)
 			br["scale"] = Vector3(maxf(1.0, foot2 * 2.0 / 5.0), 1.0, half * 2.0 + 3.0)
 
 

@@ -107,12 +107,50 @@ void fragment() {
 			rough = 0.6;
 			spec = 0.45;
 		} else if (kind == 0) {
-			// Leaves (the crowns' clusters and the sprays over them): clumps
-			// of foliage, lit tips and shadowed hollows, matt.
+			// Leaves: the crowns' clusters and the cards over them. A card
+			// (u > 0: its shape in whole u, 0 broad, 1 narrow willow) gets a
+			// sprig drawn on it, a stem with leaves alternating up it, and
+			// the rest cut away, which breaks the crown's outline. Far off
+			// the leaves fatten, so the sprig holds together rather than
+			// shimmering. Clumps of light and shade over it all; matt.
+			if (UV.x > 0.005) {
+				float shape = floor(UV.x);
+				vec2 q = vec2(fract(UV.x), 1.0 - UV.y);
+				float grow = 1.0 + clamp(length(fwidth(q)) * 3.0, 0.0, 0.45);
+				float best = -1.0;
+				float vein = 1.0;
+				float id = 0.0;
+				for (int i = 0; i < 9; i++) {
+					float t = 0.1 + 0.095 * float(i);
+					float side = i == 8 ? 0.0 : (i % 2 == 0 ? 1.0 : -1.0);
+					float ang = side * (shape > 0.5 ? 0.4 : 0.75);
+					vec2 dir = vec2(sin(ang), cos(ang));
+					vec2 rel = q - vec2(0.5, t);
+					float lx = dot(rel, dir) / ((shape > 0.5 ? 0.36 : 0.27) * (1.0 - 0.35 * t) * grow);
+					float wid = (shape > 0.5 ? 0.03 : 0.075) * grow * sin(3.1416 * clamp(lx, 0.0, 1.0)) + 1e-4;
+					float ac = abs(dot(rel, vec2(dir.y, -dir.x)));
+					float e = (lx > 0.0 && lx < 1.0) ? 1.0 - ac / wid : -1.0;
+					if (e > best) {
+						best = e;
+						vein = ac / wid;
+						id = float(i);
+					}
+				}
+				bool stem = abs(q.x - 0.5) < 0.012 * grow && q.y < 0.9;
+				if (best <= 0.0 && !stem) {
+					discard;
+				}
+				c *= mix(0.82, 1.15, lk_hash(vec2(id, floor(wpos.x * 2.0) + floor(wpos.z * 2.0) * 7.0)));
+				c *= mix(0.8, 1.0, smoothstep(0.0, 0.25, vein));
+			} else if (UV.y > 0.5) {
+				// A cluster's core under the cards (its UV (0, 1) after
+				// glTF's flip; stand-ins and firs have none): the crown's
+				// shaded inside.
+				c *= 0.55;
+			}
 			float clump = lk_fbm(wpos.xz * 1.6 + wpos.y * 1.3);
-			float leaf = lk_noise(wpos.xy * 7.0 + wpos.z * 5.0);
-			c *= mix(0.62, 1.18, smoothstep(0.25, 0.75, clump)) * mix(0.85, 1.1, leaf);
-			c *= mix(0.75, 1.05, wnrm.y * 0.5 + 0.5);
+			c *= mix(0.68, 1.15, smoothstep(0.25, 0.75, clump));
+			c *= mix(0.78, 1.05, wnrm.y * 0.5 + 0.5);
 			rough = 1.0;
 			spec = 0.05;
 		} else if (kind == 2 && wall) {

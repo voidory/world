@@ -210,41 +210,55 @@ class Model:
         self.parts[start].data.transform(Matrix.Translation(a) @ q.to_matrix().to_4x4())
         return self.parts[start]
 
-    def blob(self, c, r, surface, subdiv=2, rough=0.25, seed=0, sprays=0, spray=0.9):
+    def blob(self, c, r, surface, subdiv=2, rough=0.25, seed=0, sprays=0, spray=0.9, shape=0, core=0.72):
         """A lumpy ball (a leaf cluster, say): an icosphere scaled to radii r
         and pushed in and out by noise, smooth shaded. With sprays, also that
-        many small diamond cards of leaf sticking out of it, tilted like
-        shingles and two-sided, to break up its outline."""
+        many leaf cards round it, tilted like shingles and two-sided: their
+        UVs run 0..1 across each card, offset by shape in u (0 broad leaves,
+        1 narrow willow leaves) for the shader to draw a sprig of leaves on
+        and cut away the rest; their normals point out from the cluster's
+        middle, so a crown is lit as one mass."""
         import random
         from mathutils import noise
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
         off = Vector((seed * 3.1, seed * 1.7, seed * 2.3))
+        core = core if sprays else 1.0     # with cards, they make the surface
         for v in bm.verts:
             d = v.co.normalized()
-            k = 1.0 + rough * noise.noise(d * 1.8 + off)
+            k = (1.0 + rough * noise.noise(d * 1.8 + off)) * core
             v.co = Vector((d.x * r[0] * k + c[0], d.y * r[1] * k + c[1], d.z * r[2] * k + c[2]))
         ob = self._ob(bm, surface, True)
         if sprays:
             rnd = random.Random(int(seed * 1000) + 1)
             bm = bmesh.new()
+            uvl = bm.loops.layers.uv.new("UVMap")
+            normals = []
             for _ in range(sprays):
                 d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1) + 0.25)).normalized()
                 k = 1.0 + rough * noise.noise(d * 1.8 + off)
-                p = Vector((d.x * r[0], d.y * r[1], d.z * r[2])) * k * 0.97 + Vector(c)
+                p = Vector((d.x * r[0], d.y * r[1], d.z * r[2])) * k * rnd.uniform(0.72, 0.95) + Vector(c)
                 t1 = d.orthogonal().normalized()
                 t2 = d.cross(t1)
                 a = rnd.random() * math.tau
                 u = t1 * math.cos(a) + t2 * math.sin(a)
-                tilt = math.radians(rnd.uniform(35, 65))
-                w = d.cross(u) * math.cos(tilt) + d * math.sin(tilt)
-                L = spray * rnd.uniform(0.7, 1.2)
-                q = [p - u * L * 0.5, p - w * L * 0.3 + d * L * 0.15, p + u * L * 0.5, p + w * L * 0.45 + d * L * 0.25]
-                f = [bm.verts.new(x) for x in q]
-                bm.faces.new(f)
-                g = [bm.verts.new(x) for x in q]
-                bm.faces.new(list(reversed(g)))
-            self._ob(bm, surface, False)
+                tilt = math.radians(rnd.uniform(30, 60))
+                w = (d.cross(u) * math.cos(tilt) + d * math.sin(tilt)).normalized()
+                L = spray * rnd.uniform(0.8, 1.2)
+                # The card: its stem (v) runs outward from the cluster.
+                q = [p - u * L * 0.5 - w * L * 0.2, p + u * L * 0.5 - w * L * 0.2,
+                     p + u * L * 0.5 + w * L * 0.8, p - u * L * 0.5 + w * L * 0.8]
+                uvs = [(shape + 0.01, 0.01), (shape + 0.99, 0.01), (shape + 0.99, 0.99), (shape + 0.01, 0.99)]
+                n = (d * 0.8 + w * 0.2).normalized()
+                for order in ((0, 1, 2, 3), (3, 2, 1, 0)):
+                    f = bm.faces.new([bm.verts.new(q[i]) for i in order])
+                    for loop, i in zip(f.loops, order):
+                        loop[uvl].uv = uvs[i]
+                    normals.append(n)
+            cards = self._ob(bm, surface, True)
+            me = cards.data
+            me.use_auto_smooth = True
+            me.normals_split_custom_set([tuple(normals[p.index]) for p in me.polygons for _ in p.loop_indices])
         return ob
 
     def turn(self, start, angle, origin=(0, 0, 0), axis="Z"):
@@ -289,7 +303,15 @@ class Model:
             _apply_transform(ob)
 
     def finish(self, path):
-        """Vertex colours from each part's surface, join, export as glTF."""
+        """Vertex colours from each part's surface, join, export as glTF.
+        Every part takes auto smooth at 180 degrees, which changes no
+        shading, so the leaf cards' own normals survive the join."""
+        for ob in self.parts:
+            if not ob.data.has_custom_normals:
+                ob.data.use_auto_smooth = True
+                ob.data.auto_smooth_angle = math.pi
+            if "UVMap" not in ob.data.uv_layers and any("UVMap" in p.data.uv_layers for p in self.parts):
+                ob.data.uv_layers.new(name="UVMap", do_init=False)
         for ob in self.parts:
             col, kind = SURFACES[ob["surface"]]
             attr = ob.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
