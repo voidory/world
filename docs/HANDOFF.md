@@ -1,0 +1,134 @@
+# Handoff: where the region stands and what to do next
+
+Written for whoever picks the repo up next, human or agent. Read
+`README.md` (the game and how to run it), `docs/PLAN.md` (the game's
+decisions) and `lookdev/README.md` (how the region was built and why,
+step by step, with renders) first.
+
+## The bar
+
+The player the region is built for knows Dutch history. So
+**historical accuracy comes before liveliness**. Every claim about the
+17th century in code comments or docs says where it comes from: a
+source with a link, or "my reading" / "my own knowledge". Never invent
+a number. If no source gives a figure, say so in the doc and choose a
+value openly as a game value.
+
+## Working on the repo
+
+- **Engine:** Godot 4.6 stable (Forward+). Blender 4.0 builds the
+  building and tree models.
+- **Unit tests** (about 45 s, currently 383 checks):
+  `godot --headless --path . -s tests/run_tests.gd`. The region checks
+  are in `tests/region_tests.gd`.
+- **Smoke runs:** `tests/{region,proto,renovation,career}_smoke.gd`, run
+  the same way. Afterwards delete `career.json` and `region.save` from
+  Godot's user data folder (`~/.local/share/godot/app_userdata/RPG
+  World/`), or the next run starts from that save.
+- **CI** (`.github/workflows`) runs the unit tests and the smokes on
+  every push. The region smoke's "set down at Spaarnhem" check has failed
+  twice on CI and never locally. Its message now says why (riding,
+  metres off the stop, place). If it fails again, read that before
+  changing anything.
+- **Screenshots:** `xvfb-run -a godot --path . -s tools/region_shot.gd --
+  out x z yaw pitch arm [x z yaw pitch arm ...]`, with `NOHUD=1` to hide
+  the HUD. It writes `out_0.png`, `out_1.png`, and so on.
+  - Yaw 0 puts the camera south of the point looking north; 180 puts it
+    north looking south.
+  - Pitch -89 with arm 330 gives a top-down view of about 600 m.
+  - Each shot takes minutes on a CPU-only machine.
+- **Models:** `blender -b -P tools/region_kit/build.py -- name ...`
+  writes `assets/region/name.glb`. The game reads the .glb files at run
+  time, so they need no import step. Every kit model also needs:
+  - a far-view stand-in in `RegionModels.stand_in`;
+  - a footprint in `RegionModels.SIZES` (used for collision and by the
+    tests);
+  - a draw distance in `RegionProps.RANGE`.
+- **Throwaway debug scripts:** `extends SceneTree`, then
+  `RegionLayout.load_file()`, `L.generate()`, `RegionGround.new(L)` (which
+  builds the sites too). Delete them afterwards.
+
+### How the region is built
+
+1. **`RegionLayout`** draws the plan: a 16 m cover grid plus lines for
+   waters, roads, settlements, town plans, canals and streets.
+2. **`RegionSites`** places every building and tree as a site dict.
+3. **`RegionGround`** builds the 1 m ground from the lines and adds
+   bridges and sluices where lines cross.
+4. **`RegionProps`** draws the sites as multimeshes.
+
+### Gotchas
+
+- **Changing the layout ripples.** `shore_y` and the Amel's mouth feed
+  the whole river, and the sites share one random number generator.
+  Change either and towns, locks and test sample points far away move.
+  The harbour work hit this: a lock 4 km south broke. Keep fixed what
+  others depend on, such as the Amel's mouth (see `shore_y`).
+- **Town buildings must not overlap.** The test turns every footprint
+  into a rotated rectangle and checks it against its neighbours. New
+  kinds of town building need a `SIZES` entry and must go through
+  `RegionSites._take` / `_cuts`.
+- **Barges, carts and their stops.** Moored ships and the palisade keep
+  out of the barge's lane (`RegionLayout.BARGE_OFF`). Tests check that no
+  stop is inside a building and that nothing blocks a route.
+
+## Next, in order
+
+Each item says where to work and what test proves it.
+
+1. **Fill the open band behind Zijlmonde's waterfront.** There's bare
+   grass between the row along the sea dike and the ends of the canal
+   ring. In Amsterdam a street ran there, parallel to the front (the
+   Haarlemmerdijk line).
+   - **Code:** in `RegionLayout._towns` / `_town_core`, add a town street
+     offset inland from the "Binnenzee dike" inside the Zijlmonde
+     polygon. Pass it to `RegionSites._town_blocks` as a line (like the
+     core streets), with houses on both sides and gardens to the middle
+     of the block.
+   - **Test:** most of a ground sample in that band is covered by
+     buildings or gardens, with no new overlaps.
+2. **Pave the sea dike inside the town.** The Zeedijk was a street.
+   - **Code:** in `RegionGround`, inside a town polygon, give F_DIKE the
+     paved ground (TOWN) instead of grass.
+   - **Test:** a sample on the dike's crest in Zijlmonde is paved.
+3. **Drainage mills at a sourced density.** Polder mills come from
+   `RegionLayout` (`mills.append`, around line 432: Wijde ring only) and
+   are placed by `RegionSites._mills`.
+   - **Research first.** No reliable count of mills per area has been
+     found yet. A popular claim of over 1000 mills in Holland is
+     unverified. Try the Dutch mill database (De Hollandsche Molen,
+     molendatabase.nl) and the literature on polder drainage.
+   - **If there's a sourced figure,** e.g. the area one mill could drain,
+     place mills per polder or peat district along its outlet water,
+     with the source in a comment. If not, pick a game value and say so
+     in `lookdev/README.md`.
+   - **Test:** mill counts per district, each mill on a dike or ditch
+     outlet, none in a town.
+4. **Spaarnhem's plan.** It's a stylised ring town. Haarlem, its
+   model, ran long along the Spaarne, with the Grote Markt and its
+   church off the river. Do the same as Zijlmonde's old core (lines
+   parallel to the river, `_town_core`).
+5. **Liveliness**, after accuracy:
+   - people on streets and quays (a "person" model exists:
+     `RegionModels`, `region_world.gd`);
+   - boats on the canals;
+   - cattle in the meadows;
+   - ships riding at their moorings.
+
+   Keep it within the performance budget: the region smoke prints build
+   times, and the walkable chunks stream in.
+6. **The countryside, from the earlier review:**
+   - an empty opening view at spawn;
+   - the great river (the Breede) runs dead straight;
+   - Middelwijde's houses are scattered with no street plan;
+   - Lechtveen and Lechtsluis share one layout and look cloned.
+
+## Done recently, for context
+
+- Towns in blocks: terraces, walled gardens, quays, corner houses.
+- Zijlmonde's old core runs along the Amel inside the canal ring, with
+  burgwallen and churches.
+- The port: warehouses, the weigh house, hofjes, a palisade and fluyts,
+  and the straightened front.
+
+The lookdev README has each step's renders and sources.
