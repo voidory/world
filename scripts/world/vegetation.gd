@@ -40,6 +40,8 @@ const DENSITY := {
 @export var tufts := false
 ## Reed clumps along the water's edge (spots per chunk; 0 for none).
 @export var reeds_per_chunk := 0
+## Small flower clumps (daisies, buttercups) in the grass, per chunk.
+@export var flowers_per_chunk := 0
 ## A material for tufts and reeds (the region's look shader); default plain.
 @export var plant_material: Material
 
@@ -51,6 +53,7 @@ var _grass_mesh: Mesh
 var _trunk_mesh: Mesh
 var _canopy_mesh: Mesh
 var _reed_mesh: Mesh
+var _flower_mesh: Mesh
 
 
 func _ready() -> void:
@@ -134,11 +137,18 @@ func update_chunk(coord: Vector2i) -> void:
 		var t = _place_reed(p)
 		if t != null:
 			reeds.append(t)
-	_placed[coord] = {"grass": grass, "trees": trees, "reeds": reeds}
+	var flowers: Array[Transform3D] = []
+	for p: Vector4 in cand.get("flowers", []):
+		var t = _place(p, grass_min_normal_y, 0)
+		if t != null:
+			flowers.append(t)
+	_placed[coord] = {"grass": grass, "trees": trees, "reeds": reeds, "flowers": flowers}
 
 	_fill(nodes.grass, grass)
 	if nodes.has("reeds"):
 		_fill(nodes.reeds, reeds)
+	if nodes.has("flowers"):
+		_fill(nodes.flowers, flowers)
 	_fill(nodes.trunk, trees)
 	_fill(nodes.canopy, trees)
 	_rebuild_trunk_collision(nodes.body, trees)
@@ -198,7 +208,10 @@ func _scatter(coord: Vector2i) -> Dictionary:
 	var reeds: Array[Vector4] = []
 	for i in reeds_per_chunk:
 		reeds.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.25), r.position.y + rng.randf() * r.size.y, rng.randf()))
-	return {"grass": grass, "trees": trees, "reeds": reeds}
+	var flowers: Array[Vector4] = []
+	for i in flowers_per_chunk:
+		flowers.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.3), r.position.y + rng.randf() * r.size.y, rng.randf()))
+	return {"grass": grass, "trees": trees, "reeds": reeds, "flowers": flowers}
 
 
 func _make_chunk_nodes(coord: Vector2i) -> Dictionary:
@@ -218,6 +231,9 @@ func _make_chunk_nodes(coord: Vector2i) -> Dictionary:
 	if reeds_per_chunk > 0:
 		nodes["reeds"] = _mmi(holder, _reed_mesh, true)
 		(nodes.reeds as MultiMeshInstance3D).visibility_range_end = 220.0
+	if flowers_per_chunk > 0:
+		nodes["flowers"] = _mmi(holder, _flower_mesh, false)
+		(nodes.flowers as MultiMeshInstance3D).visibility_range_end = 35.0
 	var body := StaticBody3D.new()
 	body.add_to_group("vegetation")
 	holder.add_child(body)
@@ -263,6 +279,7 @@ func _make_meshes() -> void:
 	grass.material = _mat(Color(0.36, 0.6, 0.27))
 	_grass_mesh = _offset(grass, 0.25) if not tufts else _tuft_mesh()
 	_reed_mesh = _reed_clump()
+	_flower_mesh = _flower_clump()
 
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = trunk_radius * 0.7
@@ -334,10 +351,47 @@ func _reed_clump() -> ArrayMesh:
 			var plume := Color(0.36, 0.28, 0.22)
 			var p0 := top - Vector3(0, 0.05, 0)
 			var p1 := top + lean.normalized() * 0.05 + Vector3(0, 0.22, 0)
-			var pw := w * 0.9
+			var pw := w * 0.4
 			for v: Vector3 in [p0 - pw, p0 + pw, p1, p0 + pw, p0 - pw, p1]:
 				st.set_color(plume)
 				st.add_vertex(v)
+	var m := st.commit()
+	m.surface_set_material(0, _plant_mat())
+	return m
+
+
+## A few flower heads on short stems: white daisies and yellow buttercups,
+## each head a small cross of two quads facing up and out.
+func _flower_clump() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	for k in 11:
+		var a := rng.randf() * TAU
+		var r0 := rng.randf() * 0.22
+		var top := Vector3(cos(a) * r0, rng.randf_range(0.08, 0.18), sin(a) * r0)
+		var yellow := k % 4 == 0
+		var col := Color(0.93, 0.92, 0.86) if not yellow else Color(0.93, 0.78, 0.2)
+		var ln := 0.026 if not yellow else 0.018
+		var wd := 0.007
+		st.set_normal(Vector3.UP)
+		var stem := Vector3(0.005, 0, 0)
+		for v in [top - Vector3(0, top.y, 0) - stem, top - Vector3(0, top.y, 0) + stem, top]:
+			st.set_color(Color(0.35, 0.5, 0.25))
+			st.add_vertex(v)
+		# Petals: two thin crossed strips, a small star from above.
+		var r := rng.randf() * PI
+		for arm in [Vector3(cos(r), 0, sin(r)), Vector3(-sin(r), 0, cos(r))]:
+			var side := Vector3(-arm.z, 0, arm.x) * wd
+			var q := [top - arm * ln - side, top + arm * ln - side, top + arm * ln + side, top - arm * ln + side]
+			for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
+				st.set_color(col)
+				st.add_vertex(q[idx])
+		var eye := Color(0.9, 0.7, 0.15) if not yellow else col
+		for v in [top + Vector3(-0.006, 0.002, -0.006), top + Vector3(0.006, 0.002, -0.006), top + Vector3(0.0, 0.002, 0.008)]:
+			st.set_color(eye)
+			st.add_vertex(v)
 	var m := st.commit()
 	m.surface_set_material(0, _plant_mat())
 	return m

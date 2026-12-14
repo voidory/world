@@ -749,6 +749,12 @@ func ground_colour(ground: int, _h: float, x := 0.0, z := 0.0) -> Color:
 		c = c.lightened(maxf(t, 0.0) * 0.12).darkened(maxf(-t, 0.0) * 0.1)
 	if ground in [Cover.PEAT, Cover.DRAINED, Cover.CLAY, Cover.BASIN, Cover.FLOODPLAIN]:
 		c = parcel_tint(c, x, z)
+	# The alpha tells the ground shader the surface: paved (town streets
+	# and quays), bare (roads, tracks, yards) or growing.
+	if ground == Cover.TOWN or ground == QUAY:
+		c.a = 0.5
+	elif ground == ROAD or ground == TRACK or ground == YARD:
+		c.a = 0.75
 	return c
 
 

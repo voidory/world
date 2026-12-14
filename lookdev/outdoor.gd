@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders the region in one look (RegionLook.STYLES), from three fixed
 ## views, for comparing looks side by side (needs a display):
-## LOOK=<style> godot --path . -s lookdev/outdoor.gd -- <out_prefix>
+## LOOK=<style> [VIEWS=0,3] godot --path . -s lookdev/outdoor.gd -- <out_prefix>
 ## Views: a long-house farm across its ditches; the polder from higher up;
 ## the street in Ameldorp. The HUD is hidden.
 func _initialize() -> void:
@@ -20,6 +20,31 @@ func _look(main: Node3D, cam: Vector2, at: Vector2, pitch: float, arm: float) ->
 	player.spring_arm.spring_length = arm
 	for i in 100:
 		await process_frame
+
+
+## A street in Zijlmonde: standing in front of the town house nearest the
+## town hall, looking along its row.
+func _town_house(main: Node3D) -> Dictionary:
+	var th: Dictionary = main.town_hall
+	var best := {}
+	var bd := INF
+	for st: Dictionary in main.ground.sites.list:
+		if st["kind"] == "house" and st.has("town"):
+			var d := (st["pos"] as Vector2).distance_to(th["pos"])
+			if d > 40.0 and d < bd:
+				bd = d
+				best = st
+	return best
+
+
+func _town_cam(main: Node3D) -> Vector2:
+	var h := _town_house(main)
+	return (h["pos"] as Vector2) + (h["dir"] as Vector2) * 9.0
+
+
+func _town_at(main: Node3D) -> Vector2:
+	var h := _town_house(main)
+	return (h["pos"] as Vector2) + (h["dir"] as Vector2) * 7.0 + (h["dir"] as Vector2).orthogonal() * 30.0
 
 
 func _run() -> void:
@@ -47,8 +72,14 @@ func _run() -> void:
 	var views := [
 		[near_cam, fp, -7.0, 6.0],
 		[fp + fd * 70.0 - fd.orthogonal() * 60.0, fp, -24.0, 40.0],
-		[(inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 9.0 + (inn["dir"] as Vector2).orthogonal() * 30.0, (inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 6.0 - (inn["dir"] as Vector2).orthogonal() * 20.0, -6.0, 5.0]]
+		[(inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 9.0 + (inn["dir"] as Vector2).orthogonal() * 30.0, (inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 6.0 - (inn["dir"] as Vector2).orthogonal() * 20.0, -6.0, 5.0],
+		[fp + fd * 19.0 + fd.orthogonal() * 7.0, fp + fd * 10.0, -4.0, 4.0],
+		[(inn["pos"] as Vector2) + (inn["dir"] as Vector2) * 12.0 + (inn["dir"] as Vector2).orthogonal() * 4.0, inn["pos"], -3.0, 4.0],
+		[_town_cam(main), _town_at(main), -5.0, 5.0]]
+	var only := OS.get_environment("VIEWS")
 	for i in views.size():
+		if only != "" and not str(i) in only.split(","):
+			continue
 		var v: Array = views[i]
 		await _look(main, v[0], v[1], v[2], v[3])
 		root.get_texture().get_image().save_png("%s_%d.png" % [out, i])

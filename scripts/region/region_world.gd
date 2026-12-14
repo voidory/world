@@ -13,7 +13,7 @@ extends Node3D
 
 ## The career, for its purse (saved with it).
 ## The look (RegionLook.STYLES); the LOOK environment variable overrides it.
-@export var look := "flat"
+@export var look := "painterly"
 var career: Career
 ## Whether to pick up the last region save on start.
 @export var autoload := true

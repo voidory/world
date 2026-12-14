@@ -1,69 +1,121 @@
 shader_type spatial;
 render_mode cull_back;
-// The region's buildings, trees and pieces (vertex-coloured): in the toy and
-// painterly looks, a faint mottle so a painted wall or a thatched roof isn't
-// one flat colour.
+// The region's buildings, trees and pieces. Colour from the vertices (sRGB);
+// the alpha is the surface kind in eighths (tools/region_kit/kit.py): 8 plain,
+// 7 dressed stone, 6 brick, 5 roof tiles, 4 thatch, 3 leaded glass, 2 boards.
+// In the toy and painterly looks each kind gets its detail drawn in world
+// space (fading where it would shimmer), and walls get damp and grime low
+// down and rain streaks.
 #include "res://assets/shaders/look_noise.gdshaderinc"
 #include "res://assets/shaders/look_light.gdshaderinc"
 
 varying vec3 wpos;
+varying vec3 wnrm;
+varying float ly;
 
 float aband_(float x, float lo, float hi, float w) {
 	w = max(w, 1e-4);
 	return clamp((x - lo) / w + 0.5, 0.0, 1.0) * clamp((hi - x) / w + 0.5, 0.0, 1.0);
 }
-varying vec3 wnrm;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	ly = VERTEX.y;
 }
 
 void fragment() {
 	vec3 c = lk_srgb(COLOR.rgb);
+	float rough = 0.85;
+	float spec = 0.3;
 	if (look_style != 0) {
+		int kind = int(round(COLOR.a * 8.0));
 		vec3 n = abs(wnrm);
+		bool wall = n.y < 0.7;
 		vec2 uv = n.y > max(n.x, n.z) ? wpos.xz : (n.x > n.z ? wpos.zy : wpos.xy);
 		float fw = length(fwidth(uv));
-		float m = lk_fbm(uv * 1.7) - 0.5;
-		c *= 1.0 + m * 0.2 * (1.0 - smoothstep(0.1, 0.6, fw));
-		float kind = COLOR.a;
 		float near = 1.0 - smoothstep(0.02, 0.06, fw);
-		if (kind > 0.6 && kind < 0.9 && n.y < 0.7) {
-			// Brick: 0.21 x 0.07 m in running bond, lime mortar, each brick a
-			// shade of its own.
+		float mid = 1.0 - smoothstep(0.1, 0.6, fw);
+		c *= 1.0 + (lk_fbm(uv * 1.7) - 0.5) * 0.2 * mid;
+		// Down the slope, for roofs: strands and tile courses follow it.
+		vec2 down = length(wnrm.xz) > 0.01 ? normalize(wnrm.xz) : vec2(1.0, 0.0);
+		float across = dot(wpos.xz, vec2(-down.y, down.x));
+		float along = dot(wpos.xz, down) + wpos.y * 1.2;
+		if (kind == 6 && wall) {
+			// Brick, 0.21 x 0.07 m in running bond, lime mortar; each brick a
+			// shade of its own, some overburnt dark, weathered in patches.
 			vec2 b = vec2(uv.x / 0.23, uv.y / 0.075);
 			float row = floor(b.y);
 			b.x += mod(row, 2.0) * 0.5;
 			vec2 f = fract(b);
 			float mortar = 1.0 - aband_(f.x, 0.06, 1.0, fwidth(b.x)) * aband_(f.y, 0.12, 1.0, fwidth(b.y));
-			float tone = lk_hash(floor(b) + 3.0) - 0.5;
-			vec3 brick = c * (1.0 + tone * 0.22);
-			c = mix(c, mix(brick, vec3(0.55, 0.52, 0.46), mortar * 0.75), near);
-		} else if (kind > 0.4 && kind < 0.6) {
-			// Thatch: reed strands running down the slope, darker in streaks
-			// and weathered in patches.
-			vec2 down = length(wnrm.xz) > 0.01 ? normalize(wnrm.xz) : vec2(1.0, 0.0);
-			float across = dot(wpos.xz, vec2(-down.y, down.x));
-			float along = dot(wpos.xz, down) + wpos.y;
+			float hb = lk_hash(floor(b) + 3.0);
+			vec3 brick = c * (1.0 + (hb - 0.5) * 0.25) * (hb > 0.93 ? 0.6 : 1.0);
+			c = mix(c, mix(brick, vec3(0.5, 0.47, 0.42), mortar * 0.7), near);
+			float weather = smoothstep(0.5, 0.8, lk_fbm(uv * 0.5 + 7.0));
+			c = mix(c, c * vec3(0.85, 0.82, 0.8) + vec3(0.03), weather * 0.5 * mid);
+		} else if (kind == 7 && wall) {
+			// Dressed stone in courses, fine joints.
+			vec2 b = vec2(uv.x / 0.6, uv.y / 0.3);
+			b.x += mod(floor(b.y), 2.0) * 0.5;
+			vec2 f = fract(b);
+			float joint = 1.0 - aband_(f.x, 0.02, 1.0, fwidth(b.x)) * aband_(f.y, 0.04, 1.0, fwidth(b.y));
+			c *= (1.0 + (lk_hash(floor(b)) - 0.5) * 0.08) * mix(1.0, 0.8, joint * near);
+		} else if (kind == 5) {
+			// Pantiles: courses down the slope, each tile's S-curve a
+			// light ridge and a dark trough, tiles of slightly different
+			// firing, the lower courses darker with lichen.
+			float t = across / 0.21;
+			float k2 = along / 0.32;
+			float wave = sin(t * 6.2832);
+			float lap = smoothstep(0.0, 0.18, fract(k2));
+			float ht = lk_hash(vec2(floor(t), floor(k2)));
+			vec3 tile = c * (1.0 + wave * 0.16 * near) * mix(0.7, 1.0, lap * near + (1.0 - near)) * (1.0 + (ht - 0.5) * 0.18 * mid);
+			float lichen = smoothstep(0.55, 0.8, lk_fbm(wpos.xz * 0.6 + 3.0));
+			c = mix(tile, tile * vec3(0.75, 0.8, 0.65), lichen * 0.5);
+			rough = 0.55;
+			spec = 0.4;
+		} else if (kind == 4) {
+			// Thatch: reed strands down the slope, darker in streaks,
+			// greyed and mossy in patches.
 			float strand = lk_noise(vec2(across * 28.0, along * 1.2));
-			float near_t = 1.0 - smoothstep(0.01, 0.05, fw);
-			c *= 1.0 + (strand - 0.5) * 0.35 * near_t;
+			c *= 1.0 + (strand - 0.5) * 0.35 * (1.0 - smoothstep(0.01, 0.05, fw));
 			float weather = smoothstep(0.45, 0.75, lk_fbm(wpos.xz * 0.35 + wpos.y));
 			c = mix(c, c * vec3(0.72, 0.74, 0.7), weather * 0.6);
-		} else if (kind > 0.15 && kind < 0.4 && n.y < 0.7) {
-			// Boards: lapped horizontally, 22 cm, a shadow under each lap.
+			float moss = smoothstep(0.6, 0.85, lk_fbm(wpos.xz * 0.5 + 11.0));
+			c = mix(c, vec3(0.13, 0.17, 0.07), moss * 0.55);
+			rough = 0.95;
+			spec = 0.1;
+		} else if (kind == 3) {
+			// Leaded glass: small panes, a slight tint per pane; smooth, so
+			// it takes the sky.
+			vec2 b = uv / vec2(0.14, 0.18);
+			vec2 f = fract(b);
+			float lead = 1.0 - aband_(f.x, 0.07, 0.93, fwidth(b.x)) * aband_(f.y, 0.06, 0.94, fwidth(b.y));
+			c = mix(c * (0.9 + lk_hash(floor(b)) * 0.3), vec3(0.04), lead * near);
+			rough = mix(0.04, 0.6, lead * near);
+			spec = 0.9;
+		} else if (kind == 2 && wall) {
+			// Boards, lapped, 22 cm; a shadow under each lap.
 			float v = uv.y / 0.22;
 			float lap = smoothstep(0.0, 0.12, fract(v));
 			float grain = lk_noise(vec2(uv.x * 2.0, v * 8.0)) - 0.5;
 			c *= mix(1.0, mix(0.6, 1.0, lap) * (1.0 + grain * 0.15), near);
 		}
-	}
-	if (look_style == 2) {
-		float l = dot(c, vec3(0.3, 0.55, 0.15));
-		c = mix(c, l * vec3(1.05, 0.97, 0.82), 0.3) * 0.8;
+		if (wall && kind != 3) {
+			// Damp and splashed dirt low on the walls, a ragged line.
+			float edge = 0.55 + 0.35 * lk_noise(vec2(uv.x * 1.3, 2.0));
+			c *= mix(0.7, 1.0, smoothstep(0.05, edge, ly));
+			// Rain streaks down from sills and eaves.
+			float streak = smoothstep(0.62, 0.9, lk_noise(vec2(uv.x * 4.0, ly * 0.25)));
+			c *= 1.0 - streak * 0.12 * mid;
+		}
+		if (look_style == 2) {
+			float l = dot(c, vec3(0.3, 0.55, 0.15));
+			c = mix(c, l * vec3(1.05, 0.97, 0.82), 0.3) * 0.8;
+		}
 	}
 	ALBEDO = c;
-	ROUGHNESS = 0.85;
-	SPECULAR = 0.3;
+	ROUGHNESS = rough;
+	SPECULAR = spec;
 }

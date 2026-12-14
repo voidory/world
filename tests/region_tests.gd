@@ -384,7 +384,9 @@ func _gardens(L: RegionLayout, g: RegionGround) -> void:
 
 ## The region's Blender kit (tools/region_kit): the long house is used in
 ## place of its stand-in, fits the stand-in's footprint, faces the same way,
-## and carries its colours (sRGB) and surface kinds in the vertex colours.
+## and carries its colours (sRGB) and surface kinds (eighths) in the vertex
+## colours; the three house fronts fit the house's footprint; past
+## KIT_RANGE the stand-ins are drawn instead.
 func _kit() -> void:
 	print("region kit")
 	var m := RegionModels.mesh("langhuis")
@@ -393,15 +395,30 @@ func _kit() -> void:
 	var cols: PackedColorArray = m.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var kinds := {}
 	for c in cols:
-		kinds[snappedf(c.a, 0.25)] = true
-	r.check(FileAccess.file_exists(RegionModels.KIT_DIR + "langhuis.glb") and absf(box.size.x - size.x) < 2.0 and absf(box.size.z - size.z) < 1.5
-		and box.position.y > -0.01 and kinds.size() == 4,
-		"the long house comes from the kit, %.1f x %.1f m, with brick, thatch, boards and plain surfaces" % [box.size.x, box.size.z])
-	# The door end (the brick front, with its step) is towards -Z, as the
-	# stand-in's.
+		kinds[roundi(c.a * 8.0)] = true
+	var verts0: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var roof := AABB()
+	var first := true
+	for i in verts0.size():
+		if roundi(cols[i].a * 8.0) == 4:
+			roof = AABB(verts0[i], Vector3.ZERO) if first else roof.expand(verts0[i])
+			first = false
+	r.check(RegionModels.has_kit("langhuis") and absf(roof.size.x - size.x) < 2.5 and absf(roof.size.z - size.z) < 2.0
+		and box.position.y > -0.01 and kinds.has(8) and kinds.has(6) and kinds.has(4) and kinds.has(2) and kinds.has(3),
+		"the long house comes from the kit, its roof %.1f x %.1f m, with brick, thatch, boards, glass and plain surfaces" % [roof.size.x, roof.size.z])
+	r.check(box.size.x < size.x + 2.0 * RegionSites.YARD and box.size.z < size.z + 2.0 * RegionSites.YARD,
+		"its yard things (bench, pump, milk rack, woodpile, fence) stay on the raised yard (%.1f x %.1f m)" % [box.size.x, box.size.z])
+	# The door end (the brick front) is towards -Z, as the stand-in's.
 	var front_z := INF
 	var verts: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for i in verts.size():
-		if snappedf(cols[i].a, 0.25) == 0.75 and verts[i].y > 1.0:
+		if roundi(cols[i].a * 8.0) == 6 and verts[i].y > 1.0:
 			front_z = minf(front_z, verts[i].z)
 	r.check(front_z < -size.z * 0.45, "its brick front faces -Z, like the stand-in's (%.1f)" % front_z)
+	var hs: Vector3 = RegionModels.SIZES["house"]
+	var fits := true
+	for v in ["house_a", "house_b", "house_c"]:
+		var hb := RegionModels.mesh(v).get_aabb()
+		fits = fits and RegionModels.has_kit(v) and absf(hb.size.x - hs.x) < 1.0 and absf(hb.size.z - hs.z) < 1.5
+	r.check(fits and RegionModels.stand_in("house_b") == RegionModels.stand_in("house"),
+		"three house fronts from the kit fit the house's footprint, and share one stand-in for distance")

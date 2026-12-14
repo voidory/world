@@ -15,6 +15,10 @@ extends Node3D
 
 const CELL := 128.0
 const BLOCK := 512.0
+## Within this distance of a block, kit buildings are drawn; past it, their
+## stand-ins.
+const KIT_RANGE := 600.0
+
 ## How far each kind is drawn (0: always).
 const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
 	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0}
@@ -86,6 +90,14 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		if kind == "canopy":
 			_canopy[key[0]] = mmi
 		_landmarks.add_child(mmi)
+		# A building from the Blender kit is drawn near; past KIT_RANGE its
+		# simple stand-in takes over.
+		if RegionModels.has_kit(key[1]):
+			var far := _multimesh(key[1], groups[key], true)
+			far.visibility_range_begin = KIT_RANGE
+			far.visibility_range_end = RANGE.get(kind, 0.0)
+			mmi.visibility_range_end = KIT_RANGE
+			_landmarks.add_child(far)
 
 
 ## Adds a transform to its block's (or, for canopy, its cell's) group.
@@ -151,10 +163,10 @@ static func _hash(x: int, y: int) -> float:
 	return float(h % 100003) / 100003.0
 
 
-func _multimesh(kind: String, xfs: Array) -> MultiMeshInstance3D:
+func _multimesh(kind: String, xfs: Array, stand_in := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = RegionModels.mesh(kind)
+	mm.mesh = RegionModels.stand_in(kind) if stand_in else RegionModels.mesh(kind)
 	mm.instance_count = xfs.size()
 	for j in xfs.size():
 		mm.set_instance_transform(j, xfs[j])
@@ -170,6 +182,14 @@ static func cell_of(p: Vector2) -> Vector2i:
 
 
 func _mesh_kind(s: Dictionary) -> String:
+	if s["kind"] == "house":
+		# Three fronts: stepped and neck gables in town, a wooden house too
+		# in the villages. Picked by place, so always the same.
+		var p: Vector2 = s["pos"]
+		var hh := _hash(int(p.x), int(p.y))
+		if s.has("town"):
+			return "house_a" if hh < 0.55 else "house_b"
+		return "house_a" if hh < 0.4 else ("house_b" if hh < 0.65 else "house_c")
 	return "mill_body" if s["kind"] == "mill" else String(s["kind"])
 
 

@@ -72,7 +72,8 @@ terrain = NodePath("../Terrain")
 min_height = -20.0
 tufts = true
 grass_per_chunk = 500
-reeds_per_chunk = 900
+reeds_per_chunk = 500
+flowers_per_chunk = 220
 plant_material = SubResource("plant_mat")
 
 [node name="Props" type="Node3D" parent="." node_paths=PackedStringArray("focus")]

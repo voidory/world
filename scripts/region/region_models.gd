@@ -87,9 +87,23 @@ static func material() -> Material:
 ## The mesh for a kind (a farm type, "mill_body", "sails", "house",
 ## "church", "gate", "tower", "bridge", "sluice", "willow").
 static func mesh(kind: String) -> ArrayMesh:
-	if not _cache.has(kind) and FileAccess.file_exists(KIT_DIR + kind + ".glb"):
+	if not _cache.has(kind) and has_kit(kind):
 		_cache[kind] = _kit_mesh(kind)
-	if not _cache.has(kind):
+	return stand_in(kind) if not _cache.has(kind) else _cache[kind]
+
+
+## Whether a kind has a model in the Blender kit.
+static func has_kit(kind: String) -> bool:
+	return FileAccess.file_exists(KIT_DIR + kind + ".glb")
+
+
+## The simple mesh built here for a kind: its whole look where there's no
+## kit model, its distant look where there is. House variants share one.
+static func stand_in(kind: String) -> ArrayMesh:
+	if kind.begins_with("house_"):
+		kind = "house"
+	var key := "~" + kind
+	if not _cache.has(key):
 		var b := _Builder.new()
 		match kind:
 			"langhuis":
@@ -164,8 +178,8 @@ static func mesh(kind: String) -> ArrayMesh:
 				_person(b)
 			_:
 				b.box(Vector3(0, 1, 0), Vector3(2, 2, 2), Color.MAGENTA)
-		_cache[kind] = b.commit()
-	return _cache[kind]
+		_cache[key] = b.commit()
+	return _cache[key]
 
 
 # -- farms ------------------------------------------------------------------------------------

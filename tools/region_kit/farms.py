@@ -95,4 +95,50 @@ def langhuis(m):
     m.box((-0.46, cy - 0.46, ridge + 1.6), (0.46, cy + 0.46, ridge + 1.72), "stone", 0.02)
 
 
+    _yard(m, hw, hl)
+
+
+def _yard(m, hw, hl):
+    """What stands about a dairy farm's front: a bench by the door, the
+    pump and its trough, the milk rack with its churns upside down to air,
+    firewood stacked against the byre, a post-and-rail fence to the road.
+    My reading of farmyard paintings in general; the milk rack (melkrek)
+    is a Holland dairy farm's mark."""
+    # Bench under the window left of the door.
+    m.box((-3.3, hl + 0.05, 0.42), (-2.0, hl + 0.45, 0.5), "wood", 0.02)
+    for x in (-3.2, -2.1):
+        m.box((x - 0.04, hl + 0.1, 0.0), (x + 0.04, hl + 0.4, 0.42), "wood", 0.01)
+    # Pump: a post with a spout and a handle, a stone trough under it.
+    px, py = 4.2, hl + 2.6
+    m.box((px - 0.14, py - 0.14, 0.0), (px + 0.14, py + 0.14, 1.5), "green_plain", 0.02)
+    m.box((px - 0.18, py - 0.18, 1.5), (px + 0.18, py + 0.18, 1.6), "green_plain", 0.02)
+    m.beam((px, py + 0.1, 1.05), (px, py + 0.5, 0.95), 0.07, 0.07, "iron")
+    m.beam((px, py - 0.1, 1.3), (px, py - 0.75, 1.55), 0.05, 0.05, "iron")
+    m.box((px - 0.4, py + 0.3, 0.0), (px + 0.4, py + 0.85, 0.45), "stone", 0.03)
+    # Milk rack beside the house with four churns hung upside down.
+    rx, ry = -hw - 2.2, hl - 3.0
+    for y in (ry - 1.0, ry + 1.0):
+        m.box((rx - 0.06, y - 0.06, 0.0), (rx + 0.06, y + 0.06, 1.5), "wood", 0.01)
+    m.box((rx - 0.05, ry - 1.1, 1.2), (rx + 0.05, ry + 1.1, 1.28), "wood", 0.0)
+    m.box((rx - 0.05, ry - 1.1, 0.5), (rx + 0.05, ry + 1.1, 0.58), "wood", 0.0)
+    for k in range(4):
+        y = ry - 0.75 + k * 0.5
+        m.box((rx - 0.4, y - 0.17, 0.6), (rx - 0.06, y + 0.17, 1.2), "copper", 0.08, 2)
+    # Firewood against the byre's side.
+    for row in range(4):
+        for k in range(10):
+            y = -hl + 15.0 + k * 0.3 + (0.15 if row % 2 else 0.0)
+            z = 0.47 + row * 0.27
+            m.box((hw + 0.05, y - 0.14, z), (hw + 0.75, y + 0.14, z + 0.27), "logs", 0.07, 1)
+    # Post-and-rail fence along the road side, open at the path.
+    fy = hl + 5.0
+    for a, b in ((-7.5, -1.3), (1.3, 7.5)):
+        n = 4
+        for k in range(n):
+            x = a + (b - a) * k / (n - 1)
+            m.box((x - 0.07, fy - 0.07, 0.0), (x + 0.07, fy + 0.07, 1.15), "wood", 0.015)
+        for z in (0.55, 0.95):
+            m.box((a, fy - 0.03, z), (b, fy + 0.03, z + 0.09), "wood", 0.01)
+
+
 MODELS = {"langhuis": langhuis}

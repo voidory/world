@@ -88,3 +88,38 @@ The shaders (`assets/shaders/ground`, `water`, `models`, `sky`, and the shared
 `look_light` include) branch on the global `look_style`, so one set of shaders
 serves all three. Rendered on a software renderer (lavapipe): SSIL, SSR and
 shadows may differ on a GPU.
+
+### Chosen: painterly, with detail
+
+The painterly look is the region's default (`RegionWorld.look`). What made
+the biggest difference in all three looks was detail, so that came next:
+
+- **Surface kinds** in the vertex alpha, in eighths (`tools/region_kit/kit.py`):
+  plain, dressed stone, brick, roof tiles, thatch, leaded glass, boards. The
+  models shader draws each in world space and fades it where it would
+  shimmer: brick in running bond with lime joints, each brick its own shade,
+  some overburnt; pantiles with their S-curve and courses, lichen low down;
+  thatch strands down the slope, greyed and mossy in patches; small leaded
+  panes that take the sky; lapped boards. Walls get damp and splashed dirt
+  low down and rain streaks.
+- **Ground surfaces** in the terrain's vertex alpha (`RegionGround.ground_colour`):
+  town streets and quays paved in brick pavers, roads, tracks and yards
+  pebbly with wet patches, meadows with small dark leaves and browner
+  patches.
+- **Kit houses**: three fronts on one body (`tools/region_kit/houses.py`): a
+  stepped gable with white stone bands (speklagen), a neck gable with claw
+  pieces and a pediment, and a boarded wooden village house; hoisting beams,
+  stoops, shutters below and leaded lights above. Towns use the first two,
+  villages all three, picked by place.
+- **The farmyard**: a bench by the door, the pump and trough, a milk rack
+  with churns, firewood against the byre, a post-and-rail fence.
+- **Flowers** (daisies, buttercups) in the grass; fewer, finer reeds.
+- **Distance**: kit buildings are drawn within 600 m of their 512 m block
+  (`RegionProps.KIT_RANGE`); past that, the old stand-ins.
+
+`painterly_detail.jpg`: the farm across its ditch, the polder, Ameldorp,
+the farm's front, a neck-gabled house in Ameldorp, a street in Zijlmonde.
+Still stand-ins: the town hall, churches, mills, stolps and the other farm
+types, gates and towers. Town houses are stretched up to 1.6 times in
+height for a varied skyline, which stretches their windows too; taller
+variants would be better.

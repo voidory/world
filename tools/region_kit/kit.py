@@ -9,7 +9,9 @@ the footprint, matching RegionModels.SIZES.
 Unlike the furniture, the region's models carry no materials: each part's
 colour (sRGB) goes into the vertex colour, and its alpha names the surface
 for the models shader (assets/shaders/models.gdshader), which draws the
-detail in world space: 1 plain, 0.75 brick courses, 0.5 thatch, 0.25 boards.
+detail in world space. The alpha is a surface kind in eighths: 1 plain,
+7/8 dressed stone, 6/8 brick, 5/8 roof tiles, 4/8 thatch, 3/8 leaded
+glass, 2/8 boards.
 """
 
 import math
@@ -18,7 +20,7 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-PLAIN, BRICK, THATCH, BOARDS = 1.0, 0.75, 0.5, 0.25
+PLAIN, STONE, BRICK, TILES, THATCH, GLASS, BOARDS = 1.0, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25
 
 # name: (sRGB colour, surface)
 SURFACES = {
@@ -29,9 +31,16 @@ SURFACES = {
     "tar": ((0.17, 0.17, 0.16), BOARDS),
     "green": ((0.18, 0.33, 0.25), BOARDS),
     "green_plain": ((0.18, 0.33, 0.25), PLAIN),
+    "brick_buff": ((0.76, 0.63, 0.43), BRICK),
+    "tiles": ((0.62, 0.3, 0.19), TILES),
+    "tiles_blue": ((0.25, 0.28, 0.31), TILES),
     "frame": ((0.9, 0.87, 0.78), PLAIN),
-    "glass": ((0.1, 0.13, 0.16), PLAIN),
-    "stone": ((0.74, 0.71, 0.64), PLAIN),
+    "glass": ((0.1, 0.13, 0.16), GLASS),
+    "stone": ((0.74, 0.71, 0.64), STONE),
+    "stone_trim": ((0.8, 0.77, 0.7), PLAIN),
+    "oxblood": ((0.4, 0.13, 0.1), BOARDS),
+    "copper": ((0.72, 0.46, 0.26), PLAIN),
+    "logs": ((0.5, 0.38, 0.26), PLAIN),
     "iron": ((0.14, 0.14, 0.15), PLAIN),
     "wood": ((0.45, 0.33, 0.22), BOARDS),
 }
