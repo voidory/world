@@ -29,7 +29,9 @@ var _ribbon: MeshInstance3D
 var _confirm_at := -100000
 
 
-func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_garden: RegionGarden, p_career: Career, taken_sites: Array) -> void:
+## taken_sites: sites already spoken for (farmyards for sale); avoid:
+## points to keep clear of (the contacts' doors).
+func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_garden: RegionGarden, p_career: Career, taken_sites: Array, avoid: Array = []) -> void:
 	ground = p_ground
 	terrain = p_terrain
 	garden = p_garden
@@ -48,7 +50,14 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_garden: RegionGard
 		var bd := INF
 		for i in ground.sites.list.size():
 			var s: Dictionary = ground.sites.list[i]
-			if not s["kind"] in def["kinds"] or used.has(i) or _zone(s["pos"]) != zi:
+			if not s["kind"] in def["kinds"] or used.has(i) or _zone(s["pos"]) != zi or s.has("town"):
+				continue
+			var clash := false
+			for a: Vector2 in avoid:
+				clash = clash or a.distance_to(s["pos"]) < 40.0
+			for other: Dictionary in jobs.values():
+				clash = clash or (other["pos"] as Vector2).distance_to(s["pos"]) < 100.0
+			if clash:
 				continue
 			var dd := (s["pos"] as Vector2).distance_to(at)
 			if dd < bd:
@@ -223,11 +232,93 @@ func judge(j: Dictionary) -> Dictionary:
 	if spent > budget:
 		sat -= minf(0.3, 0.5 * (spent / budget - 1.0))
 		lines.append({"goal": "budget", "progress": 0.0, "mark": "no", "text": "And it cost me more than we agreed."})
+	var taste := fashion(j)
+	if not taste.is_empty():
+		sat += float(taste["effect"])
+		if String(taste["line"]) != "":
+			lines.append({"goal": "taste", "progress": float(taste["score"]), "mark": "ok" if float(taste["effect"]) >= 0.0 else "no", "text": taste["line"]})
 	sat = clampf(sat, 0.0, 1.0)
 	var fee := roundf(float(def["fee"]) * (0.3 + 0.7 * sat))
 	var rep := snappedf(float(def["reputation"]) * sat, 0.1) if sat >= 0.4 else -1.0
 	var verdict := "delighted" if sat >= 0.9 else ("content" if sat >= 0.7 else ("let down in places" if sat >= 0.4 else "unhappy"))
-	return {"lines": lines, "satisfaction": sat, "fee": fee, "reputation": rep, "verdict": verdict}
+	return {"lines": lines, "satisfaction": sat, "fee": fee, "reputation": rep, "verdict": verdict, "fashion": taste}
+
+
+## The year a job's client's taste stands at (their district's, as for houses).
+func taste_year(j: Dictionary) -> float:
+	if career == null:
+		return 1663.0
+	return career.district_year(String(j["def"]["client"].get("district", "")))
+
+
+## Which taste features the garden shows now (ids in data "taste").
+func features(j: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var has := {
+		"moat": func(): return terrain != null and _water_round(j) >= 0.5,
+		"avenue": func(): return _in_area(j, "avenue_tree").size() >= 6,
+		"symmetry": func(): return _symmetry(j) >= 0.7,
+		"box_beds": func():
+			var l := 0.0
+			for p in _in_area(j, "low_hedge"):
+				l += float(p["len"])
+			return l >= 20.0,
+		"broderie": func(): return not _in_area(j, "broderie").is_empty(),
+		"pavilion": func(): return not _in_area(j, "pavilion").is_empty(),
+		"statue": func(): return not _in_area(j, "statue").is_empty(),
+		"orchard": func(): return _in_area(j, "fruit_tree").size() >= 6,
+		"hay_barrack": func(): return not _in_area(j, "hay_barrack").is_empty()}
+	for id: String in data.get("taste", {}).get("features", {}):
+		if has.has(id) and (has[id] as Callable).call():
+			out.append(id)
+	return out
+
+
+## How the garden reads to a client who follows fashion: the mean standing of
+## the features shown, at their taste year, moves satisfaction by up to
+## max_effect either way. Empty for a client who doesn't care (a farmer).
+func fashion(j: Dictionary) -> Dictionary:
+	var w := float(j["def"].get("fashion", 0.0))
+	var t: Dictionary = data.get("taste", {})
+	if w <= 0.0 or t.is_empty():
+		return {}
+	var y := taste_year(j)
+	var fs := features(j)
+	if fs.is_empty():
+		return {"year": y, "score": 0.5, "effect": 0.0, "line": "", "features": fs}
+	var sum := 0.0
+	var best := ""
+	var worst := ""
+	for id in fs:
+		var v := Taste.curve(t["features"][id]["points"], y)
+		sum += v
+		if best == "" or v > Taste.curve(t["features"][best]["points"], y):
+			best = id
+		if worst == "" or v < Taste.curve(t["features"][worst]["points"], y):
+			worst = id
+	var score := sum / fs.size()
+	var cap := float(t.get("max_effect", 0.15))
+	var effect := clampf(w * 0.6 * (score - 0.5), -cap, cap)
+	var line := ""
+	var wv := Taste.curve(t["features"][worst]["points"], y)
+	if wv < 0.45 and String(t["features"][worst].get("dated", "")) != "":
+		line = t["features"][worst]["dated"]
+	elif String(t["features"][best].get("praise", "")) != "":
+		line = t["features"][best]["praise"]
+	return {"year": y, "score": score, "effect": effect, "line": line, "features": fs}
+
+
+## The features at their height in a job's taste year, best first, for the
+## job card ("In fashion: ...").
+func in_fashion(j: Dictionary, n := 3) -> Array[String]:
+	var t: Dictionary = data.get("taste", {}).get("features", {})
+	var y := taste_year(j)
+	var ids := t.keys()
+	ids.sort_custom(func(a, b): return Taste.curve(t[a]["points"], y) > Taste.curve(t[b]["points"], y))
+	var out: Array[String] = []
+	for id in ids.slice(0, n):
+		out.append(String(t[id]["name"]))
+	return out
 
 
 ## How far along a goal is, 0..1 (can run over 1).
@@ -240,10 +331,19 @@ func progress(j: Dictionary, g: Dictionary) -> float:
 		"count":
 			return _in_area(j, g["piece"]).size() / float(g["count"])
 		"count_behind":
-			var hl := house_local(j)
-			var hs: Vector3 = j["house"]
-			var n := _in_area(j, g["piece"]).filter(func(p): return local(j, p["pos"]).x < hl.x - hs.z * 0.5).size()
+			var n := _in_area(j, g["piece"]).filter(func(p): return _behind(j, p["pos"])).size()
 			return n / float(g["count"])
+		"count_front":
+			var hl2 := house_local(j)
+			var hs2: Vector3 = j["house"]
+			var n2 := _in_area(j, g["piece"]).filter(func(p): return local(j, p["pos"]).x > hl2.x + hs2.z * 0.5).size()
+			return n2 / float(g["count"])
+		"length_behind":
+			var len2 := 0.0
+			for p in _in_area(j, g["piece"]):
+				if _behind(j, p["pos"]):
+					len2 += float(p["len"])
+			return len2 / float(g["length"])
 		"trees_round":
 			return _trees_round(j, g)
 		"avenue":
@@ -262,6 +362,12 @@ func progress(j: Dictionary, g: Dictionary) -> float:
 		"symmetry":
 			return _symmetry(j) / float(g["share"])
 	return 0.0
+
+
+## Behind the house (further from the front than its back wall).
+func _behind(j: Dictionary, q: Vector2) -> bool:
+	var hs: Vector3 = j["house"]
+	return local(j, q).x < house_local(j).x - hs.z * 0.5
 
 
 func _in_area(j: Dictionary, t: String) -> Array[Dictionary]:

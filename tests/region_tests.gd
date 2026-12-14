@@ -330,8 +330,8 @@ func _gardens(L: RegionLayout, g: RegionGround) -> void:
 	var garden := RegionGarden.new()
 	garden.data = gd
 	var work := RegionWork.new()
-	work.setup(g, null, garden, null, [])
-	var checks := ["raised", "water_round", "count", "count_behind", "trees_round", "avenue", "length_near", "near_water", "symmetry"]
+	work.setup(g, null, garden, null, [], RegionZones.new(L, g.sites).contacts.map(func(c): return c["pos"]))
+	var checks := ["raised", "water_round", "count", "count_behind", "count_front", "length_behind", "trees_round", "avenue", "length_near", "near_water", "symmetry"]
 	var ok: bool = work.jobs.size() == gd["commissions"].size()
 	var sites := {}
 	for id: String in work.jobs:
@@ -353,9 +353,29 @@ func _gardens(L: RegionLayout, g: RegionGround) -> void:
 	r.check(ok, "each commission finds its own house of the asked kind in its zone, and asks no less reputation than the zone (%d)" % work.jobs.size())
 	var c := Career.new()
 	var listed := c.commissions().filter(func(x): return x.get("region", false))
-	var locked := listed.filter(func(x): return x["locked"])
-	r.check(listed.size() == work.jobs.size() and locked.size() == listed.size() - 1 and c.take_commission("buiten_lecht").is_empty()
+	var open_now := listed.filter(func(x): return not x["locked"]).size()
+	r.check(listed.size() == work.jobs.size() and open_now == 3 and c.take_commission("buiten_lecht").is_empty()
 		and c.take_commission("erf_amel").get("kind", "") == "garden",
-		"the board lists the region's work; only the Amel farmer's is open to a newcomer")
+		"the board lists the region's work; three small jobs are open to a newcomer (%d)" % open_now)
+	var tf: Dictionary = gd.get("taste", {}).get("features", {})
+	var tok := not tf.is_empty()
+	for fid: String in tf:
+		for sid: String in tf[fid].get("sources", []):
+			tok = tok and srcs.has(sid)
+	r.check(tok, "every garden taste feature rests on named sources (%d)" % tf.size())
+	var bj: Dictionary = work.jobs["buiten_lecht"]
+	var fj: Dictionary = work.jobs["erf_amel"]
+	garden.place("broderie", work.to_world(bj, Vector2(-30, 25)), 0.0)
+	garden.place("broderie", work.to_world(bj, Vector2(-30, -25)), 0.0)
+	var c2 := Career.new()
+	work.career = c2
+	c2.year = 1663
+	var early := work.fashion(bj)
+	c2.year = 1685
+	var late := work.fashion(bj)
+	work.career = null
+	r.check("broderie" in early.get("features", []) and float(early["effect"]) < 0.0 and float(late["effect"]) > 0.0
+		and work.fashion(fj).is_empty(),
+		"broderie reads as for princes in 1663 (%+.2f) and the latest thing by 1685 (%+.2f); the farmer doesn't care" % [float(early.get("effect", 0)), float(late.get("effect", 0))])
 	garden.free()
 	work.free()

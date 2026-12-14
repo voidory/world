@@ -140,10 +140,15 @@ func _fill_job() -> void:
 	var res := work.judge(j)
 	var lines := ["Budget left %s of %s" % [money(work.budget_left()), money(float(def["budget"]))]]
 	for l: Dictionary in res["lines"]:
-		if l["goal"] == "budget":
+		if l["goal"] == "budget" or l["goal"] == "taste":
 			continue
 		var mark := "✓" if l["mark"] == "ok" else ("!" if l["mark"] == "part" else "·")
 		lines.append("%s %s  %d%%" % [mark, _goal_name(String(l["goal"])), roundi(float(l["progress"]) * 100.0)])
+	var f: Dictionary = res.get("fashion", {})
+	if not f.is_empty():
+		lines.append("In fashion, %d: %s" % [roundi(float(f["year"])), ", ".join(work.in_fashion(j))])
+		var e := float(f["effect"])
+		lines.append("Your garden reads %s" % ("in the latest taste" if e > 0.05 else ("a little behind" if e < -0.02 else "as respectable")) if not (f["features"] as Array).is_empty() else "Nothing yet for the eye of fashion")
 	lines.append("Hand it in at %s's door (E)" % String(def["client"]["name"]).split(" ")[0])
 	_job_lines.text = "\n".join(lines)
 
@@ -152,7 +157,8 @@ func _goal_name(id: String) -> String:
 	return {"raised": "Yard raised", "ditch": "Ditch round", "orchard": "Orchard", "barrack": "Hay barrack",
 		"shelter": "Trees round the yard", "kitchen": "Kitchen beds", "bridge": "Footbridge", "moat": "Water round it",
 		"avenue": "Avenue to the door", "parterre": "Box-edged beds", "pavilion": "Pavilion by the water",
-		"symmetry": "Answers across the middle"}.get(id, id.capitalize())
+		"symmetry": "Answers across the middle", "limes": "Limes along the front", "hedge": "Hedge round it",
+		"willows": "Pollard willows", "gate": "A gate", "path": "Path to the door", "statue": "Statue"}.get(id, id.capitalize())
 
 
 ## What E would do here: a contact to talk to, a barge or cart to take, or

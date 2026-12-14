@@ -330,14 +330,21 @@ The opened zones save with the land.
 
 **Work in the region** (`RegionWork`, `RegionGarden`,
 `data/gardens_1660.json`). Clients out in the country want their yards
-and gardens made. Three so far, fictional people: Dirck Claesz Root, a
-dairy farmer near Ameldorp, wants his yard raised and ditched, an orchard
-and a hay barrack (open from the start); Maritgen Jans wants trees round
-her stolp in the drained Wijde, an orchard, kitchen beds and a bridge
-(reputation 15); Hendrick Verbrugge, a sugar refiner, wants a garden in
-the new classical manner round his country house on the Lecht: water all
-round, an avenue to the door, box-edged beds, an orchard, a pavilion by
-the water, and everything answering across the middle (reputation 20).
+and gardens made. Seven so far, fictional people. Three are open from the
+start: Trijntje Gerrits, who keeps the inn at Ameldorp, wants limes along
+the front, a hedge behind and kitchen beds; Jan Pietersz Visser, a
+fisherman in Ameldorp, wants pollard willows for his own withies and two
+kitchen beds; and Dirck Claesz Root, a dairy farmer near Ameldorp, wants
+his yard raised and ditched, an orchard and a hay barrack. Then Neeltje
+Cornelis's orchard behind her farm (reputation 3), Willem Pauw's
+symmetrical brewer's garden with box edging, a path and a statue on the
+sand by Spaarnhem (10), Maritgen Jans's trees, orchard, kitchen beds and
+bridge round her stolp in the drained Wijde (15), and Hendrick
+Verbrugge's garden in the new classical manner round his country house on
+the Lecht: water all round, an avenue to the door, box-edged beds, an
+orchard, a pavilion by the water, and everything answering across the
+middle (20). Jobs never sit on a town house or a contact's door, and stand
+at least 100 m apart.
 They're on the town board's list, and stand at their doors: **E** there
 takes the job. A teal ribbon marks the ground you may work. The works
 (dig, raise, level) and the pieces are paid from the client's budget, and
@@ -351,6 +358,22 @@ where, how it mirrors across the house's axis) and pays a fee and
 reputation by how pleased they are. In the polders, ground dug below the
 ditches' level fills with water, so a new ditch, moat or pond holds it.
 
+**Garden taste by year.** The two gentlemen, the refiner and the brewer,
+follow fashion; the farmers don't. For them the judge also reads which
+features the garden shows (water round the house, an avenue, symmetry,
+box-edged beds, broderie, a pavilion, a statue, an orchard, a hay barrack)
+and how each stands in their district's taste year (the refiner's is the
+real year; the brewer's lags Spaarnhem's three years), on curves in the
+data. That moves their satisfaction up to 0.15 either way, and they say
+what struck them. The job card names what's in fashion that year. The
+anchors are dated: box parterres at court, at Honselaarsdijk, from the
+1630s; broderie on a rich man's Vecht estate by the 1670s (Vijverhof's
+four beds); broderie general by the later 1680s (Het Loo). So a broderie
+bed in 1663 strikes the refiner as "for princes" (−0.07 on its own) and
+by 1685 as the latest thing (+0.15). The curves' shapes between the
+anchors are my reading, and the data says so. The broderie bed (6 × 9 m of
+box scrolls on red and dark gravel) is the thirteenth piece.
+
 The pieces' notes and the briefs rest on sources listed in the data
 (Rembrandt's drawing of a long-house farm with its hay barrack, c. 1652;
 Huygens's Hofwijck; Vijverhof and the Vecht country places; Elswout),
@@ -361,10 +384,11 @@ Known limits of this step: the buildings are stand-ins (one house shape,
 scaled; one bridge, flat); the towns are rows along canals and streets
 with no plots, squares or harbour; sluice gates don't open; barges
 and carts wait wherever you call them, with no timetable; the trees are one broadleaf and one fir shape, and woods have no
-undergrowth or edges; the region's clients are three, with no garden
-taste drifting by year yet, and pieces can't be moved, only taken up;
-going in and out of the town hall rebuilds the region (about 9 s, with no
-loading screen); and the scene takes about 9 s to build (5 s of it
+undergrowth or edges; pieces can't be moved, only taken up; grass
+tufts grow through beds and paths; a village client's ground runs up to
+the neighbours' houses, which pieces don't avoid; the town board is a
+panel over the region (no rebuild), but loading a save still rebuilds it
+with no loading screen; and the scene takes about 9 s to build (5 s of it
 the layout, to be cached). `tools/region_shot.gd`
 renders it from given viewpoints. `docs/region/region_3d.jpg` is the
 ground alone; `docs/region/start_zone.jpg` is the start zone built: a
@@ -376,6 +400,10 @@ the woods beyond, the Lecht's levee, trees in the river basin with a
 wood on the horizon, and the basin from the air. `docs/region/region_work.jpg` is
 Zijlmonde's town hall on the Dam, the farmer's yard done (from the air,
 and along the new ditch, with the job card), and the grass on the levee.
+`docs/region/garden_taste.jpg` is the refiner's garden in 1679 (avenue,
+box edging and broderie beds, with the job card saying what's in
+fashion), two broderie beds from above, the town board opened over the
+region, and the fisherman's house in Ameldorp.
 
 ## Interface
 

@@ -205,7 +205,7 @@ Next, in the order proposed:
      and at their doors: a farmer's yard raised and ditched with an
      orchard and a hay barrack; trees, orchard and kitchen beds round a
      stolp; a classical garden round a country house on the Lecht. Works
-     and pieces (12: fruit and avenue trees, willows, box edging, hedges,
+     and pieces (12, now 13: fruit and avenue trees, willows, box edging, hedges,
      paths, kitchen beds, hay barrack, footbridge, gate, pavilion, statue)
      are paid from the client's budget; the judge reads each goal off the
      ground and the garden, symmetry about the house's axis included. Dug
@@ -214,9 +214,21 @@ Next, in the order proposed:
      clients; no garden taste curve by year yet (the 1670s broderie beds
      are only a note); pieces can't be moved; the region rebuilds (about
      9 s, no loading screen) each time you go in or out of the town hall.
-   - Next: a garden taste timeline (like the houses': the classical
-     garden of the 1640s–70s, French broderie coming in at the top in the
-     1670s), more clients, and a loading screen.
+   - (g) done: the town board opens as a panel over the region (no
+     rebuild; Esc or "Out into Zijlmonde" closes it, and you're still at
+     the town hall's door). Seven region clients, three open from the
+     start (an innkeeper's limes and hedge, a fisherman's willows, the
+     farmer's yard), placed off town houses and contacts' doors and 100 m
+     apart. Garden taste by year: curves for nine garden features, read at
+     the client's district year, for clients who follow fashion (the
+     refiner and the brewer), worth up to 0.15 satisfaction either way. A
+     broderie bed piece. Anchors: box parterres at court from the 1630s
+     (Honselaarsdijk), broderie on the Vecht by the 1670s (Vijverhof),
+     general by the late 1680s (Het Loo); the curves' shapes between are
+     my reading. Limits: grass through beds; village plots overlap the
+     neighbours; loading a save still rebuilds with no loading screen.
+   - Next: a loading screen (or caching the layout, which is 5 s of the
+     9 s build); moving placed pieces; farmhouse interiors as region work.
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between

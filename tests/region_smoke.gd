@@ -154,11 +154,20 @@ func _run() -> void:
 		await physics_frame
 	main.change_scenes = false
 	var went: String = main.interact()
+	await process_frame
+	var board: TownBoard = main.board
+	var open_ok: bool = board != null and board.overlay and board.career == main.career
+	if board != null:
+		board.out()
+	await process_frame
+	var back := Vector2(player.global_position.x - door.x, player.global_position.z - door.y).length()
+	expect(not th.is_empty() and went == "Into the town hall" and open_ok and main.board == null and back < 3.0,
+		"Zijlmonde's town hall opens the board over the region, and you come back out at its door (%.1f m off)" % back)
+	# A save there puts you back at the door too.
 	player.teleport(spot + Vector3.UP)
 	main.load_region()
-	var back := Vector2(player.global_position.x - door.x, player.global_position.z - door.y).length()
-	expect(not th.is_empty() and went == "Into the town hall" and back < 3.0,
-		"Zijlmonde's town hall opens the board, and you come back out at its door (%.1f m off)" % back)
+	back = Vector2(player.global_position.x - door.x, player.global_position.z - door.y).length()
+	expect(back < 3.0, "the region's save keeps where you were (%.1f m off the door)" % back)
 	player.teleport(spot + Vector3.UP)
 	await _garden_job(main)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
@@ -188,8 +197,8 @@ func _garden_job(main: Node3D) -> void:
 	var terrain: TerrainWorld = main.terrain
 	var player: Player = main.player
 	var j: Dictionary = work.jobs.get("erf_amel", {})
-	expect(work.jobs.size() == 3 and not j.is_empty() and work.zone_of(j) == main.layout.zone_index("zijlmonde"),
-		"three clients in the region want yards and gardens; the Amel farmer's is in the start zone")
+	expect(work.jobs.size() == 7 and not j.is_empty() and work.zone_of(j) == main.layout.zone_index("zijlmonde"),
+		"seven clients in the region want yards and gardens; the Amel farmer's is in the start zone")
 	career.job = {}
 	career.reputation = 0.0
 	var door: Vector2 = j["door"]

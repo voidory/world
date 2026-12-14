@@ -18,7 +18,7 @@ signal message(text: String)
 const DATA := "res://data/gardens_1660.json"
 ## The order T steps through.
 const ORDER := ["fruit_tree", "avenue_tree", "willow", "low_hedge", "hedge", "path", "kitchen_bed",
-	"hay_barrack", "footbridge", "gate", "pavilion", "statue"]
+	"broderie", "hay_barrack", "footbridge", "gate", "pavilion", "statue"]
 ## How far the cursor may be from a piece to take it up.
 const PICK := 2.5
 

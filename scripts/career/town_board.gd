@@ -12,6 +12,11 @@ signal job_chosen(kind: String, id: String)
 var career: Career
 ## Set false to stay on the board when a job is chosen (tests, renders).
 var change_scenes := true
+## Opened over the region (in Zijlmonde's town hall) rather than as its own
+## scene: going out closes it, and a region job closes it too; only the
+## town's own jobs change scene. Emits closed when it goes.
+var overlay := false
+signal closed
 
 var _root: Control
 var _status: Label
@@ -45,7 +50,8 @@ func _ready() -> void:
 	_status = label("", 15, TEXT, row, true)
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button("Out into Zijlmonde", row, true).pressed.connect(out)
-	button("Start again", row).pressed.connect(_start_again)
+	if not overlay:
+		button("Start again", row).pressed.connect(_start_again)
 
 	var area := Control.new()
 	area.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -89,7 +95,11 @@ func _backdrop() -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Over the region, the board catches the mouse and lets the town show
+	# through a little.
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP if overlay else Control.MOUSE_FILTER_IGNORE
+	if overlay:
+		bg.modulate.a = 0.93
 	add_child(bg)
 
 
@@ -314,7 +324,9 @@ func _resume() -> void:
 
 func _go(kind: String, id: String, scene: String) -> void:
 	job_chosen.emit(kind, id)
-	if change_scenes:
+	if overlay and scene == Career.REGION:
+		_close()
+	elif change_scenes:
 		get_tree().change_scene_to_file(scene)
 
 
@@ -322,8 +334,21 @@ func _go(kind: String, id: String, scene: String) -> void:
 func out() -> void:
 	career.save()
 	job_chosen.emit("region", "")
-	if change_scenes:
+	if overlay:
+		_close()
+	elif change_scenes:
 		get_tree().change_scene_to_file(Career.REGION)
+
+
+func _close() -> void:
+	closed.emit()
+	queue_free()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if overlay and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		out()
 
 
 func _start_again() -> void:

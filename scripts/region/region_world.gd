@@ -85,7 +85,7 @@ func _ready() -> void:
 	work = RegionWork.new()
 	work.name = "Work"
 	add_child(work)
-	work.setup(ground, terrain, garden, career, plots.plots.map(func(p): return p["site"]))
+	work.setup(ground, terrain, garden, career, plots.plots.map(func(p): return p["site"]), zones.contacts.map(func(c): return c["pos"]))
 	plots.work = work
 	garden.can_place = plots.can_place_at
 	garden.pay = plots.pay_for
@@ -188,12 +188,41 @@ func at_town_hall(p: Vector3) -> bool:
 	return door.distance_to(Vector2(p.x, p.z)) < 9.0
 
 
-## Saves where you are and goes in to the town board; the board's way out
+## The board, while it's open over the region.
+var board: TownBoard
+
+
+## Goes in to the town board: a panel over the region, which waits
+## (paused) until you come out. A town job taken there saves the region and
+## changes scene; it comes back to the board's own scene, whose way out
 ## brings you back here.
 func open_board() -> void:
+	if board != null:
+		return
 	save_region()
+	board = load(Career.BOARD).instantiate()
+	board.career = career
+	board.overlay = true
+	board.change_scenes = change_scenes
+	board.process_mode = Node.PROCESS_MODE_ALWAYS
+	board.job_chosen.connect(func(kind: String, _id: String) -> void:
+		if kind != "region" and kind != "garden":
+			save_region()
+			get_tree().paused = false)
+	board.closed.connect(_board_closed)
+	add_child(board)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if change_scenes:
-		get_tree().change_scene_to_file.call_deferred(Career.BOARD)
+		get_tree().paused = true
+
+
+func _board_closed() -> void:
+	board = null
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	work.redraw()
+	_place_clients()
+	message.emit("Out on the Dam")
 
 
 func save_region() -> void:

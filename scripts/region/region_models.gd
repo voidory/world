@@ -114,6 +114,8 @@ static func mesh(kind: String) -> ArrayMesh:
 				b.box(Vector3(0, 0.03, 0), Vector3(2.0, 0.08, 1.0), SHELL)
 			"kitchen_bed":
 				_kitchen_bed(b)
+			"broderie":
+				_broderie(b)
 			"hay_barrack":
 				_hay_barrack(b)
 			"footbridge":
@@ -436,6 +438,34 @@ static func _kitchen_bed(b: _Builder) -> void:
 	for x: float in [-0.45, 0.0, 0.45]:
 		for i in 6:
 			b.box(Vector3(x, 0.24, -1.6 + i * 0.64), Vector3(0.26, 0.18, 0.3), LEAF)
+
+
+## A broderie bed, 6 m across (X) and 9 m long (Z): red gravel with dark
+## gravel bands, a low box edge, and box scrolls mirrored across both axes.
+static func _broderie(b: _Builder) -> void:
+	b.box(Vector3(0, 0.03, 0), Vector3(6.0, 0.06, 9.0), Color(0.62, 0.36, 0.28))
+	b.box(Vector3(0, 0.035, 0), Vector3(0.5, 0.06, 9.0), Color(0.28, 0.27, 0.26))
+	var y := 0.16
+	for sx: float in [-1.0, 1.0]:
+		b.box(Vector3(sx * 2.9, y, 0), Vector3(0.22, 0.24, 9.0), HEDGE)
+		b.box(Vector3(0, y, sx * 4.4), Vector3(5.6, 0.24, 0.22), HEDGE)
+	# One scroll, a spiral S, drawn in a quarter and mirrored to all four.
+	var pts: Array[Vector2] = []
+	for i in 25:
+		var t := float(i) / 24.0
+		var a := PI * 0.5 + t * TAU * 1.35
+		var r := 1.15 - 0.85 * t
+		pts.append(Vector2(1.35 + cos(a) * r, 2.3 + sin(a) * r * 1.3))
+	# its tail sweeps in towards the middle of the bed
+	pts.push_front(Vector2(0.55, 1.0))
+	pts.push_front(Vector2(0.45, 0.2))
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			for i in range(1, pts.size()):
+				var p0 := Vector3(pts[i - 1].x * sx, y, pts[i - 1].y * sz)
+				var p1 := Vector3(pts[i].x * sx, y, pts[i].y * sz)
+				b.beam(p0, p1, 0.16, HEDGE)
+			b.blob(Vector3(0.9 * sx, 0.3, 0.6 * sz), Vector3(0.3, 0.3, 0.3), HEDGE)
 
 
 ## A hay barrack: four tall poles, a square roof that slides on them, and
