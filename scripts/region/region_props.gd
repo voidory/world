@@ -29,29 +29,52 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 	add_child(_landmarks)
 	var body := StaticBody3D.new()
 	_landmarks.add_child(body)
+	var by_kind := {}
 	for i in list.size():
 		var s: Dictionary = list[i]
 		if s["landmark"]:
-			var xf := site_transform(s, true)
-			var mi := MeshInstance3D.new()
-			mi.mesh = RegionModels.mesh(_mesh_kind(s))
-			mi.material_override = RegionModels.material()
-			mi.transform = xf
-			_landmarks.add_child(mi)
-			_add_collision(body, s, xf)
+			var xf := site_transform(s, s["kind"] != "house")
+			var k := _mesh_kind(s)
+			if not by_kind.has(k):
+				by_kind[k] = []
+			by_kind[k].append(xf)
+			if s["kind"] == "house":
+				# Town houses: always seen, but walked into only near by.
+				var hc := cell_of(s["pos"])
+				if not _cells.has(hc):
+					_cells[hc] = []
+				_cells[hc].append(i)
+			else:
+				_add_collision(body, s, xf)
 			if s["kind"] == "mill":
 				var sails := MeshInstance3D.new()
 				sails.mesh = RegionModels.mesh("sails")
 				sails.material_override = RegionModels.material()
-				sails.position = RegionModels.sail_hub()
-				sails.rotation.z = randf() * TAU
-				mi.add_child(sails)
+				sails.transform = xf * Transform3D(Basis.IDENTITY, RegionModels.sail_hub())
+				sails.rotate_object_local(Vector3.BACK, randf() * TAU)
+				_landmarks.add_child(sails)
 				_sails.append(sails)
 		else:
 			var c := cell_of(s["pos"])
 			if not _cells.has(c):
 				_cells[c] = []
 			_cells[c].append(i)
+	for k: String in by_kind:
+		_landmarks.add_child(_multimesh(k, by_kind[k]))
+
+
+func _multimesh(kind: String, xfs: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = RegionModels.mesh(kind)
+	mm.instance_count = xfs.size()
+	for j in xfs.size():
+		mm.set_instance_transform(j, xfs[j])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = kind
+	mmi.multimesh = mm
+	mmi.material_override = RegionModels.material()
+	return mmi
 
 
 static func cell_of(p: Vector2) -> Vector2i:
@@ -67,12 +90,12 @@ func _mesh_kind(s: Dictionary) -> String:
 func site_transform(s: Dictionary, sample := false) -> Transform3D:
 	var p: Vector2 = s["pos"]
 	var pad: Vector3 = s["pad"]
-	var y := ground.land_at(p.x, p.y) + pad.z
+	var y: float = s["y"] if s.has("y") else ground.land_at(p.x, p.y) + pad.z
 	if sample and terrain != null:
 		# Landmarks may stand on dikes or quays: take the ground as built.
 		y = maxf(y, terrain.get_height(p.x, p.y))
 	var d: Vector2 = s["dir"]
-	var bas := Basis.looking_at(Vector3(d.x, 0.0, d.y), Vector3.UP).scaled(s["scale"])
+	var bas := Basis.looking_at(Vector3(d.x, 0.0, d.y), Vector3.UP).scaled_local(s["scale"])
 	return Transform3D(bas, Vector3(p.x, y - 0.05, p.y))
 
 
@@ -80,19 +103,35 @@ func _add_collision(body: StaticBody3D, s: Dictionary, xf: Transform3D) -> void:
 	var size: Vector3 = RegionModels.SIZES.get(s["kind"], Vector3.ZERO)
 	if s["kind"] == "mill":
 		size = Vector3(8.0, 14.0, 8.0)
+	if s["kind"] == "gate":
+		# The two halves either side of the passage.
+		for x: float in [-4.0, 4.0]:
+			_box(body, Vector3(4.0, 10.0, 8.0), Transform3D(xf.basis.orthonormalized(), xf.origin) * Transform3D(Basis.IDENTITY, Vector3(x, 5.0, 0)))
+		return
+	var sc: Vector3 = s["scale"]
+	var rigid := Transform3D(xf.basis.orthonormalized(), xf.origin)
+	if s["kind"] == "bridge" or s["kind"] == "sluice":
+		# The deck to walk on, its top at the model's y = 0.
+		var deck_size := Vector3(5.0 * sc.x, 0.5, sc.z) if s["kind"] == "bridge" else Vector3(sc.x, 0.5, 2.0)
+		_box(body, deck_size, rigid * Transform3D(Basis.IDENTITY, Vector3(0, -0.25, 0)))
+		return
 	if size == Vector3.ZERO:
 		return
+	_box(body, Vector3(size.x, size.y + 1.0, size.z) * sc, rigid * Transform3D(Basis.IDENTITY, Vector3(0, (size.y + 1.0) * sc.y * 0.5, 0)))
+
+
+func _box(body: StaticBody3D, size: Vector3, xf: Transform3D) -> void:
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(size.x, size.y + 1.0, size.z)
+	box.size = size
 	cs.shape = box
-	cs.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, (size.y + 1.0) * 0.5, 0))
+	cs.transform = xf
 	body.add_child(cs)
 
 
 func _process(dt: float) -> void:
 	for s in _sails:
-		s.rotation.z -= dt * 0.9
+		s.rotate_object_local(Vector3.BACK, -dt * 0.9)
 	if focus == null or ground == null:
 		return
 	_check -= dt
@@ -156,23 +195,15 @@ func _load_cell(c: Vector2i) -> void:
 	for i: int in _cells[c]:
 		var s: Dictionary = ground.sites.list[i]
 		var xf := site_transform(s)
+		_add_collision(body, s, xf)
+		if s["landmark"]:
+			continue  # its model is already up
 		var k := _mesh_kind(s)
 		if not by_kind.has(k):
 			by_kind[k] = []
 		by_kind[k].append(xf)
-		_add_collision(body, s, xf)
 	for k: String in by_kind:
-		var xfs: Array = by_kind[k]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = RegionModels.mesh(k)
-		mm.instance_count = xfs.size()
-		for j in xfs.size():
-			mm.set_instance_transform(j, xfs[j])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = RegionModels.material()
-		node.add_child(mmi)
+		node.add_child(_multimesh(k, by_kind[k]))
 
 
 func loaded_cells() -> int:

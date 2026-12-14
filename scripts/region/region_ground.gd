@@ -30,7 +30,7 @@ const BOEZEM := -0.6
 ## Ditch water stands this far below the field.
 const DITCH_DROP := 0.45
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -109,6 +109,7 @@ var _bank := PackedFloat32Array()
 var _slope := PackedFloat32Array()
 var _rad := PackedFloat32Array()
 var _buckets := {}  # Vector2i -> Array[int]
+var _moat := {}  # segment -> true, for the town moats (crossed by bridges)
 
 var _relief := FastNoiseLite.new()
 var _dune := FastNoiseLite.new()
@@ -130,6 +131,8 @@ func _init(p_layout: RegionLayout) -> void:
 	_make_land()
 	sites = RegionSites.new(layout)
 	_make_segments()
+	_crossings()
+	_mouths()
 
 
 func size_m() -> Vector2:
@@ -302,7 +305,11 @@ func _make_segments() -> void:
 			continue  # the estuary is drawn as sea in the plan
 		var hw: float = p[0]
 		var slope: float = p[4]
+		var first := _ax.size()
 		_add_line(pts, F_CHANNEL, hw, p[1], p[2], p[3], slope, maxf(p[3], hw + slope * 3.0) + 2.0)
+		if kind == "moat":
+			for sg in range(first, _ax.size()):
+				_moat[sg] = true
 	for tc: Dictionary in layout.town_canals:
 		_add_line(tc["points"], F_QUAY, 10.0, BOEZEM, 2.0, 0.0, 0.3, 14.0)
 	# Ditches: along both long edges of every strip and plot (strips don't
@@ -328,6 +335,39 @@ func _make_segments() -> void:
 				_add_line(pts, F_ROAD, 1.3, 0.2, 0.0, 0.0, 2.0, 3.0)
 			"track":
 				_add_line(pts, F_ROAD, 1.6, 0.05, 1.0, 0.0, 2.0, 2.5)  # depth 1: a track
+	# The ramparts: an earth wall inside the moat, broken at the gates.
+	for st: Dictionary in layout.settlements:
+		if st["kind"] != "town" or st.get("sketch", false):
+			continue
+		var poly: PackedVector2Array = st["poly"]
+		var gates: Array[Vector2] = []
+		for g: Dictionary in sites.list:
+			if g["kind"] == "gate" and g.get("town", "") == st["id"]:
+				gates.append(g["pos"])
+		var run := PackedVector2Array()
+		var ring := poly.duplicate()
+		ring.append(poly[0])
+		for i in ring.size() - 1:
+			var a := ring[i]
+			var b := ring[i + 1]
+			var steps := maxi(1, ceili(a.distance_to(b) / 6.0))
+			for k in steps:
+				var q := a.lerp(b, float(k) / steps)
+				var open := false
+				for g in gates:
+					if g.distance_to(q) < 22.0:
+						open = true
+				# The harbour side, along the inland sea, has quays, not a wall.
+				if q.y < layout.shore_y(q.x) + 40.0:
+					open = true
+				if open:
+					if run.size() > 1:
+						_add_line(run, F_WALL, 4.0, 4.2, 0.0, 0.0, 1.2, 4.0 + 1.2 * 4.5)
+					run = PackedVector2Array()
+				else:
+					run.append(q)
+		if run.size() > 1:
+			_add_line(run, F_WALL, 4.0, 4.2, 0.0, 0.0, 1.2, 4.0 + 1.2 * 4.5)
 	# Yards: a low flat mound under each building, over the ditches.
 	for st: Dictionary in sites.list:
 		var pad: Vector3 = st["pad"]
@@ -335,6 +375,99 @@ func _make_segments() -> void:
 			continue
 		var seg := RegionSites.pad_segment(st)
 		_add(seg[0], seg[1], F_PAD, seg[2], pad.z, 0.0, 0.0, 2.0, seg[2] + pad.z * 2.0 + 2.0)
+
+
+## Where roads cross channels: a bridge, the channel carved on under it;
+## where a dike crosses one, a sluice in the dike. Found by testing road
+## against channel segments that share a bucket.
+func _crossings() -> void:
+	var hits := {}
+	var found: Array = []
+	for key: Vector2i in _buckets:
+		var roads: Array[int] = []
+		var chans: Array[int] = []
+		for sg: int in _buckets[key]:
+			if _kind[sg] == F_ROAD or _kind[sg] == F_DIKE:
+				roads.append(sg)
+			elif _kind[sg] == F_CHANNEL and _hw[sg] <= 30.0:
+				chans.append(sg)
+		for r in roads:
+			for c in chans:
+				var pair := r * 1000003 + c
+				if hits.has(pair):
+					continue
+				hits[pair] = true
+				var hit: Variant = Geometry2D.segment_intersects_segment(
+					Vector2(_ax[r], _ay[r]), Vector2(_bx[r], _by[r]),
+					Vector2(_ax[c], _ay[c]), Vector2(_bx[c], _by[c]))
+				if hit == null:
+					continue
+				var p: Vector2 = hit
+				var dup := false
+				var sep := 60.0 if _kind[r] == F_DIKE else 14.0
+				for f: Array in found:
+					if (f[0] as Vector2).distance_to(p) < sep:
+						dup = true
+						break
+				if not dup:
+					found.append([p, r, c])
+	for f: Array in found:
+		var p: Vector2 = f[0]
+		var r: int = f[1]
+		var c: int = f[2]
+		var rd := Vector2(_bx[r] - _ax[r], _by[r] - _ay[r]).normalized()
+		var cd := Vector2(_bx[c] - _ax[c], _by[c] - _ay[c]).normalized()
+		var sn := maxf(absf(rd.cross(cd)), 0.35)
+		var half := (_hw[c] + 1.5) / sn
+		var land := land_at(p.x, p.y)
+		if _kind[r] == F_DIKE and not _moat.has(c):
+			var crest := _level[r]
+			var foot := _hw[r] + _slope[r] * maxf(crest - land, 0.0) + 2.0
+			_add(p - cd * foot, p + cd * foot, F_BRIDGE, (_hw[c] + 1.0), 0.0, 0.0, 0.0, 1.0, _hw[c] + foot + 2.0)
+			var sl := sites.add("sluice", p, cd)
+			sl["y"] = crest
+			sl["scale"] = Vector3((_hw[c] + 1.5) * 2.0, 1.0, foot * 2.0 / 6.4)
+		else:
+			var foot2 := _hw[r] + 1.5
+			_add(p - rd * half, p + rd * half, F_BRIDGE, foot2, 0.0, 0.0, 0.0, 1.0, half + foot2 + 2.0)
+			var br := sites.add("bridge", p, rd)
+			br["y"] = land + _level[r]
+			br["scale"] = Vector3(maxf(1.0, foot2 * 2.0 / 5.0), 1.0, half * 2.0 + 3.0)
+
+
+## Sluices where a channel at its own level runs out into open water at
+## another: the Amel's mouth at Zijlmonde, the Spaar's, the Lecht's.
+func _mouths() -> void:
+	for wt: Dictionary in layout.waters:
+		var p: Array = CHANNELS.get(String(wt["id"]), CHANNELS.get(String(wt["kind"]), []))
+		if p.is_empty() or wt["kind"] == "moat":
+			continue
+		var pts: PackedVector2Array = wt["points"]
+		for from_end in [false, true]:
+			var n := pts.size()
+			var e := pts[n - 1 if from_end else 0]
+			var open := _big_at(e.x, e.y)
+			# Only where the open water stands at another level.
+			if open == WorldData.NO_WATER or absf(open - float(p[1])) < 0.05:
+				continue
+			for k in n - 1:
+				var i := n - 1 - k if from_end else k
+				var q := pts[i]
+				var lv := _big_at(q.x, q.y)
+				if lv == WorldData.NO_WATER:
+					var near := false
+					for st: Dictionary in sites.list:
+						if st["kind"] == "sluice" and (st["pos"] as Vector2).distance_to(q) < 120.0:
+							near = true
+							break
+					if not near:
+						var j := clampi(i + (-1 if from_end else 1), 0, n - 1)
+						var dir := (pts[j] - q).normalized()
+						var sl := sites.add("sluice", q, dir)
+						var hw: float = p[0]
+						sl["y"] = land_at(q.x + dir.y * (hw + 4.0), q.y - dir.x * (hw + 4.0)) + 0.3
+						sl["scale"] = Vector3((hw + 1.5) * 2.0, 1.0, 1.4)
+					break
 
 
 ## A dike's crest: a metre or so above the highest ground and water it
@@ -438,7 +571,7 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 		e = maxf(e, bank[k])
 		e = maxf(e, raise[k])
 		e = minf(e, carve_big[k])
-		if on_road[k] == 0:
+		if on_road[k] != 1:  # no road, or a bridge over the channel
 			e = minf(e, carve_small[k])
 		heights[k] = e
 		var g := base_g[k]
@@ -522,7 +655,7 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					var crest := level
 					raise[k] = maxf(raise[k], crest - maxf(0.0, d - hw) / slope)
 					if d < hw + 1.0:
-						on_road[k] = 1
+						on_road[k] |= 1
 					if d < 1.6:
 						road_g[k] = ROAD
 					elif road_g[k] == 0 and crest - maxf(0.0, d - hw) / slope > ref[k] + 0.08:
@@ -531,15 +664,23 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					var top := ref[k] + level
 					raise[k] = maxf(raise[k], top - maxf(0.0, d - hw) / slope)
 					if d < hw + 0.5:
-						on_road[k] = 1
+						on_road[k] |= 1
 					if d < hw:
 						road_g[k] = TRACK if depth > 0.5 else ROAD
+				F_WALL:
+					# The rampart: level is its height above the town.
+					raise[k] = maxf(raise[k], ref[k] + level - maxf(0.0, d - hw) / slope)
+					if road_g[k] == 0 and d < hw + level * slope - 0.5:
+						road_g[k] = DIKE
+				F_BRIDGE:
+					if d < hw:
+						on_road[k] |= 2
 				F_PAD:
 					raise[k] = maxf(raise[k], ref[k] + level - maxf(0.0, d - hw) / slope)
 					if d < hw:
 						dmin[k] = minf(dmin[k], ref[k] + level)  # flat: dune bumps cut down too
 					if d < hw + 0.5:
-						on_road[k] = 1
+						on_road[k] |= 1
 					if d < hw - 2.0 and road_g[k] == 0:
 						road_g[k] = YARD
 

@@ -99,6 +99,11 @@ var _locked_rects: Array[Rect2] = []  # structure footprints, in x/z
 var _generated := false
 ## True when the last brush step was cut short by max_edit_slope.
 var last_edit_slope_limited := false
+## Cubic metres the last edit moved, cut plus fill (for paying for it).
+var last_edit_moved := 0.0
+## Optional: (x, z) -> bool, where the player may dig and raise. Unset
+## means anywhere not locked. Only brushes ask it, not buildings or plants.
+var edit_mask: Callable
 
 
 func _ready() -> void:
@@ -401,6 +406,8 @@ func apply_brush(op: Op, center: Vector3, radius: float, amount: float, soil_ava
 			var dist := Vector2(wx - center.x, wz - center.z).length()
 			if dist > radius or is_locked(wx, wz):
 				continue
+			if edit_mask.is_valid() and not edit_mask.call(wx, wz):
+				continue
 			var w := 1.0 - smoothstep(radius * 0.4, radius, dist)
 			var i := _idx(ix, iz)
 			var change := 0.0
@@ -486,6 +493,7 @@ func _commit(changes: Dictionary, soil_available: float, limit_slope: bool) -> f
 	for coord in dirty:
 		_edited_chunks[coord] = true
 		_rebuild_chunk(coord)
+	last_edit_moved = (cut + fill * fill_scale) * area
 	return (cut - fill * fill_scale) * area
 
 

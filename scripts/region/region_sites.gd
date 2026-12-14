@@ -26,6 +26,13 @@ func _init(p_layout: RegionLayout) -> void:
 	_farms()
 	_mills()
 	_villages()
+	_towns()
+	_willows()
+
+
+## Adds a site from outside (the ground adds its bridges and sluices).
+func add(kind: String, pos: Vector2, dir: Vector2) -> Dictionary:
+	return _site(kind, pos, dir)
 
 
 func _site(kind: String, pos: Vector2, dir: Vector2, pad := Vector3.ZERO, landmark := false) -> Dictionary:
@@ -103,6 +110,173 @@ func _villages() -> void:
 					var q := centre + Vector2(k * 16.0, side * 12.0)
 					if q.distance_to(church) > 26.0 and _dry(q, 8.0):
 						_site("house", q, Vector2(0, -side), _pad_for("house") - Vector3(4, 4, 0))
+
+
+## The walled towns: gatehouses where the roads come in through the walls,
+## church towers to see them by from across the polders, and the houses
+## along the town canals, gables to the water. Zijlmonde in full; Spaarnhem
+## walled and towered; the southern city is only sketched.
+func _towns() -> void:
+	for st: Dictionary in layout.settlements:
+		if st["kind"] != "town" or st.get("sketch", false):
+			continue
+		var poly: PackedVector2Array = st["poly"]
+		var id: String = st["id"]
+		# Gates: where a road crosses the town's outline, one per road end.
+		for rd: Dictionary in layout.roads:
+			if rd["kind"] == "ferry":
+				continue
+			var pts: PackedVector2Array = rd["points"]
+			for i in pts.size() - 1:
+				for k in poly.size():
+					var hit: Variant = Geometry2D.segment_intersects_segment(pts[i], pts[i + 1], poly[k], poly[(k + 1) % poly.size()])
+					if hit == null:
+						continue
+					var q: Vector2 = hit
+					if _near_kind(q, "gate", 40.0) or not _dry(q, 6.0):
+						continue
+					var g := _site("gate", q, (pts[i + 1] - pts[i]).normalized(), Vector3.ZERO, true)
+					g["town"] = id
+		# Towers: the great church by the old centre, a second further out.
+		var c: Vector2 = st["pos"]
+		var spots := [c + Vector2(-140, 40), c + Vector2(260, 260)] if id == "zijlmonde" else [c + Vector2(40, -30)]
+		for sp: Vector2 in spots:
+			var q2 := _clear_spot(sp, 30.0)
+			_site("tower", q2, Vector2.LEFT, Vector3.ZERO, true)
+			var ch := _site("church", q2 + Vector2(0, 0) + Vector2.RIGHT * 17.0, Vector2.LEFT, Vector3.ZERO, true)
+			ch["scale"] = Vector3(1.6, 1.4, 1.5)
+			ch["town"] = id
+		# Houses along the town canals, gables to the water, and along the
+		# streets between the rings: narrow, tall, close-packed.
+		var lines: Array = []
+		for tc: Dictionary in layout.town_canals:
+			if tc["town"] == id:
+				lines.append([tc["points"], 19.0])
+		if id == "zijlmonde":
+			var dam := Vector2(c.x, layout.shore_y(c.x) + 60.0)
+			for k: float in [-0.6, 0.5, 1.5, 2.5, 3.2, 3.9, 4.6]:
+				var rx := 330.0 + 190.0 * k
+				var ry := 250.0 + 140.0 * k
+				var arc := PackedVector2Array()
+				for i in 41:
+					var a := PI * i / 40.0
+					arc.append(dam + Vector2(-cos(a) * rx, sin(a) * ry))
+				lines.append([arc, 8.0])
+		else:
+			# Spaarnhem: a cross of streets on the river.
+			for ax in [Vector2(1, 0), Vector2(0, 1), Vector2(1, 1).normalized(), Vector2(1, -1).normalized()]:
+				lines.append([PackedVector2Array([c - ax * 520.0, c + ax * 520.0]), 8.0])
+		var keep_clear: Array[Vector2] = []
+		for st2 in list:
+			if st2["kind"] == "tower" or st2["kind"] == "church" or st2["kind"] == "gate":
+				keep_clear.append(st2["pos"])
+		for ln: Array in lines:
+			var pts2: PackedVector2Array = ln[0]
+			var off: float = ln[1]
+			for i in pts2.size() - 1:
+				var a2 := pts2[i]
+				var b2 := pts2[i + 1]
+				var len := a2.distance_to(b2)
+				var t := (b2 - a2) / len
+				var d := 4.0
+				while d < len:
+					var p := a2 + t * d
+					d += _rng.randf_range(7.0, 9.5)
+					for side: float in [-1.0, 1.0]:
+						var q3 := p + t.orthogonal() * side * off
+						if not Geometry2D.is_point_in_polygon(q3, poly) or not _dry(q3, 6.0) or _crowded(q3, 6.5) or keep_clear.any(func(k): return k.distance_to(q3) < 30.0):
+							continue
+						var h := _site("house", q3, -t.orthogonal() * side, Vector3.ZERO, true)
+						h["scale"] = Vector3(_rng.randf_range(0.95, 1.3), _rng.randf_range(1.0, 1.6), 1.0)
+						h["town"] = id
+
+
+func _near_kind(p: Vector2, kind: String, r: float) -> bool:
+	for st in list:
+		if st["kind"] == kind and (st["pos"] as Vector2).distance_to(p) < r:
+			return true
+	return false
+
+
+## Pollard willows: in rows beside the farmyards, down the ditches of a
+## farm's own strip for the first stretch behind it, and along the roads
+## near farms. Topped every few years for poles and wattle, so they stay
+## short and round-headed.
+func _willows() -> void:
+	var near := {}  # 128 m cell -> farm positions
+	var farms: Array[Dictionary] = []
+	for st in list:
+		if st["pad"].z > 0.0 and st["kind"] != "house" and st["kind"] != "church" and st["kind"] != "mill":
+			farms.append(st)
+	for f in farms:
+		var c := Vector2i((f["pos"] as Vector2) / 128.0)
+		if not near.has(c):
+			near[c] = []
+		near[c].append(f["pos"])
+	var is_near := func(p: Vector2, r: float) -> bool:
+		var c := Vector2i(p / 128.0)
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				for q: Vector2 in near.get(c + Vector2i(dx, dz), []):
+					if q.distance_to(p) < r:
+						return true
+		return false
+	# Beside the yards.
+	for f in farms:
+		var pad: Vector3 = f["pad"]
+		var d: Vector2 = f["dir"]
+		var side := d.orthogonal()
+		var t := -pad.x
+		while t <= pad.x:
+			for sd: float in [-1.0, 1.0]:
+				if _rng.randf() < 0.7:
+					_willow(f["pos"] + d * t + side * sd * (pad.y + 2.0))
+			t += _rng.randf_range(6.0, 9.0)
+	# Down the ditches of the farm's own strip.
+	for pc: Dictionary in layout.parcels:
+		var poly: PackedVector2Array = pc["poly"]
+		var front := (poly[0] + poly[1]) * 0.5
+		if not is_near.call(front + (pc["dir"] as Vector2) * 30.0, 30.0):
+			continue
+		for e in [[poly[0], poly[3], poly[1]], [poly[1], poly[2], poly[0]]]:
+			var a: Vector2 = e[0]
+			var along: Vector2 = (e[1] - a).normalized()
+			var inward: Vector2 = (e[2] - a).normalized()
+			var t2 := 25.0
+			while t2 < 110.0:
+				if _rng.randf() < 0.8:
+					_willow(a + along * t2 + inward * 3.2)
+				t2 += _rng.randf_range(7.0, 10.0)
+	# Along the roads and tracks near farms.
+	for rd: Dictionary in layout.roads:
+		var kind: String = rd["kind"]
+		if not kind in ["road", "track", "grid"]:
+			continue
+		var edge := 6.0 if kind == "road" or kind == "grid" else 5.0
+		var pts: PackedVector2Array = rd["points"]
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var len := a.distance_to(b)
+			if len < 1.0:
+				continue
+			var t3 := (b - a) / len
+			var d3 := _rng.randf_range(0.0, 8.0)
+			while d3 < len:
+				var p := a + t3 * d3
+				d3 += _rng.randf_range(8.0, 11.0)
+				if _rng.randf() < 0.65 and is_near.call(p, 160.0):
+					var q := p + t3.orthogonal() * (edge if _rng.randf() < 0.5 else -edge)
+					if _dry(q, 2.0):
+						_willow(q)
+
+
+func _willow(p: Vector2) -> void:
+	if p.x < 0 or p.y < 0 or p.x >= layout.size.x or p.y >= layout.size.y or layout.is_water(p):
+		return
+	var s := _site("willow", p, Vector2.from_angle(_rng.randf() * TAU))
+	var k := _rng.randf_range(0.8, 1.25)
+	s["scale"] = Vector3(k, k * _rng.randf_range(0.9, 1.1), k)
 
 
 ## Dry ground within r: not water, a channel, or a town.

@@ -1,5 +1,7 @@
 [gd_scene load_steps=14 format=3]
 
+[ext_resource type="Script" path="res://scripts/region/region_plots.gd" id="plots"]
+[ext_resource type="Script" path="res://scripts/tools/tool_controller.gd" id="tools"]
 [ext_resource type="Script" path="res://scripts/region/region_props.gd" id="props"]
 [ext_resource type="Script" path="res://scripts/region/region_world.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain/terrain_world.gd" id="2"]
@@ -73,6 +75,15 @@ script = ExtResource("props")
 focus = NodePath("../Player")
 
 [node name="Player" parent="." instance=ExtResource("3")]
+
+[node name="Plots" type="Node3D" parent="."]
+script = ExtResource("plots")
+
+[node name="Tools" type="Node3D" parent="." node_paths=PackedStringArray("terrain", "player")]
+script = ExtResource("tools")
+terrain = NodePath("../Terrain")
+player = NodePath("../Player")
+edit_rate = 0.8
 
 [node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("world", "player")]
 script = ExtResource("6")

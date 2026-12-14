@@ -14,6 +14,10 @@ const MODE_NAMES := ["Dig", "Raise", "Flatten", "Build"]
 @export var player: Player
 @export var inventory: Inventory
 @export var placer: BuildingPlacer
+## Optional: who pays for the work. With one, soil comes from and goes to
+## the ledger and each stroke is charged: soil_available() -> float,
+## can_work() -> bool, can_edit_at(Vector3) -> bool, settle(moved, soil).
+var ledger: Object
 ## Metres per second of height change at the brush centre.
 @export var edit_rate := 1.5
 @export var brush_radius := 2.5
@@ -45,8 +49,10 @@ func _ready() -> void:
 
 
 func set_mode(m: Mode) -> void:
+	if m == Mode.BUILD and placer == null:
+		return
 	mode = m
-	if mode != Mode.BUILD:
+	if mode != Mode.BUILD and placer != null:
 		placer.hide_preview()
 	mode_changed.emit(mode)
 
@@ -64,9 +70,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_mode(Mode.FLATTEN)
 	elif event.is_action_pressed("tool_build"):
 		set_mode(Mode.BUILD)
-	elif event.is_action_pressed("rotate_building"):
+	elif event.is_action_pressed("rotate_building") and placer != null:
 		placer.rotate_ghost()
-	elif event.is_action_pressed("cycle_building"):
+	elif event.is_action_pressed("cycle_building") and placer != null:
 		placer.cycle_type()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -76,7 +82,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("use_tool") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and has_target:
 		# Flatten levels everything to the height where the stroke started.
 		_flatten_target = target_point.y
-		if mode == Mode.BUILD:
+		if mode == Mode.BUILD and placer != null:
 			placer.try_place(target_point)
 
 
@@ -86,8 +92,11 @@ func _physics_process(delta: float) -> void:
 	if _cursor.visible:
 		_cursor.global_position = target_point + Vector3.UP * 0.05
 		_cursor.scale = Vector3.ONE * brush_radius
+		if ledger != null:
+			var ok: bool = ledger.can_edit_at(target_point)
+			(_cursor.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.8) if ok else Color(0.95, 0.45, 0.35, 0.8)
 
-	if mode == Mode.BUILD:
+	if mode == Mode.BUILD and placer != null:
 		placer.update_preview(has_target, target_point)
 		return
 
@@ -107,12 +116,29 @@ func use_brush(delta: float) -> void:
 			op = TerrainWorld.Op.FLATTEN
 		_:
 			return
-	var gained := terrain.apply_brush(op, target_point, brush_radius, edit_rate * delta, inventory.get_amount("soil"), _flatten_target)
-	inventory.add("soil", gained)
+	if ledger != null:
+		if not ledger.can_edit_at(target_point):
+			_hint(delta, "Not your land: buy the plot first (B)")
+			return
+		if not ledger.can_work():
+			_hint(delta, "Out of money for the work")
+			return
+		var got := terrain.apply_brush(op, target_point, brush_radius, edit_rate * delta, ledger.soil_available(), _flatten_target)
+		ledger.settle(terrain.last_edit_moved, got)
+	else:
+		var gained := terrain.apply_brush(op, target_point, brush_radius, edit_rate * delta, inventory.get_amount("soil"), _flatten_target)
+		inventory.add("soil", gained)
 	_hint_cooldown -= delta
 	if terrain.last_edit_slope_limited and _hint_cooldown <= 0.0:
 		_hint_cooldown = 2.5
 		message.emit("Too steep: widen it (mouse wheel) to go deeper" if mode == Mode.DIG else "Too steep: widen the brush to build higher")
+
+
+func _hint(delta: float, text: String) -> void:
+	_hint_cooldown -= delta
+	if _hint_cooldown <= 0.0:
+		_hint_cooldown = 2.5
+		message.emit(text)
 
 
 func _update_target() -> void:

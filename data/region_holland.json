@@ -273,5 +273,16 @@
     "Hekker, R.C. (1957). De ontwikkeling van de boerderijvormen in Nederland; and 'De boerderijtypen in Zuid-Holland'.",
     "Kooij, P. & Toebast, D. (2012), national overview of farm types (as cited in Jaarboek Monumentenzorg).",
     "Canon van Nederland: De Beemster (drained 1612)."
-  ]
+  ],
+  "works": {
+    "note": "Game values, not historical prices: a farmyard (erf) round a farmhouse, sold with it, for about 100 guilders, and digging paid by the cubic metre. The scale matches the career purse (150 to start). Roughly a day labourer's wage (about a guilder) for some ten cubic metres moved by spade and barrow; soil bought in costs half as much again, carted in.",
+    "plots_for_sale": 6,
+    "plot_m": [
+      80,
+      50
+    ],
+    "price_per_ha": 250,
+    "labour_per_m3": 0.1,
+    "soil_per_m3": 0.15
+  }
 }

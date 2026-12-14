@@ -43,6 +43,7 @@ const SIZES := {
 	"buitenplaats": Vector3(14.0, 7.0, 12.0),
 	"house": Vector3(6.0, 4.5, 9.0),
 	"church": Vector3(10.0, 8.0, 26.0),
+	"tower": Vector3(8.0, 24.0, 8.0),
 }
 
 static var _cache := {}
@@ -273,13 +274,18 @@ static func _bridge(b: _Builder) -> void:
 	b.box(Vector3(0, -0.9, 0), Vector3(4.6, 0.8, 0.96), BRICK_DARK)
 
 
-## A sluice: brick walls across the water with two wooden gates; unit width
-## along X (scaled to the channel), the walkway on top at y = 0.
+## A sluice: brick walls lining the channel, two pairs of wooden gates
+## across it, and a stone walkway over the top. Unit width along X (scaled
+## to the channel), 6.4 m along the flow, the walkway's top at y = 0.
 static func _sluice(b: _Builder) -> void:
-	b.box(Vector3(0, -1.6, 0), Vector3(1.0, 3.2, 6.0), BRICK)
-	b.box(Vector3(0, -1.2, -3.2), Vector3(0.98, 2.2, 0.4), WOOD)
-	b.box(Vector3(0, -1.2, 3.2), Vector3(0.98, 2.2, 0.4), WOOD)
-	b.box(Vector3(0, 0.1, 0), Vector3(1.0, 0.2, 6.4), STONE)
+	for x: float in [-0.5, 0.5]:
+		b.box(Vector3(x, -1.5, 0), Vector3(0.05, 3.4, 6.4), BRICK)
+	for z: float in [-2.8, 2.8]:
+		b.box(Vector3(0, -1.0, z), Vector3(0.98, 1.9, 0.3), WOOD)
+		b.box(Vector3(0, 0.25, z), Vector3(1.0, 0.5, 0.25), WOOD.darkened(0.2))
+	b.box(Vector3(0, -0.15, 0), Vector3(1.04, 0.3, 2.0), STONE)
+	for x2: float in [-0.48, 0.48]:
+		b.box(Vector3(x2, 0.5, 0), Vector3(0.02, 1.0, 0.15), DARK)
 
 
 ## A pollard willow: a short thick trunk and a round head of thin shoots.
@@ -351,8 +357,9 @@ class _Builder:
 		var x := w * 0.5
 		var z0 := c.z - l * 0.5
 		var z1 := c.z + l * 0.5
-		var r0 := z0 + w * hip_front * 1.6
-		var r1 := z1 - w * hip_back * 1.6
+		# Hips can't pass the middle: a short roof hipped both ends is a pyramid.
+		var r0 := minf(z0 + w * hip_front * 1.6, c.z)
+		var r1 := maxf(z1 - w * hip_back * 1.6, c.z)
 		var y := c.y
 		var a := Vector3(c.x - x, y, z0)
 		var b2 := Vector3(c.x + x, y, z0)

@@ -18,6 +18,7 @@ const KEYS := {
 	"cycle_building": [KEY_T],
 	"save_game": [KEY_F5],
 	"load_game": [KEY_F9],
+	"buy_plot": [KEY_B],
 }
 
 

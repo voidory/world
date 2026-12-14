@@ -157,11 +157,23 @@ Next, in the order proposed:
      boezem meets the Binnenzee or the Lecht; the scene takes about 8 s to
      build, mostly the layout (cache it); streaming builds two chunks a
      frame, which may hitch on slow machines (untested on a real GPU).
-   - Next, (c): the start zone at full detail. Placing the farms, mills
-     and villages the layout already has (as stand-ins first), bridges
-     and sluices, willows and pollards along ditches and dikes, the town
-     edge of Zijlmonde with its walls and gates, and the land you can buy
-     and work (with terraforming at a price, on your own plots only).
+   - (c) is done: `RegionSites` places every building and work from the
+     layout (farms by type on raised yards, polder and corn mills, village
+     houses and churches, Zijlmonde's and Spaarnhem's gates, towers and
+     canal houses, bridges, sluices, about 3,500 pollard willows);
+     `RegionModels` makes their low-poly stand-ins; `RegionProps` streams
+     them in 128 m cells, landmarks and town roofs always up; the ground
+     raises yards and the ramparts and cuts channels on under bridges;
+     `RegionPlots` sells six farmyards near the start, and on land you own
+     you may dig, raise and level, paid by the cubic metre (game values
+     in `data/region_holland.json` under `works`). Its limits: the models
+     are stand-ins (one house shape, scaled); the towns are rows of houses
+     along canals and arc streets, with no plots, squares or harbour
+     works; bridges are flat slabs; the sluices' gates don't open; the
+     barge can't pass them yet; only the farmyards near the start are for
+     sale, and buying one gives you the land, not the house's use.
+   - Next, (d): unlocking zones by reputation and connections, and the
+     barge and cart routes.
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between

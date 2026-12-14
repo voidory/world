@@ -7,6 +7,15 @@ extends Node3D
 @onready var player: Player = $Player
 @onready var far: RegionFar = $Far
 @onready var props: RegionProps = $Props
+@onready var plots: RegionPlots = $Plots
+@onready var tools: ToolController = $Tools
+
+## The career, for its purse (saved with it).
+var career: Career
+## Whether to pick up the last region save on start.
+@export var autoload := true
+
+signal message(text: String)
 
 var layout: RegionLayout
 var ground: RegionGround
@@ -43,11 +52,30 @@ func _ready() -> void:
 	props.setup(ground, terrain)
 	props.load_now(spawn)
 	timings["props"] = Time.get_ticks_msec() - t
+	career = Career.load_saved()
+	Career.current = career
+	plots.setup(ground, terrain, career, spawn)
+	if autoload:
+		plots.load_saved()
+	tools.ledger = plots
+	tools.message.connect(func(t2: String): message.emit(t2))
 	spawn.y = terrain.get_height(spawn.x, spawn.z) + 1.0
 	player.spawn_point = spawn
 	player.teleport(spawn)
 	var cam: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
 	cam.far = 30000.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("buy_plot"):
+		var pl := plots.plot_at(player.global_position)
+		var why := plots.buy(pl)
+		message.emit(why if why != "" else "Bought: %s, %.1f ha" % [pl["name"], pl["area_ha"]])
+	elif event.is_action_pressed("save_game"):
+		plots.save()
+		message.emit("Saved")
+	elif event.is_action_pressed("load_game"):
+		message.emit("Loaded" if plots.load_saved() else "No save yet")
 
 
 ## On the Amel's east dike, about a kilometre south of Zijlmonde.

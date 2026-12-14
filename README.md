@@ -246,8 +246,10 @@ run to the horizon. What the 1 m ground adds to the 16 m plan:
   and down the middle of the wide peat strips.
 - **Dikes** with a road on the crest: low kades along the Amel and round
   the Wijde, the higher Binnenzee and river dikes. Roads, towpaths and
-  sand tracks. Where a road meets a ditch or a small channel it crosses on
-  a dam for now (bridges come with the props).
+  sand tracks. Where a road meets a farm ditch it crosses on a dam; over
+  the canals, streams and moats it crosses on a bridge, the water running
+  on underneath; where a dike crosses a channel, or a channel at boezem
+  level runs out into the Binnenzee, there's a sluice.
 - **Water levels**, so the polders hang together: the sea and the
   Binnenzee at 0 m; the boezem (the Amel, the Spaar, the canals and the
   lakes, the waters the mills pump into) at −0.6 m; the ditches about half
@@ -259,13 +261,44 @@ run to the horizon. What the 1 m ground adds to the 16 m plan:
   dunes and dune valleys, the old ridges, heath, woods, open fields, reed
   at the water's edge, dike grass, roads, quays, town ground.
 
-Known limits of this step: towns and villages are flat raised ground
-(streets and buildings are milestone 3), crossings are dams, the one tree
-model is a pine (willows, orchards and elms to come), farms and mills are
-not placed yet, and the scene takes about 8 s to build (5 s of it the
-layout, to be cached). `tools/region_shot.gd` renders it from given
-viewpoints; `docs/region/region_3d.jpg` is the start, the Amel's strips
-from above, the Wijde's ring canal, the dunes, the heath and the Lecht.
+What stands on it (`RegionSites`, `RegionModels`, `RegionProps`):
+
+- **Farms** of each landscape's type, on yards raised 40 cm over their
+  ditches: long-house farms along the Amel, stolps in the drained lake,
+  river farms, hall houses round the sand villages' greens, small farms
+  on the old ridges, country houses along the Lecht, fishermen's cottages.
+- **Mills** on the Wijde's ring and by Middelwijde, sails turning; a church
+  in every village, houses along the village roads.
+- **Zijlmonde** walled: an earth rampart inside the moat, gatehouses where
+  the roads come in, two church towers, and close-packed houses along the
+  canal rings and the streets between. Seen from the start, a kilometre
+  off, it's a roofline with its towers over the polder, as it should be.
+- **Pollard willows** beside the farmyards, down the ditches behind them
+  and along the roads near farms.
+
+The near buildings stream in 128 m cells with box collision; landmarks
+(mills, churches, gates, towers) and the town roofs are always up.
+
+**Land and works** (`RegionPlots`). Six farmyards near the start are for
+sale, about 0.4 ha each for ƒ 100, marked with ochre ribbons. Stand on
+one and press **B** to buy it (from the career's purse). On land you own
+you can dig, raise and level (**1 · 2 · 3**, click to work, wheel for the
+brush): labour is paid by the cubic metre moved, dug soil goes on your
+heap, and raising past the heap buys soil in. You can't change the ground
+anywhere else, nor under the farmhouse. **F5** saves the land, the heap
+and the digging (with the career), **F9** loads; the last save is picked
+up on start. The prices are game values sized to the purse, under `works`
+in `data/region_holland.json`.
+
+Known limits of this step: the buildings are stand-ins (one house shape,
+scaled; one bridge, flat); the towns are rows along canals and streets
+with no plots, squares or harbour; sluice gates don't open and barges
+don't run yet; zones are not locked; and the scene takes about 8 s to
+build (5 s of it the layout, to be cached). `tools/region_shot.gd`
+renders it from given viewpoints. `docs/region/region_3d.jpg` is the
+ground alone; `docs/region/start_zone.jpg` is the start zone built: a
+farmyard for sale, a polder mill, Ameldorp, Zijlmonde from the start, the
+town from the air, and a street in it.
 
 ## Interface
 
@@ -320,8 +353,13 @@ region they check the layout (bands, towns, rivers, field sizes, farms,
 zones) and the 1 m ground (water in the Amel over a deep bed, dikes above
 the fields, ditches below the boezem, the drained lake, the sea level,
 the town dry, chunks the same every time and quick, the whole map on a
-terrain without making it all); `tests/region_smoke.gd` loads the region
-scene, walks and streams. CI runs all five on every push.
+terrain without making it all) and what stands on it (farms of each type
+on flat raised yards, a mill per site, bridges with water under them,
+sluices, willows, Zijlmonde's gates, towers, rampart and houses);
+`tests/region_smoke.gd` loads the region scene, walks, finds the farms
+and mills round the start, buys a farmyard, digs and raises on it and
+pays for it (and can't before buying, or under the house), saves and
+loads, and streams. CI runs all five on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 

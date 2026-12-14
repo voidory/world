@@ -199,6 +199,55 @@ func _ground(L: RegionLayout) -> void:
 	t.apply_brush(TerrainWorld.Op.DIG, Vector3(p.x + 90, 0, p.y), 2.0, 0.3, 0.0)
 	r.check(t.export_edits().size() >= 1 and t.get_height(p.x + 90, p.y) < field.x, "digging in the region is saved by chunk")
 	t.free()
+	_sites(L, g, at)
+
+
+## The buildings and works the ground makes room for.
+func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
+	print("region sites")
+	var by := {}
+	for s: Dictionary in g.sites.list:
+		if not by.has(s["kind"]):
+			by[s["kind"]] = []
+		by[s["kind"]].append(s)
+	r.check(by.get("langhuis", []).size() > 20 and by.get("stolp", []).size() > 3 and by.get("hallehuis", []).size() > 10,
+		"farms of each landscape's type are placed (%d long-house, %d stolp, %d hall-house)" % [by["langhuis"].size(), by["stolp"].size(), by["hallehuis"].size()])
+	r.check(by.get("mill", []).size() == L.mills.size(), "a mill on every mill site (%d)" % L.mills.size())
+	r.check(by.get("church", []).size() >= 9, "a church in each village and town (%d)" % by["church"].size())
+	# A farm stands on a flat yard above the field round it.
+	var f: Dictionary = by["langhuis"][0]
+	var fp: Vector2 = f["pos"]
+	var d: Vector2 = f["dir"]
+	var hs := PackedFloat32Array()
+	for o in [Vector2.ZERO, d * 10.0, d * -10.0, d.orthogonal() * 5.0, d.orthogonal() * -5.0]:
+		hs.append((at.call(fp.x + o.x, fp.y + o.y) as Vector3).x)
+	var lo := 99.0
+	var hi := -99.0
+	for h in hs:
+		lo = minf(lo, h)
+		hi = maxf(hi, h)
+	var outside: Vector3 = at.call(fp.x + d.orthogonal().x * 40.0, fp.y + d.orthogonal().y * 40.0)
+	r.check(hi - lo < 0.1 and lo > outside.x + 0.2, "a farm's yard is flat and raised (%.2f to %.2f over the field at %.2f)" % [lo, hi, outside.x])
+	# Bridges: the channel runs on, wet, under the road.
+	var b: Dictionary = by["bridge"][0]
+	var under: Vector3 = at.call((b["pos"] as Vector2).x, (b["pos"] as Vector2).y)
+	r.check(by["bridge"].size() >= 5 and under.y != WorldData.NO_WATER and under.y > under.x + 0.5,
+		"%d bridges, the water carried on under them (%.1f m deep)" % [by["bridge"].size(), under.y - under.x])
+	r.check(by.get("sluice", []).size() >= 3, "sluices where dikes cross channels and rivers meet open water (%d)" % by["sluice"].size())
+	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())
+	# Zijlmonde: gates, towers, the rampart above the town.
+	var gates: Array = by.get("gate", []).filter(func(x): return x.get("town", "") == "zijlmonde")
+	r.check(gates.size() >= 2 and by.get("tower", []).size() >= 2, "Zijlmonde has gates (%d) and towers" % gates.size())
+	var z := L.settlement("zijlmonde")
+	var top := -INF
+	var poly: PackedVector2Array = z["poly"]
+	for i in range(0, poly.size(), 4):
+		if poly[i].y > L.shore_y(poly[i].x) + 60.0:
+			top = maxf(top, (at.call(poly[i].x, poly[i].y) as Vector3).x)
+	var town: Vector3 = at.call((z["pos"] as Vector2).x - 200.0, (z["pos"] as Vector2).y + 100.0)
+	r.check(top > town.x + 3.0, "a rampart round Zijlmonde (%.1f m over the town)" % (top - town.x))
+	var houses: Array = by["house"].filter(func(x): return x.get("town", "") == "zijlmonde")
+	r.check(houses.size() > 1000, "Zijlmonde built up with houses (%d)" % houses.size())
 
 
 func _water(L: RegionLayout, id: String) -> Dictionary:
