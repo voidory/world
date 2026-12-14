@@ -266,6 +266,15 @@ func _alight(r: Dictionary) -> void:
 
 ## The stop the player is standing at: {route, stop (index), other (the
 ## far stop)} or {}.
+## Where the barges are, for the sluices to open for them.
+func barges() -> Array:
+	var out := []
+	for r: Dictionary in routes:
+		if r["kind"] == "barge" and r.has("vehicle"):
+			out.append((r["vehicle"] as Node3D).global_position if (r["vehicle"] as Node3D).is_inside_tree() else (r["vehicle"] as Node3D).position)
+	return out
+
+
 func stop_near(p: Vector3) -> Dictionary:
 	if not riding.is_empty():
 		return {}

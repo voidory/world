@@ -122,6 +122,23 @@ func _run() -> void:
 	pl["owned"] = false
 	main.load_region()
 	expect(pl["owned"] and is_equal_approx(terrain.get_height(spot.x, spot.z), dug_h), "the land and the digging save and load")
+	# A sluice opens for a barge near it and shuts once it has gone.
+	var lk: Dictionary = main.props.locks[0]
+	var lp: Vector2 = lk["pos"]
+	var keep: Callable = main.props.vessels
+	main.props.vessels = func() -> Array: return [Vector3(lp.x, 0.0, lp.y + 40.0)]
+	var t_open := Time.get_ticks_msec()
+	while float(lk["open"]) < 1.0 and Time.get_ticks_msec() - t_open < 8000:
+		await process_frame
+	var opened: float = lk["open"]
+	var deck_up: float = (lk["parts"][4] as Node3D).global_transform.basis.x.normalized().y
+	main.props.vessels = func() -> Array: return []
+	t_open = Time.get_ticks_msec()
+	while float(lk["open"]) > 0.0 and Time.get_ticks_msec() - t_open < 8000:
+		await process_frame
+	expect(opened == 1.0 and deck_up > 0.9 and float(lk["open"]) == 0.0,
+		"a sluice opens for a barge (deck up %.2f) and shuts after (%d sluices)" % [deck_up, main.props.locks.size()])
+	main.props.vessels = keep
 	# Zones: Spaarnhem is closed until you're known and introduced.
 	var zones: RegionZones = main.zones
 	var travel: RegionTravel = main.travel

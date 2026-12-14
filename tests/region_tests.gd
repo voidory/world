@@ -254,6 +254,29 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 				step = maxf(step, absf(hh.x - float(bb["y"])))
 	r.check(step < 0.4 and wet_ends <= 1, "the road meets every bridge's deck at its dry ends (worst step %.2f m; %d ends over water)" % [step, wet_ends])
 	r.check(by.get("sluice", []).size() >= 3, "sluices where dikes cross channels and rivers meet open water (%d)" % by["sluice"].size())
+	# Each lock is 8 m at most, the channel dammed beside it, wet through it.
+	var dammed := 0
+	var wet_lock := 0
+	var wide := 0
+	for sl0: Dictionary in by["sluice"]:
+		var lw0: float = (sl0["scale"] as Vector3).x * 0.5
+		var sp0: Vector2 = sl0["pos"]
+		var ac0: Vector2 = (sl0["dir"] as Vector2).orthogonal()
+		var mid0: Vector3 = at.call(sp0.x, sp0.y)
+		if mid0.y != WorldData.NO_WATER and mid0.y > mid0.x:
+			wet_lock += 1
+		if lw0 < 3.99:
+			continue
+		wide += 1
+		var dry0 := true
+		for sg0 in [-1.0, 1.0]:
+			var q0: Vector2 = sp0 + ac0 * sg0 * (lw0 + 3.0)
+			var h0: Vector3 = at.call(q0.x, q0.y)
+			dry0 = dry0 and (h0.y == WorldData.NO_WATER or h0.y < h0.x)
+		if dry0:
+			dammed += 1
+	r.check(wet_lock == by["sluice"].size() and dammed == wide,
+		"each sluice's lock is wet through (%d of %d) and the wide ones dammed beside it (%d of %d)" % [wet_lock, by["sluice"].size(), dammed, wide])
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())
 	# Trees by the farms and along the roads, none in water or on a road.
 	var trees: Array = by.get("tree", [])
@@ -305,6 +328,37 @@ func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
 	# its place to the next zone's.
 	var t := RegionTravel.new()
 	t.setup(g, z, Career.new(), null)
+	# A barge's sluices: shut, the gates meet mid-channel; open, the gates
+	# and the drawbridge stand clear of the barge (2.7 m wide, 2.5 m high).
+	var locks := 0
+	var clear := true
+	var meet := true
+	for rt0 in t.routes:
+		if rt0["kind"] != "barge":
+			continue
+		var pp: PackedVector3Array = rt0["path"]
+		for st0: Dictionary in g.sites.list:
+			if st0["kind"] != "sluice":
+				continue
+			var wl := INF
+			for q0 in pp:
+				if Vector2(q0.x, q0.z).distance_to(st0["pos"]) < 8.0:
+					wl = q0.y
+					break
+			if wl == INF:
+				continue
+			locks += 1
+			var top := wl - float(st0["y"]) + 2.6
+			var sc0: Vector3 = st0["scale"]
+			var shut := RegionProps.sluice_parts(sc0, 0.0)
+			for i0 in 4:
+				meet = meet and absf((shut[i0] * Vector3(1, 0, 0)).x) < 0.2
+			for xf0: Transform3D in RegionProps.sluice_parts(sc0, 1.0):
+				for k0 in 11:
+					var q1 := xf0 * Vector3(k0 / 10.0, 0, 0)
+					if absf(q1.x) < 1.7 and q1.y < top:
+						clear = false
+	r.check(locks >= 1 and meet and clear, "%d sluice on a barge route: gates meet shut, and open the barge passes clear" % locks)
 	r.check(t.routes.size() == 5, "five barge and cart routes (%d)" % t.routes.size())
 	for rt in t.routes:
 		var path: PackedVector3Array = rt["path"]

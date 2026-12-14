@@ -111,6 +111,8 @@ var _bank := PackedFloat32Array()
 var _slope := PackedFloat32Array()
 var _rad := PackedFloat32Array()
 var _buckets := {}  # Vector2i -> Array[int]
+## A sluice's lock is at most twice this wide.
+const LOCK_HALF := 4.0
 var _moat := {}  # segment -> true, for the town moats (crossed by bridges)
 
 var _relief := FastNoiseLite.new()
@@ -476,10 +478,13 @@ func _crossings() -> void:
 		if _kind[r] == F_DIKE and not _moat.has(c):
 			var crest := _level[r]
 			var foot := _hw[r] + _slope[r] * maxf(crest - land, 0.0) + 2.0
-			_add(p - cd * foot, p + cd * foot, F_BRIDGE, (_hw[c] + 1.0), 0.0, 0.0, 0.0, 1.0, _hw[c] + foot + 2.0)
+			# A lock 8 m wide at most, as they were; the dike dams the rest
+			# of a wider channel (the channel is carved on only through it).
+			var lw := minf(_hw[c] + 1.5, LOCK_HALF)
+			_add(p - cd * foot, p + cd * foot, F_BRIDGE, lw - 0.5, 0.0, 0.0, 0.0, 1.0, lw + foot + 2.0)
 			var sl := sites.add("sluice", p, cd)
 			sl["y"] = crest
-			sl["scale"] = Vector3((_hw[c] + 1.5) * 2.0, 1.0, foot * 2.0 / 6.4)
+			sl["scale"] = Vector3(lw * 2.0, 1.0, foot * 2.0 / 6.4)
 		else:
 			var foot2 := _hw[r] + 1.5
 			_add(p - rd * half, p + rd * half, F_BRIDGE, foot2, 0.0, 0.0, 0.0, 1.0, half + foot2 + 2.0)
@@ -539,7 +544,11 @@ func _mouths() -> void:
 						var sl := sites.add("sluice", q, dir)
 						var hw: float = p[0]
 						sl["y"] = land_at(q.x + dir.y * (hw + 4.0), q.y - dir.x * (hw + 4.0)) + 0.3
-						sl["scale"] = Vector3((hw + 1.5) * 2.0, 1.0, 1.4)
+						# Over the water either side of it.
+						sl["y"] = maxf(sl["y"], maxf(float(p[1]), open) + 0.6)
+						# The lock 8 m at most (the mouths here are of streams, no
+						# wider; a wider one would need damming beside the lock).
+						sl["scale"] = Vector3(minf(hw + 1.5, LOCK_HALF) * 2.0, 1.0, 1.4)
 					break
 
 

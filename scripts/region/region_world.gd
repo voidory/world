@@ -82,6 +82,7 @@ func _ready() -> void:
 	zones = RegionZones.new(layout, ground.sites)
 	plots.setup(ground, terrain, career, spawn, zones)
 	travel.setup(ground, zones, career, player)
+	props.vessels = travel.barges
 	garden = RegionGarden.new()
 	garden.name = "Garden"
 	garden.terrain = terrain

@@ -228,6 +228,22 @@ bridge's own, its ends flush with the road.
 
 `kit_ramp_fir.jpg`: the ramped moat bridge at Zijlmonde's gate, and the fir.
 
-Checked and left: no barge route passes under a bridge; the Binnenzee
-barge passes through the sea dike's sluice (its cabin is higher than the
-walkway). A lock that opens for it is a separate piece of work.
+Checked: no barge route passes under a bridge.
+
+### Sluices that open
+
+A sluice is now a lock: brick walls, two pairs of mitre gates, and a
+drawbridge carrying the dike's road over it, hinged under a portal on
+one side. The gate leaves and the deck are their own kit models
+(`sluice_leaf`, `sluice_deck`), placed by `RegionProps.sluice_parts`;
+when a barge comes within 150 m the gates swing back against the walls
+and the deck lifts (3 s), and they shut once it has gone. The deck's
+collision moves with it.
+
+A lock is 8 m wide at most (`RegionGround.LOCK_HALF`), as they were: the
+sea-dike sluice on the Binnenzee route had been as wide as the channel,
+about 50 m, which made a 50 m drawbridge and 25 m gate leaves. The dike
+now dams the channel either side of the lock. (The mouth sluices here
+are on streams, no wider than a lock.)
+
+`kit_lock.jpg`: a sluice shut and open, and the Binnenzee route's.

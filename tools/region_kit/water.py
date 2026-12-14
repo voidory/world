@@ -102,25 +102,45 @@ def sluice(m):
         for y in (-2.6, 2.6):
             m.box((sd * 0.5 - 0.012, y - 0.15, floor), (sd * 0.5 + 0.012, y + 0.15, top + 0.32), "wood", 0.0)
     m.box((-0.5, -3.2, floor - 0.2), (0.5, 3.2, floor), "stone_dark", 0.0)
-    # Mitre gates at each end: two leaves meeting in a shallow V pointing
-    # upstream, boards and a top rail, a balance beam out over the side.
-    for y, point in ((-2.6, -1), (2.6, 1)):
-        for sd in (-1, 1):
-            a = (sd * 0.5, y, floor + 0.1)
-            b = (0.0, y + point * 0.12, floor + 0.1)
-            leaf = m.mesh([(a[0], a[1], floor + 0.1), (b[0], b[1], floor + 0.1), (b[0], b[1], top - 0.05), (a[0], a[1], top - 0.05)],
-                          [(0, 1, 2, 3)], "wood")
-            m.solidify(leaf, 0.12, 0.0)
-            m.beam((a[0], a[1], top + 0.05), (b[0], b[1], top + 0.05), 0.2, 0.2, "wood")
-            m.beam((a[0], a[1], top + 0.35), (sd * 0.95, y - point * 0.6, top + 0.55), 0.22, 0.22, "wood")
-    # The walkway over the middle, with a rail each side.
-    m.box((-0.58, -0.8, top - 0.15), (0.58, 0.8, top), "wood", 0.0)
+    # The drawbridge's portal on the hinge side (-x): two posts and a
+    # head beam, with the balance arms' pivots. The gate leaves and the
+    # deck are their own models (sluice_leaf, sluice_deck), which the
+    # game swings open for a barge (RegionProps.sluice_parts).
+    for y in (-0.85, 0.85):
+        m.box((-0.575, y - 0.03, top + 0.3), (-0.545, y + 0.03, top + 4.6), "wood", 0.0)
+    m.box((-0.58, -0.92, top + 4.45), (-0.54, 0.92, top + 4.75), "wood", 0.0)
+    for y in (-0.6, 0.6):
+        m.box((-0.585, y - 0.02, top + 4.75), (-0.535, y + 0.02, top + 5.0), "wood", 0.0)
+
+
+def sluice_leaf(m):
+    """One leaf of a mitre gate, hinged at x = 0, 1 long in x (the game
+    stretches it to the leaf's length): boards, a top rail, braces, and the
+    balance beam out behind the hinge."""
+    floor = -3.1
+    m.box((0.0, -0.12, floor), (1.0, 0.12, -0.05), "wood", 0.0)
+    m.box((0.0, -0.14, -0.05), (1.0, 0.14, 0.12), "wood", 0.0)
+    for k in range(3):
+        z = floor + 0.6 + k * 0.9
+        m.box((0.0, -0.15, z), (1.0, -0.12, z + 0.16), "wood", 0.0)
+    m.box((0.0, -0.13, floor), (0.04, 0.13, 0.15), "wood", 0.0)
+    m.beam((0.0, 0.0, 0.35), (-0.85, 0.0, 0.6), 0.24, 0.24, "wood")
+
+
+def sluice_deck(m):
+    """The drawbridge's deck, hinged along y at x = 0, 1 long in x and 1
+    wide in y (the game stretches it to the lock's width and the road's):
+    planks on joists and a rail each side."""
+    m.box((0.0, -0.5, -0.18), (1.0, 0.5, 0.0), "wood", 0.0)
+    for y in (-0.4, 0.0, 0.4):
+        m.box((0.0, y - 0.025, -0.4), (1.0, y + 0.025, -0.18), "wood", 0.0)
     for sd in (-1, 1):
-        y = sd * 0.75
-        for x in (-0.45, 0.0, 0.45):
-            m.box((x - 0.006, y - 0.05, top), (x + 0.006, y + 0.05, top + 1.0), "wood", 0.0)
-        m.box((-0.56, y - 0.04, top + 0.95), (0.56, y + 0.04, top + 1.03), "wood", 0.0)
+        y = sd * 0.47
+        for k in range(6):
+            x = 0.05 + k * 0.18
+            m.box((x - 0.008, y - 0.012, 0.0), (x + 0.008, y + 0.012, 1.0), "wood", 0.0)
+        m.box((0.0, y - 0.015, 0.95), (1.0, y + 0.015, 1.04), "wood", 0.0)
 
 
 MODELS = {"bridge_3": lambda m: bridge(m, 3), "bridge_5": lambda m: bridge(m, 5), "bridge_9": lambda m: bridge(m, 9),
-          "sluice": sluice}
+          "sluice": sluice, "sluice_leaf": sluice_leaf, "sluice_deck": sluice_deck}

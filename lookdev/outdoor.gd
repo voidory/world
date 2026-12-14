@@ -116,7 +116,14 @@ func _run() -> void:
 		_site_view(main, "gate", fp, 40.0, -3.0),
 		_site_view(main, "bridge", fp, 18.0, -4.0, 0.0, 1.3),
 		_site_view(main, "sluice", fp, 22.0, -5.0),
-		_site_view(main, "bridge", Vector2(6707, 1187), 45.0, -6.0, 0.0, PI - 0.45)]
+		_site_view(main, "bridge", Vector2(6707, 1187), 45.0, -6.0, 0.0, PI - 0.45),
+		_site_view(main, "sluice", Vector2(12147, 1190), 30.0, -6.0, 0.0, 0.9)]
+	# OPEN_LOCKS=1: every sluice open, as for a barge.
+	if OS.get_environment("OPEN_LOCKS") != "":
+		main.props.vessels = func() -> Array: return []
+		for lk: Dictionary in main.props.locks:
+			main.props.set_lock(lk, 1.0)
+		main.props.set_process(false)
 	var only := OS.get_environment("VIEWS")
 	for i in views.size():
 		if only != "" and not str(i) in only.split(","):
