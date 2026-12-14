@@ -47,6 +47,15 @@ func _run() -> void:
 	# The buildings near the start, the mills turning.
 	var props: RegionProps = main.props
 	expect(props.loaded_cells() > 2 and props.sail_count() > 0, "farms and mills stand round the start (%d cells, %d mills)" % [props.loaded_cells(), props.sail_count()])
+	# Distant views: lone trees and woods across the map, each drawn
+	# only out to its range; woods are one canopy far off.
+	# (Towers, churches and mills have no range: they show from anywhere.)
+	var ranged := 0
+	for m in props.find_children("*", "MultiMeshInstance3D", true, false):
+		if (m as MultiMeshInstance3D).visibility_range_end > 0.0:
+			ranged += 1
+	expect(props.counts.get("lone_tree", 0) > 5000 and props.counts.get("canopy", 0) > 1000 and ranged > 100,
+		"trees and woods out to the horizon (%d lone trees, %d canopy masses; %d batches drawn to a range)" % [props.counts.get("lone_tree", 0), props.counts.get("canopy", 0), ranged])
 	# Land: plots for sale near the start; no digging before you own one.
 	var plots: RegionPlots = main.plots
 	main.save_path = "user://test_region.save"

@@ -1,7 +1,8 @@
 extends SceneTree
 ## Renders the walkable region from given viewpoints (needs a display):
 ## godot --path . -s tools/region_shot.gd -- <out> x z yaw pitch arm [x z yaw pitch arm ...]
-## ("spawn" for x and z uses the start point). NOWATER, NOFAR, NOSHADOW hide those, for checks.
+## ("spawn" for x and z uses the start point). NOWATER, NOFAR, NOSHADOW hide those, for checks;
+## FOV=<degrees> narrows the camera to look at something far off.
 func _initialize() -> void:
 	InputSetup.ensure()
 	_run.call_deferred()
@@ -26,6 +27,8 @@ func _run() -> void:
 		player.camera_pivot.rotation.y = deg_to_rad(float(args[k + 2]))
 		player.spring_arm.rotation.x = deg_to_rad(float(args[k + 3]))
 		player.spring_arm.spring_length = float(args[k + 4])
+		if OS.get_environment("FOV") != "":
+			root.get_viewport().get_camera_3d().fov = float(OS.get_environment("FOV"))
 		for i in 30:
 			await process_frame
 		var hidden := 0

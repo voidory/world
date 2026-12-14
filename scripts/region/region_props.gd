@@ -1,11 +1,33 @@
 class_name RegionProps
 extends Node3D
-## Puts the region's sites (RegionSites) into the world: the near ones
-## streamed in cells round the player as multimeshes with box collision,
-## the landmarks (mills, churches, gates, towers) always there, so they
-## stand on the skyline from kilometres off. Mill sails turn.
+## Puts the region's sites (RegionSites) and its trees into the world, at
+## levels of detail by distance:
+##
+## - Every building, bridge and willow is drawn always, in 512 m blocks,
+##   each kind out to its own distance (houses and farms 6 km, willows
+##   2 km, bridges 2.5 km); mills, churches, gates and towers to the
+##   horizon. Mill sails turn.
+## - Lone trees (levee, old ridges, heath, villages, the south) are made
+##   from the ground cover and drawn out to 2.5 km.
+## - Woods: within the near cells, trees one by one; beyond, one canopy
+##   mass per 32 m, hidden cell by cell as the trees come in.
+## - Collision (walls, decks) only in the near cells round the player.
 
 const CELL := 128.0
+const BLOCK := 512.0
+## How far each kind is drawn (0: always).
+const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
+	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0}
+## Lone trees per 16 m cell of each cover, and the share that are firs.
+const LONE := {
+	RegionLayout.Cover.LEVEE: [0.22, 0.0], RegionLayout.Cover.GEEST: [0.14, 0.15],
+	RegionLayout.Cover.DUNE_VALLEY: [0.12, 0.2], RegionLayout.Cover.HEATH: [0.025, 0.3],
+	RegionLayout.Cover.VILLAGE: [0.3, 0.0], RegionLayout.Cover.BASIN: [0.07, 0.0],
+	RegionLayout.Cover.FLOODPLAIN: [0.035, 0.0], RegionLayout.Cover.CLAY: [0.025, 0.0],
+	RegionLayout.Cover.DUNE: [0.01, 0.5], RegionLayout.Cover.ES: [0.01, 0.0],
+}
+## Trees per 16 m cell of wood, near.
+const WOOD_TREES := 2
 
 @export var focus: Node3D
 @export var near_radius := 480.0
@@ -13,11 +35,15 @@ const CELL := 128.0
 
 var ground: RegionGround
 var terrain: TerrainWorld
-var _cells := {}  # Vector2i -> Array[int] (site indices)
+var _cells := {}  # Vector2i -> Array[int] (site indices with collision)
+var _wood_cells := {}  # Vector2i -> true, cells with wood in them
+var _canopy := {}  # Vector2i -> MultiMeshInstance3D
 var _loaded := {}  # Vector2i -> Node3D
 var _sails: Array[Node3D] = []
 var _landmarks: Node3D
 var _check := 0.0
+## Counts, for tests and the smoke run.
+var counts := {}
 
 
 func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
@@ -29,38 +55,100 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 	add_child(_landmarks)
 	var body := StaticBody3D.new()
 	_landmarks.add_child(body)
-	var by_kind := {}
+	var groups := {}  # [block, kind] -> transforms
 	for i in list.size():
 		var s: Dictionary = list[i]
-		if s["landmark"]:
-			var xf := site_transform(s, s["kind"] != "house")
-			var k := _mesh_kind(s)
-			if not by_kind.has(k):
-				by_kind[k] = []
-			by_kind[k].append(xf)
-			if s["kind"] == "house":
-				# Town houses: always seen, but walked into only near by.
-				var hc := cell_of(s["pos"])
-				if not _cells.has(hc):
-					_cells[hc] = []
-				_cells[hc].append(i)
-			else:
-				_add_collision(body, s, xf)
-			if s["kind"] == "mill":
-				var sails := MeshInstance3D.new()
-				sails.mesh = RegionModels.mesh("sails")
-				sails.material_override = RegionModels.material()
-				sails.transform = xf * Transform3D(Basis.IDENTITY, RegionModels.sail_hub())
-				sails.rotate_object_local(Vector3.BACK, randf() * TAU)
-				_landmarks.add_child(sails)
-				_sails.append(sails)
-		else:
+		var kind: String = s["kind"]
+		var tall: bool = kind in ["mill", "church", "tower", "gate"]
+		var xf := site_transform(s, tall or kind == "bridge" or kind == "sluice")
+		_group(groups, s["pos"], _mesh_kind(s), kind, xf)
+		counts[kind] = counts.get(kind, 0) + 1
+		if tall:
+			_add_collision(body, s, xf)
+		elif kind != "willow" and kind != "tree":
 			var c := cell_of(s["pos"])
 			if not _cells.has(c):
 				_cells[c] = []
 			_cells[c].append(i)
-	for k: String in by_kind:
-		_landmarks.add_child(_multimesh(k, by_kind[k]))
+		if kind == "mill":
+			var sails := MeshInstance3D.new()
+			sails.mesh = RegionModels.mesh("sails")
+			sails.material_override = RegionModels.material()
+			sails.transform = xf * Transform3D(Basis.IDENTITY, RegionModels.sail_hub())
+			sails.rotate_object_local(Vector3.BACK, randf() * TAU)
+			_landmarks.add_child(sails)
+			_sails.append(sails)
+	_cover_trees(groups)
+	for key: Array in groups:
+		var kind: String = key[2]
+		var mmi := _multimesh(key[1], groups[key])
+		mmi.visibility_range_end = RANGE.get(kind, 0.0)
+		if kind == "canopy":
+			_canopy[key[0]] = mmi
+		_landmarks.add_child(mmi)
+
+
+## Adds a transform to its block's (or, for canopy, its cell's) group.
+func _group(groups: Dictionary, p: Vector2, mesh: String, kind: String, xf: Transform3D) -> void:
+	var b := Vector2i(floori(p.x / BLOCK), floori(p.y / BLOCK)) if kind != "canopy" else cell_of(p)
+	var key := [b, mesh, kind]
+	if not groups.has(key):
+		groups[key] = []
+	groups[key].append(xf)
+
+
+## One pass over the cover: lone trees by cover, and canopy over woods
+## (a mass per 32 m block mostly wooded). Deterministic by cell.
+func _cover_trees(groups: Dictionary) -> void:
+	var L := ground.layout
+	var wood := RegionLayout.Cover.WOOD
+	var blocks := {}  # Vector2i (32 m) -> wood cells in it
+	var lone := 0
+	for cy in L.h:
+		for cx in L.w:
+			var cov: int = L.cover[L.idx(cx, cy)]
+			if cov == wood:
+				var bk := Vector2i(cx / 2, cy / 2)
+				blocks[bk] = blocks.get(bk, 0) + 1
+				_wood_cells[cell_of(L.centre_of(cx, cy))] = true
+				continue
+			if not LONE.has(cov):
+				continue
+			var spec: Array = LONE[cov]
+			var hsh := _hash(cx, cy)
+			if hsh >= float(spec[0]):
+				continue
+			var p := L.centre_of(cx, cy) + Vector2(_hash(cx + 7, cy) - 0.5, _hash(cx, cy + 7) - 0.5) * 12.0
+			if not ground.clear_at(p.x, p.y, 1.5):
+				continue
+			var fir := _hash(cx + 3, cy + 5) < float(spec[1])
+			_group(groups, p, "fir" if fir else "tree", "lone_fir" if fir else "lone_tree", _tree_xf(p, cx, cy))
+			lone += 1
+	var masses := 0
+	for bk: Vector2i in blocks:
+		if blocks[bk] < 3:
+			continue
+		var p2 := Vector2(bk) * 2.0 * L.cell + Vector2(L.cell, L.cell)
+		var k := 0.85 + 0.3 * _hash(bk.x, bk.y + 11)
+		var xf := Transform3D(Basis(Vector3.UP, _hash(bk.x + 2, bk.y) * TAU).scaled(Vector3(k, 0.8 + 0.4 * _hash(bk.x, bk.y + 3), k)),
+			Vector3(p2.x, ground.land_at(p2.x, p2.y), p2.y))
+		_group(groups, p2, "canopy", "canopy", xf)
+		masses += 1
+	counts["lone_tree"] = lone
+	counts["canopy"] = masses
+
+
+func _tree_xf(p: Vector2, cx: int, cy: int) -> Transform3D:
+	var k := 0.75 + 0.5 * _hash(cx + 13, cy + 1)
+	return Transform3D(Basis(Vector3.UP, _hash(cx, cy + 19) * TAU).scaled(Vector3(k, k * (0.9 + 0.25 * _hash(cx + 5, cy)), k)),
+		Vector3(p.x, ground.land_at(p.x, p.y) - 0.1, p.y))
+
+
+## A fixed pseudo-random number in [0, 1) for a cell.
+static func _hash(x: int, y: int) -> float:
+	var h := (x * 374761393 + y * 668265263) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return float(h % 100003) / 100003.0
 
 
 func _multimesh(kind: String, xfs: Array) -> MultiMeshInstance3D:
@@ -167,6 +255,8 @@ func _plan(p: Vector3) -> void:
 		if mid.distance_to(at) > near_radius + CELL * 1.5:
 			_loaded[c].queue_free()
 			_loaded.erase(c)
+			if _canopy.has(c):
+				_canopy[c].visible = true
 	_pending.clear()
 	for c in want:
 		if not _loaded.has(c):
@@ -183,27 +273,46 @@ func load_now(at: Vector3) -> void:
 
 
 func _load_cell(c: Vector2i) -> void:
-	if _loaded.has(c) or not _cells.has(c):
+	if _loaded.has(c) or (not _cells.has(c) and not _wood_cells.has(c)):
 		return
 	var node := Node3D.new()
 	node.name = "Cell_%d_%d" % [c.x, c.y]
 	add_child(node)
 	_loaded[c] = node
-	var by_kind := {}
 	var body := StaticBody3D.new()
 	node.add_child(body)
-	for i: int in _cells[c]:
+	for i: int in _cells.get(c, []):
 		var s: Dictionary = ground.sites.list[i]
-		var xf := site_transform(s)
-		_add_collision(body, s, xf)
-		if s["landmark"]:
-			continue  # its model is already up
-		var k := _mesh_kind(s)
-		if not by_kind.has(k):
-			by_kind[k] = []
-		by_kind[k].append(xf)
-	for k: String in by_kind:
-		node.add_child(_multimesh(k, by_kind[k]))
+		_add_collision(body, s, site_transform(s))
+	if _wood_cells.has(c):
+		_wood(node, c)
+
+
+## The wood in a near cell, tree by tree, in place of its canopy.
+func _wood(node: Node3D, c: Vector2i) -> void:
+	var L := ground.layout
+	var n := int(CELL / L.cell)
+	var trees: Array = []
+	var firs: Array = []
+	for j in n:
+		for i in n:
+			var cx := c.x * n + i
+			var cy := c.y * n + j
+			if cx < 0 or cy < 0 or cx >= L.w or cy >= L.h or L.cover[L.idx(cx, cy)] != RegionLayout.Cover.WOOD:
+				continue
+			for k in WOOD_TREES:
+				var p := L.centre_of(cx, cy) + Vector2(_hash(cx * 3 + k, cy) - 0.5, _hash(cx, cy * 3 + k) - 0.5) * L.cell
+				if not ground.clear_at(p.x, p.y, 1.0):
+					continue
+				var xf := _tree_xf(p, cx * 3 + k, cy)
+				xf.basis = xf.basis.scaled(Vector3(1.1, 1.15, 1.1))
+				(firs if _hash(cx + k, cy + 29) < 0.12 else trees).append(xf)
+	if not trees.is_empty():
+		node.add_child(_multimesh("tree", trees))
+	if not firs.is_empty():
+		node.add_child(_multimesh("fir", firs))
+	if _canopy.has(c):
+		_canopy[c].visible = false
 
 
 func loaded_cells() -> int:

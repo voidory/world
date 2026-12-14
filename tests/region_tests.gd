@@ -235,6 +235,16 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 		"%d bridges, the water carried on under them (%.1f m deep)" % [by["bridge"].size(), under.y - under.x])
 	r.check(by.get("sluice", []).size() >= 3, "sluices where dikes cross channels and rivers meet open water (%d)" % by["sluice"].size())
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())
+	# Trees by the farms and along the roads, none in water or on a road.
+	var trees: Array = by.get("tree", [])
+	var dry := 0
+	for t: Dictionary in trees:
+		var tp: Vector2 = t["pos"]
+		var tw: Vector3 = at.call(tp.x, tp.y)
+		if tw.y == WorldData.NO_WATER or tw.y < tw.x:
+			dry += 1
+	r.check(trees.size() > 800 and dry == trees.size() and g.clear_at(trees[0]["pos"].x, trees[0]["pos"].y, 0.5),
+		"trees by the farms and along the roads (%d), all on dry ground off the roads" % trees.size())
 	# Zijlmonde: gates, towers, the rampart above the town.
 	var gates: Array = by.get("gate", []).filter(func(x): return x.get("town", "") == "zijlmonde")
 	r.check(gates.size() >= 2 and by.get("tower", []).size() >= 2, "Zijlmonde has gates (%d) and towers" % gates.size())

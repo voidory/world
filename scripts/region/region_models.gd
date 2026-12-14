@@ -97,6 +97,12 @@ static func mesh(kind: String) -> ArrayMesh:
 				_sluice(b)
 			"willow":
 				_willow(b)
+			"tree":
+				_tree(b)
+			"fir":
+				_fir(b)
+			"canopy":
+				_canopy(b)
 			"barge":
 				_barge(b)
 			"cart":
@@ -299,6 +305,51 @@ static func _willow(b: _Builder) -> void:
 	b.frustum(Vector3(0, 0, 0), 0.32, 0.38, 2.2, 6, BARK)
 	b.frustum(Vector3(0, 2.2, 0), 0.38, 0.5, 0.3, 6, BARK)
 	b.blob(Vector3(0, 3.4, 0), Vector3(1.6, 1.4, 1.6), LEAF)
+
+
+# -- trees ---------------------------------------------------------------------------------
+
+const CROWN := Color(0.3, 0.45, 0.24)
+const CROWN_DARK := Color(0.22, 0.36, 0.2)
+
+
+## A broadleaf tree, elm or oak or ash: a straight trunk and a two-lobed
+## crown, about 12 m.
+static func _tree(b: _Builder) -> void:
+	b.frustum(Vector3.ZERO, 0.35, 0.25, 5.0, 6, BARK)
+	b.blob(Vector3(0, 7.5, 0), Vector3(3.6, 3.4, 3.6), CROWN)
+	b.blob(Vector3(0.8, 10.0, 0.5), Vector3(2.4, 2.2, 2.4), CROWN.lightened(0.05))
+
+
+## A fir: a trunk and two stacked cones.
+static func _fir(b: _Builder) -> void:
+	b.frustum(Vector3.ZERO, 0.3, 0.2, 3.0, 5, BARK)
+	b.frustum(Vector3(0, 2.5, 0), 2.6, 0.0, 6.0, 7, CROWN_DARK)
+	b.frustum(Vector3(0, 6.5, 0), 1.8, 0.0, 5.0, 7, CROWN_DARK)
+
+
+## A wood seen from afar: one low rounded mass of canopy, 32 m across.
+static func _canopy(b: _Builder) -> void:
+	var c := Vector3(0, 5.0, 0)
+	b.centre = c
+	var rings := 3
+	var segs := 7
+	var r := Vector3(19.0, 8.0, 19.0)
+	for i in rings:
+		var t0 := PI * 0.5 * i / rings
+		var t1 := PI * 0.5 * (i + 1) / rings
+		for k in segs:
+			var p0 := TAU * k / segs
+			var p1 := TAU * (k + 1) / segs
+			var shade := CROWN.darkened(0.06 * ((k + i) % 3))
+			b.quad(b._ell(c, r, t0, p0), b._ell(c, r, t0, p1), b._ell(c, r, t1, p1), b._ell(c, r, t1, p0), shade)
+	# A skirt down to the ground, so no light shows under it.
+	for k in segs:
+		var p0 := TAU * k / segs
+		var p1 := TAU * (k + 1) / segs
+		var a := b._ell(c, r, PI * 0.5, p0)
+		var bb := b._ell(c, r, PI * 0.5, p1)
+		b.quad(a, bb, Vector3(bb.x, -1.0, bb.z), Vector3(a.x, -1.0, a.z), CROWN_DARK)
 
 
 # -- travel and people -------------------------------------------------------------------

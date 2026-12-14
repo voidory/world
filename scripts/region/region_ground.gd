@@ -133,6 +133,7 @@ func _init(p_layout: RegionLayout) -> void:
 	_make_segments()
 	_crossings()
 	_mouths()
+	sites.add_trees(self)
 
 
 func size_m() -> Vector2:
@@ -258,6 +259,33 @@ func _big_at(x: float, y: float) -> float:
 
 
 ## The great river's level: higher upstream (east).
+## Whether a tree could stand here: not in open water, a channel, a ditch,
+## on a road or dike, or in a yard (margin metres clear of their edges).
+func clear_at(x: float, z: float, margin := 1.5) -> bool:
+	if _big_at(x, z) != WorldData.NO_WATER:
+		return false
+	for sg: int in _buckets.get(Vector2i(floori(x / BUCKET), floori(z / BUCKET)), []):
+		var ax := _ax[sg]
+		var ay := _ay[sg]
+		var vx := _bx[sg] - ax
+		var vy := _by[sg] - ay
+		var t := clampf(((x - ax) * vx + (z - ay) * vy) / maxf(vx * vx + vy * vy, 1e-6), 0.0, 1.0)
+		var d := Vector2(x - ax - t * vx, z - ay - t * vy).length()
+		var reach := _hw[sg] + margin
+		match _kind[sg]:
+			F_DIKE, F_WALL:
+				reach += _slope[sg] * 3.0
+			F_CHANNEL, F_QUAY:
+				reach = maxf(reach, _bank[sg] * 0.5)
+			F_GREAT:
+				reach = layout.breede_half(x) + 8.0
+			F_BRIDGE:
+				continue
+		if d < reach:
+			return false
+	return true
+
+
 ## The built ground at one point, as the terrain has it before any
 ## digging: (height, water level or NO_WATER, ground kind).
 func sample(x: float, z: float) -> Vector3:

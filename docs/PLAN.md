@@ -188,8 +188,17 @@ Next, in the order proposed:
      Binnenzee barge waits out in the water off Zijlmonde's harbour; talking
      is one line, not a conversation; reputation is only earned on the town
      board so far, not in the region.
-   - Next, (e): distant views (stand-ins for far towers, mills and tree
-     lines), then the region's own work (commissions from the people in it).
+   - (e) done: distant views. Every building and tree is drawn from the
+     start in 512 m batches with a fade-out range by size (willows 1.8 km,
+     trees 2.5–3 km, houses 5–6 km, landmarks always), so towers and mills
+     show across the polder. Trees behind farms, along roads on the higher
+     ground, scattered by landscape, and woods on the sand and dune edge:
+     canopy masses far off, single trees within about 500 m. Limits: one
+     broadleaf and one fir shape; no collision on trees; the near-player
+     vegetation from the island still adds pines and tufts that don't fit
+     a Holland landscape; about 1,450 batches (cheap by range, untested on
+     a real GPU); build time up to about 9 s.
+   - Next: the region's own work (commissions from the people in it).
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between

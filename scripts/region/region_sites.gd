@@ -279,6 +279,55 @@ func _willow(p: Vector2) -> void:
 	s["scale"] = Vector3(k, k * _rng.randf_range(0.9, 1.1), k)
 
 
+## Trees round the farmyards (the elms and ash planted behind a farm for
+## shelter and timber) and lines of trees along the roads off the peat.
+## Called by the ground once its roads and ditches exist, to keep clear of
+## them.
+func add_trees(ground: RegionGround) -> void:
+	var farms: Array[Dictionary] = []
+	for st in list:
+		if st["kind"] in ["langhuis", "riverfarm", "stolp", "geest_farm", "hallehuis", "buitenplaats"]:
+			farms.append(st)
+	for f in farms:
+		var d: Vector2 = f["dir"]
+		var pad: Vector3 = f["pad"]
+		var n := _rng.randi_range(3, 6)
+		for k in n:
+			# Behind the house and to one side, out of the yard.
+			var p: Vector2 = f["pos"] - d * (pad.x * _rng.randf_range(0.4, 1.1)) + d.orthogonal() * (pad.y + _rng.randf_range(3.0, 12.0)) * (1.0 if k % 2 == 0 else -1.0)
+			if ground.clear_at(p.x, p.y, 2.0):
+				_tree(p, "tree", 0.9, 1.25)
+	var lined := [RegionLayout.Cover.GEEST, RegionLayout.Cover.LEVEE, RegionLayout.Cover.VILLAGE,
+		RegionLayout.Cover.DUNE_VALLEY, RegionLayout.Cover.HEATH, RegionLayout.Cover.ES, RegionLayout.Cover.BASIN]
+	for rd: Dictionary in layout.roads:
+		if rd["kind"] != "road":
+			continue
+		var pts: PackedVector2Array = rd["points"]
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var len := a.distance_to(b)
+			if len < 1.0:
+				continue
+			var t := (b - a) / len
+			var dd := 0.0
+			while dd < len:
+				var p := a + t * dd
+				dd += 13.0
+				if not layout.cover_at(p) in lined:
+					continue
+				for side: float in [-1.0, 1.0]:
+					var q := p + t.orthogonal() * side * 7.5
+					if ground.clear_at(q.x, q.y, 1.0):
+						_tree(q, "tree", 0.85, 1.1)
+
+
+func _tree(p: Vector2, kind: String, lo: float, hi: float) -> void:
+	var s := _site(kind, p, Vector2.from_angle(_rng.randf() * TAU))
+	var k := _rng.randf_range(lo, hi)
+	s["scale"] = Vector3(k, k * _rng.randf_range(0.9, 1.15), k)
+
+
 ## Dry ground within r: not water, a channel, or a town.
 func _dry(p: Vector2, r: float) -> bool:
 	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:

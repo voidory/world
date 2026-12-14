@@ -275,9 +275,19 @@ What stands on it (`RegionSites`, `RegionModels`, `RegionProps`):
   off, it's a roofline with its towers over the polder, as it should be.
 - **Pollard willows** beside the farmyards, down the ditches behind them
   and along the roads near farms.
+- **Trees**: a few elms and oaks behind each farm, rows along the roads
+  on the higher ground (the ridges, the levee, the sand), lone trees
+  scattered by landscape (thick on the Lecht's levee, a few firs on the
+  heath, almost none on the peat and the clay), and woods on the sand
+  and the dune edge.
 
-The near buildings stream in 128 m cells with box collision; landmarks
-(mills, churches, gates, towers) and the town roofs are always up.
+**Distant views.** Everything is drawn from the start, in 512 m batches
+that each fade out at a range fitted to their size: willows at 1.8 km,
+trees at 2.5–3 km, houses at 5–6 km; mills, churches, gates and towers
+never, so the skyline of a town or a mill on the ring dike shows from
+anywhere it should. A wood far off is a few low canopy masses; within
+about 200 m they give way to single trees. Only near things collide:
+buildings in 128 m cells round you, landmarks everywhere; trees don't.
 
 **Land and works** (`RegionPlots`). Six farmyards near the start are for
 sale, about 0.4 ha each for ƒ 100, marked with ochre ribbons. Stand on
@@ -308,14 +318,17 @@ The opened zones save with the land.
 Known limits of this step: the buildings are stand-ins (one house shape,
 scaled; one bridge, flat); the towns are rows along canals and streets
 with no plots, squares or harbour; sluice gates don't open; barges
-and carts wait wherever you call them, with no timetable; and the scene takes about 8 s to
-build (5 s of it the layout, to be cached). `tools/region_shot.gd`
+and carts wait wherever you call them, with no timetable; the trees are one broadleaf and one fir shape, and woods have no
+undergrowth or edges; and the scene takes about 9 s to build (5 s of it
+the layout, to be cached). `tools/region_shot.gd`
 renders it from given viewpoints. `docs/region/region_3d.jpg` is the
 ground alone; `docs/region/start_zone.jpg` is the start zone built: a
 farmyard for sale, a polder mill, Ameldorp, Zijlmonde from the start, the
 town from the air, and a street in it; `docs/region/zones_travel.jpg` is
 a contact at his door, the trekschuit's stop (closed to you yet) and the
-cart at Ameldorp.
+cart at Ameldorp. `docs/region/distant_views.jpg` is firs on the heath with
+the woods beyond, the Lecht's levee, trees in the river basin with a
+wood on the horizon, and the basin from the air.
 
 ## Interface
 
