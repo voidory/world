@@ -36,6 +36,8 @@ const DENSITY := {
 @export var grass_min_normal_y := 0.8
 @export var tree_min_normal_y := 0.9
 @export var trunk_radius := 0.35
+## Grass as tufts of thin blades instead of the island's little prisms.
+@export var tufts := false
 
 var _candidates := {}  # Vector2i -> {"grass": Array[Vector4], "trees": Array[Vector4]} (x, scale, z, roll)
 var _chunk_nodes := {}  # Vector2i -> {"grass": MultiMeshInstance3D, "canopy": ..., "trunk": ..., "body": StaticBody3D}
@@ -216,7 +218,7 @@ func _make_meshes() -> void:
 	var grass := PrismMesh.new()
 	grass.size = Vector3(0.35, 0.5, 0.35)
 	grass.material = _mat(Color(0.36, 0.6, 0.27))
-	_grass_mesh = _offset(grass, 0.25)
+	_grass_mesh = _offset(grass, 0.25) if not tufts else _tuft_mesh()
 
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = trunk_radius * 0.7
@@ -233,6 +235,28 @@ func _make_meshes() -> void:
 	canopy.radial_segments = 7
 	canopy.material = _mat(Color(0.2, 0.42, 0.24))
 	_canopy_mesh = _offset(canopy, 1.6 + 2.25)
+
+
+## A tuft: five thin blades leaning out from the root, seen from both sides.
+func _tuft_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 5:
+		var a := TAU * k / 5.0 + 0.4 * k
+		var lean := Vector3(cos(a), 0, sin(a)) * (0.12 + 0.05 * (k % 3))
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.035
+		var top := lean * 1.6 + Vector3(0, 0.42 + 0.08 * (k % 2), 0)
+		st.set_color(Color(0.33, 0.52, 0.24).lerp(Color(0.46, 0.58, 0.28), (k % 3) / 2.0))
+		st.set_normal(Vector3.UP)
+		# Both windings, both lit from above, so neither side goes dark.
+		for v in [-side, side, top, side, -side, top]:
+			st.add_vertex(v)
+	var m := st.commit()
+	var mat := _mat(Color.WHITE)
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	m.surface_set_material(0, mat)
+	return m
 
 
 func _mat(c: Color) -> StandardMaterial3D:

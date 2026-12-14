@@ -104,6 +104,8 @@ var last_edit_moved := 0.0
 ## Optional: (x, z) -> bool, where the player may dig and raise. Unset
 ## means anywhere not locked. Only brushes ask it, not buildings or plants.
 var edit_mask: Callable
+## Whether the source has a water table that dug ground fills to.
+var _has_table := false
 
 
 func _ready() -> void:
@@ -127,6 +129,7 @@ func generate() -> void:
 		else:
 			var s := Vector2(chunks_x, chunks_z) * chunk_cells * CELL_SIZE
 			source = NoiseSource.new(s, noise_seed, noise_height, base_offset, island_falloff, island_dome)
+	_has_table = source.has_method("water_table")
 	var size := source.size_m() / CELL_SIZE
 	assert(int(size.x) % chunk_cells == 0 and int(size.y) % chunk_cells == 0, "the source's size must be a multiple of chunk_cells")
 	chunks_x = int(size.x) / chunk_cells
@@ -232,13 +235,17 @@ func biome_at(x: float, z: float) -> int:
 	return vertex_biome(roundi(x / CELL_SIZE), roundi(z / CELL_SIZE))
 
 
-## Lake or river surface height at a vertex, or WorldData.NO_WATER. Water doesn't react
-## to edits yet: dig beside one and the water stays put.
+## Lake or river surface height at a vertex, or WorldData.NO_WATER. Where
+## the source has a water table (the region's polders), ground dug below it
+## fills to it; otherwise water doesn't react to edits.
 func vertex_water(ix: int, iz: int) -> float:
 	ix = clampi(ix, 0, verts_x - 1)
 	iz = clampi(iz, 0, verts_z - 1)
 	var b := _base_chunk(_sc(ix, iz))
-	return WorldData.NO_WATER if b.w.is_empty() else b.w[_local(ix, iz)]
+	var w := WorldData.NO_WATER if b.w.is_empty() else b.w[_local(ix, iz)]
+	if _has_table and vertex_delta(ix, iz) < -0.01:
+		w = maxf(w, source.water_table(ix * CELL_SIZE, iz * CELL_SIZE))
+	return w
 
 
 ## True below sea level or under a lake.

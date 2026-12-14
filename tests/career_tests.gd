@@ -109,10 +109,11 @@ func run_market() -> void:
 	# Commissions, and keeping it all.
 	var c2 := Career.new()
 	c2.save_path = "user://test_career.json"
-	r.check(c2.commissions().size() == 2, "two commissions open at the start")
+	var in_town := func(cc: Career) -> Array: return cc.commissions().filter(func(x): return not x.get("region", false))
+	r.check(in_town.call(c2).size() == 2, "two commissions open in town at the start")
 	c2.take_commission("weduwe_corsten")
 	c2.finish_commission(80.0, 9.0)
-	r.check(c2.purse == 230.0 and c2.year == 1665 and c2.commissions().size() == 1, "a finished commission pays, moves the year on and closes")
+	r.check(c2.purse == 230.0 and c2.year == 1665 and in_town.call(c2).size() == 1, "a finished commission pays, moves the year on and closes")
 	c2.nudges["tuinen"] = 1.0
 	c2.save("user://test_career.json")
 	var c3 := Career.load_saved("user://test_career.json")

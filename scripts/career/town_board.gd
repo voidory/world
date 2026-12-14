@@ -219,7 +219,10 @@ func _picture(path: String, parent: Control) -> void:
 func _fill_jobs() -> void:
 	if not career.job.is_empty():
 		label("In hand", 15, TEXT, _jobs, true)
-		var what := "A commission" if career.job["kind"] == "commission" else String(career.market.listing(career.job["listing"]).get("title", "A house"))
+		var what := "A commission" if career.job["kind"] == "commission" else String(career.market.listing(career.job.get("listing", "")).get("title", "A house"))
+		if career.job["kind"] == "garden":
+			var gd: Dictionary = career.gardens.get(career.job["id"], {})
+			what = "%s, for %s: out in the country (%s)" % [gd.get("what", "A garden"), gd.get("client", {}).get("name", ""), gd.get("client", {}).get("address", "")]
 		label(what, 13, TEXT, _jobs, false, true, 400)
 		button("Back to work", _jobs, true).pressed.connect(_resume)
 		return
@@ -244,6 +247,10 @@ func _fill_jobs() -> void:
 		var tb := button("Take it", row, true)
 		tb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		tb.pressed.connect(func() -> void: take(id))
+		if c.get("locked", false):
+			tb.disabled = true
+			tb.text = "Needs rep. %d" % int(c["need"])
+			tb.tooltip_text = "They'll send for a designer of reputation %d" % int(c["need"])
 	rule(_jobs)
 	label("Houses for sale", 15, TEXT, _jobs, true)
 	label("Bought on credit from %s at %d%% a year." % [career.market.lender(), roundi(career.market.interest_rate() * 100.0)], 12, Color(TEXT, 0.65), _jobs, false, true, 400)

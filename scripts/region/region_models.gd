@@ -102,6 +102,28 @@ static func mesh(kind: String) -> ArrayMesh:
 				_willow(b)
 			"tree":
 				_tree(b)
+			"fruit_tree":
+				_fruit_tree(b)
+			"avenue_tree":
+				_avenue_tree(b)
+			"hedge":
+				_hedge(b, 0.9, 1.8, HEDGE)
+			"low_hedge":
+				_hedge(b, 0.35, 0.45, HEDGE.lightened(0.08))
+			"path":
+				b.box(Vector3(0, 0.03, 0), Vector3(2.0, 0.08, 1.0), SHELL)
+			"kitchen_bed":
+				_kitchen_bed(b)
+			"hay_barrack":
+				_hay_barrack(b)
+			"footbridge":
+				_footbridge(b)
+			"gate":
+				_garden_gate(b)
+			"pavilion":
+				_pavilion(b)
+			"statue":
+				_statue(b)
 			"fir":
 				_fir(b)
 			"canopy":
@@ -381,6 +403,85 @@ static func _canopy(b: _Builder) -> void:
 		var a := b._ell(c, r, PI * 0.5, p0)
 		var bb := b._ell(c, r, PI * 0.5, p1)
 		b.quad(a, bb, Vector3(bb.x, -1.0, bb.z), Vector3(a.x, -1.0, a.z), CROWN_DARK)
+
+
+# -- yards and gardens (placed by the player) --------------------------------------
+
+const SHELL := Color(0.86, 0.83, 0.74)
+const SOIL := Color(0.36, 0.27, 0.2)
+const HAY := Color(0.78, 0.68, 0.4)
+const FRUIT := Color(0.38, 0.52, 0.27)
+
+
+## A standard fruit tree, about 5 m: a short trunk and a round head.
+static func _fruit_tree(b: _Builder) -> void:
+	b.frustum(Vector3.ZERO, 0.14, 0.1, 1.8, 5, BARK)
+	b.blob(Vector3(0, 3.0, 0), Vector3(1.9, 1.5, 1.9), FRUIT)
+
+
+## A young lime for an avenue, about 9 m: a clean trunk and a tall oval crown.
+static func _avenue_tree(b: _Builder) -> void:
+	b.frustum(Vector3.ZERO, 0.2, 0.14, 3.6, 6, BARK)
+	b.blob(Vector3(0, 6.0, 0), Vector3(2.2, 3.0, 2.2), CROWN.lightened(0.06))
+
+
+## A clipped hedge, unit length along Z (scaled to the run).
+static func _hedge(b: _Builder, w: float, h: float, col: Color) -> void:
+	b.box(Vector3(0, h * 0.5, 0), Vector3(w, h, 1.0), col)
+
+
+## A kitchen bed, 4 m by 1.5: dark soil and rows of greens.
+static func _kitchen_bed(b: _Builder) -> void:
+	b.box(Vector3(0, 0.08, 0), Vector3(1.5, 0.16, 4.0), SOIL)
+	for x: float in [-0.45, 0.0, 0.45]:
+		for i in 6:
+			b.box(Vector3(x, 0.24, -1.6 + i * 0.64), Vector3(0.26, 0.18, 0.3), LEAF)
+
+
+## A hay barrack: four tall poles, a square roof that slides on them, and
+## the hay stacked under it.
+static func _hay_barrack(b: _Builder) -> void:
+	for x: float in [-2.2, 2.2]:
+		for z: float in [-2.2, 2.2]:
+			b.box(Vector3(x, 4.0, z), Vector3(0.2, 8.0, 0.2), WOOD)
+	b.box(Vector3(0, 1.6, 0), Vector3(4.2, 3.2, 4.2), HAY)
+	b.pyramid(Vector3(0, 3.2, 0), 4.2, 4.2, 1.2, HAY.darkened(0.1))
+	b.pyramid(Vector3(0, 5.2, 0), 5.2, 5.2, 2.4, THATCH)
+
+
+## A plank footbridge, 4 m long along Z, 1.2 m wide, with a rail.
+static func _footbridge(b: _Builder) -> void:
+	b.box(Vector3(0, 0.1, 0), Vector3(1.2, 0.12, 4.0), WOOD)
+	for z: float in [-1.8, 0.0, 1.8]:
+		b.box(Vector3(0.55, 0.55, z), Vector3(0.08, 0.9, 0.08), WOOD.darkened(0.15))
+	b.box(Vector3(0.55, 1.0, 0), Vector3(0.08, 0.08, 3.8), WOOD.darkened(0.15))
+
+
+## A gate between brick piers with stone caps, the way through along Z.
+static func _garden_gate(b: _Builder) -> void:
+	for x: float in [-2.0, 2.0]:
+		b.box(Vector3(x, 1.2, 0), Vector3(0.6, 2.4, 0.6), BRICK)
+		b.box(Vector3(x, 2.5, 0), Vector3(0.75, 0.2, 0.75), STONE)
+		b.blob(Vector3(x, 2.8, 0), Vector3(0.22, 0.22, 0.22), STONE)
+	b.box(Vector3(0, 1.0, 0), Vector3(3.4, 1.6, 0.08), GREEN_BOARD)
+
+
+## A garden pavilion: a small square brick room under a pointed roof.
+static func _pavilion(b: _Builder) -> void:
+	b.box(Vector3(0, 1.6, 0), Vector3(4.0, 3.2, 4.0), BRICK)
+	b.box(Vector3(0, 3.3, 0), Vector3(4.3, 0.2, 4.3), STONE)
+	b.pyramid(Vector3(0, 3.4, 0), 4.4, 4.4, 2.8, SLATE)
+	b.blob(Vector3(0, 6.3, 0), Vector3(0.2, 0.3, 0.2), WOOD.lightened(0.3))
+	for k in 4:
+		var bas := Basis(Vector3.UP, TAU * k / 4.0)
+		b.box(Vector3(0, 1.8, -2.03), Vector3(1.2, 1.6, 0.06), DARK, bas)
+
+
+## A figure on a stone pedestal.
+static func _statue(b: _Builder) -> void:
+	b.box(Vector3(0, 0.6, 0), Vector3(0.9, 1.2, 0.9), STONE.darkened(0.08))
+	b.frustum(Vector3(0, 1.2, 0), 0.3, 0.22, 1.3, 6, STONE.lightened(0.08))
+	b.blob(Vector3(0, 2.7, 0), Vector3(0.2, 0.24, 0.2), STONE.lightened(0.08))
 
 
 # -- travel and people -------------------------------------------------------------------

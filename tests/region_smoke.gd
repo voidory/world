@@ -160,6 +160,7 @@ func _run() -> void:
 	expect(not th.is_empty() and went == "Into the town hall" and back < 3.0,
 		"Zijlmonde's town hall opens the board, and you come back out at its door (%.1f m off)" % back)
 	player.teleport(spot + Vector3.UP)
+	await _garden_job(main)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	# Go 1.5 km east, into the Wijde: the ground there streams in.
@@ -174,3 +175,82 @@ func _run() -> void:
 	expect(not terrain.is_loaded(Vector2i(floori(p.x / 32.0), floori(p.z / 32.0))), "and the ground left behind is freed")
 	print("region smoke: %s" % ("ok" if ok else "FAILED"))
 	quit(0 if ok else 1)
+
+
+## The Amel farmer's yard, start to finish: take it at his door, dig the
+## ditch round and raise the yard on his money, plant the orchard and the
+## hay barrack, hand it in.
+func _garden_job(main: Node3D) -> void:
+	var work: RegionWork = main.work
+	var garden: RegionGarden = main.garden
+	var tools: ToolController = main.tools
+	var career: Career = main.career
+	var terrain: TerrainWorld = main.terrain
+	var player: Player = main.player
+	var j: Dictionary = work.jobs.get("erf_amel", {})
+	expect(work.jobs.size() == 3 and not j.is_empty() and work.zone_of(j) == main.layout.zone_index("zijlmonde"),
+		"three clients in the region want yards and gardens; the Amel farmer's is in the start zone")
+	career.job = {}
+	career.reputation = 0.0
+	var door: Vector2 = j["door"]
+	player.teleport(Vector3(door.x, terrain.get_height(door.x, door.y) + 1.0, door.y))
+	for i in 5:
+		await physics_frame
+	var said: String = main.interact()
+	expect(work.active().get("id", "") == "erf_amel" and said.contains("Dirck"), "at his door, he asks: %s" % said.left(90))
+	var purse0 := career.purse
+	var before := work.judge(j)
+	expect(before["satisfaction"] < 0.3, "nothing done yet: %s" % ", ".join(before["lines"].map(func(l): return "%s %.2f" % [l["goal"], l["progress"]])))
+	# The ditch: round the edge, 2 m in.
+	tools.set_mode(ToolController.Mode.DIG)
+	tools.brush_radius = 2.0
+	var h: Vector2 = j["half"]
+	var ring: Array[Vector2] = []
+	var x := -h.x + 2.0
+	while x <= h.x - 2.0:
+		ring.append(Vector2(x, -h.y + 2.0))
+		ring.append(Vector2(x, h.y - 2.0))
+		x += 2.0
+	var y := -h.y + 2.0
+	while y <= h.y - 2.0:
+		ring.append(Vector2(-h.x + 2.0, y))
+		ring.append(Vector2(h.x - 2.0, y))
+		y += 2.0
+	for l in ring:
+		var q := work.to_world(j, l)
+		tools.target_point = Vector3(q.x, terrain.get_height(q.x, q.y), q.y)
+		tools.has_target = true
+		if tools.ledger.can_edit_at(tools.target_point):
+			for k in 2:
+				tools.use_brush(0.6)
+	# The yard: raised round the house, 3 to 9 m out.
+	tools.set_mode(ToolController.Mode.RAISE)
+	tools.brush_radius = 2.5
+	var hl := work.house_local(j)
+	var hs: Vector3 = j["house"]
+	var gx := -hs.z * 0.5 - 9.0
+	while gx <= hs.z * 0.5 + 9.0:
+		var gy := -hs.x * 0.5 - 9.0
+		while gy <= hs.x * 0.5 + 9.0:
+			if maxf(absf(gx) - hs.z * 0.5, absf(gy) - hs.x * 0.5) >= 2.5:
+				var q2 := work.to_world(j, hl + Vector2(gx, gy))
+				tools.target_point = Vector3(q2.x, terrain.get_height(q2.x, q2.y), q2.y)
+				if tools.ledger.can_edit_at(tools.target_point):
+					tools.use_brush(0.7)
+			gy += 3.0
+		gx += 3.0
+	# The orchard behind, the hay barrack beside.
+	var back := hl - Vector2(hs.z * 0.5 + 8.0, 0)
+	var said2 := garden.place_line("fruit_tree", work.to_world(j, back + Vector2(0, -15)), work.to_world(j, back + Vector2(0, 15)))
+	var said3 := garden.place("hay_barrack", work.to_world(j, hl + Vector2(0, hs.x * 0.5 + 7.0)), 0.0)
+	var res := work.judge(j)
+	for l: Dictionary in res["lines"]:
+		print("    %s %s %.2f" % [l["mark"], l["goal"], l["progress"]])
+	expect(career.purse == purse0 and float(career.job.get("spent", 0.0)) > 0.0,
+		"the works are paid from his budget (%s spent; %s; %s)" % [GameUI.money(career.job.get("spent", 0.0)), said2, said3])
+	expect(terrain.vertex_water(roundi(work.to_world(j, ring[3]).x), roundi(work.to_world(j, ring[3]).y)) != WorldData.NO_WATER,
+		"a ditch dug in the peat fills with water")
+	var rep0 := career.reputation
+	var given: String = main.interact()
+	expect(career.job.is_empty() and "erf_amel" in career.done and career.reputation > rep0 and career.purse > purse0,
+		"handed in: %s (satisfaction %.2f, reputation %+.1f)" % [given, res["satisfaction"], career.reputation - rep0])

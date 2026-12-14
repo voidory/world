@@ -328,11 +328,43 @@ you're set down at the far end. A closed zone can still be walked into;
 nothing there is for sale to you, and the boats and carts won't take you.
 The opened zones save with the land.
 
+**Work in the region** (`RegionWork`, `RegionGarden`,
+`data/gardens_1660.json`). Clients out in the country want their yards
+and gardens made. Three so far, fictional people: Dirck Claesz Root, a
+dairy farmer near Ameldorp, wants his yard raised and ditched, an orchard
+and a hay barrack (open from the start); Maritgen Jans wants trees round
+her stolp in the drained Wijde, an orchard, kitchen beds and a bridge
+(reputation 15); Hendrick Verbrugge, a sugar refiner, wants a garden in
+the new classical manner round his country house on the Lecht: water all
+round, an avenue to the door, box-edged beds, an orchard, a pavilion by
+the water, and everything answering across the middle (reputation 20).
+They're on the town board's list, and stand at their doors: **E** there
+takes the job. A teal ribbon marks the ground you may work. The works
+(dig, raise, level) and the pieces are paid from the client's budget, and
+past it from your purse. **4** plants and lays out: **T** for the next
+piece, **R** to turn it, click to place; trees, hedges and paths go in a
+line, from one click to the next; **X** takes a piece up. The HUD's job
+card shows the budget left and how each thing asked for stands. Hand it
+in at the door with **E**: the client checks each goal off the ground and
+the garden (the yard's height, water along the edges, what's planted
+where, how it mirrors across the house's axis) and pays a fee and
+reputation by how pleased they are. In the polders, ground dug below the
+ditches' level fills with water, so a new ditch, moat or pond holds it.
+
+The pieces' notes and the briefs rest on sources listed in the data
+(Rembrandt's drawing of a long-house farm with its hay barrack, c. 1652;
+Huygens's Hofwijck; Vijverhof and the Vecht country places; Elswout),
+and say where they're my reading instead. Prices, budgets and fees are game
+values.
+
 Known limits of this step: the buildings are stand-ins (one house shape,
 scaled; one bridge, flat); the towns are rows along canals and streets
 with no plots, squares or harbour; sluice gates don't open; barges
 and carts wait wherever you call them, with no timetable; the trees are one broadleaf and one fir shape, and woods have no
-undergrowth or edges; and the scene takes about 9 s to build (5 s of it
+undergrowth or edges; the region's clients are three, with no garden
+taste drifting by year yet, and pieces can't be moved, only taken up;
+going in and out of the town hall rebuilds the region (about 9 s, with no
+loading screen); and the scene takes about 9 s to build (5 s of it
 the layout, to be cached). `tools/region_shot.gd`
 renders it from given viewpoints. `docs/region/region_3d.jpg` is the
 ground alone; `docs/region/start_zone.jpg` is the start zone built: a
@@ -341,7 +373,9 @@ town from the air, and a street in it; `docs/region/zones_travel.jpg` is
 a contact at his door, the trekschuit's stop (closed to you yet) and the
 cart at Ameldorp. `docs/region/distant_views.jpg` is firs on the heath with
 the woods beyond, the Lecht's levee, trees in the river basin with a
-wood on the horizon, and the basin from the air.
+wood on the horizon, and the basin from the air. `docs/region/region_work.jpg` is
+Zijlmonde's town hall on the Dam, the farmer's yard done (from the air,
+and along the new ditch, with the job card), and the grass on the levee.
 
 ## Interface
 

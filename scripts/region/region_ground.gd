@@ -29,6 +29,8 @@ const Cover := RegionLayout.Cover
 const BOEZEM := -0.6
 ## Ditch water stands this far below the field.
 const DITCH_DROP := 0.45
+## Where digging reaches ground water (see water_table).
+const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
 enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL }
 
@@ -76,9 +78,9 @@ const NAMES := {
 
 ## Grass and tree density per kind, 0..1 (kinds not listed: open grass, no trees).
 const DENSITY := {
-	Cover.BEACH: [0.05, 0.0], Cover.DUNE: [0.3, 0.0], Cover.DUNE_VALLEY: [0.8, 0.04],
-	Cover.GEEST: [0.9, 0.03], Cover.HEATH: [0.5, 0.03], Cover.WOOD: [0.5, 1.0], Cover.ES: [0.15, 0.0],
-	Cover.TOWN: [0.0, 0.0], Cover.VILLAGE: [0.6, 0.06], Cover.LEVEE: [1.0, 0.015],
+	Cover.BEACH: [0.05, 0.0], Cover.DUNE: [0.3, 0.0], Cover.DUNE_VALLEY: [0.8, 0.0],
+	Cover.GEEST: [0.9, 0.0], Cover.HEATH: [0.5, 0.0], Cover.WOOD: [0.5, 0.0], Cover.ES: [0.15, 0.0],
+	Cover.TOWN: [0.0, 0.0], Cover.VILLAGE: [0.6, 0.0], Cover.LEVEE: [1.0, 0.0],
 	ROAD: [0.0, 0.0], TRACK: [0.05, 0.0], QUAY: [0.0, 0.0], YARD: [0.2, 0.0], BED: [0.0, 0.0], REED: [1.0, 0.0],
 	Cover.SEA: [0.0, 0.0], Cover.INLAND_SEA: [0.0, 0.0], Cover.LAKE: [0.0, 0.0],
 	Cover.RIVER: [0.0, 0.0], Cover.CANAL: [0.0, 0.0],
@@ -248,6 +250,19 @@ func land_at(x: float, y: float) -> float:
 	var c := _land[k + layout.w]
 	var d := _land[k + layout.w + 1]
 	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
+
+
+## The ground water where you dig: in the low, wet country (peat, clay,
+## the drained lakes, the river basins) it stands at the ditches' level, a
+## little below the field, so a hole dug deeper than that fills and a new
+## ditch, moat or pond holds water. On the sand, the dunes and in town it
+## is too deep to reach: NO_WATER.
+func water_table(x: float, z: float) -> float:
+	var c := layout.cell_of(Vector2(clampf(x, 0.0, layout.size.x - 1.0), clampf(z, 0.0, layout.size.y - 1.0)))
+	var g := _cover[layout.idx(c.x, c.y)]
+	if not g in WET_COVERS:
+		return WorldData.NO_WATER
+	return land_at(x, z) - DITCH_DROP
 
 
 ## Big-water level near a point: the highest of the four cells around it.
@@ -743,6 +758,8 @@ func ground_name(ground: int) -> String:
 	return NAMES.get(ground, "")
 
 
+## Grass by ground; no trees from the island's scatter (RegionProps plants
+## the region's trees by landscape).
 func density(ground: int, kind: int) -> float:
 	return DENSITY[ground][kind] if DENSITY.has(ground) else (1.0 if kind == 0 else 0.0)
 

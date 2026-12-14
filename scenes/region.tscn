@@ -70,6 +70,7 @@ focus = NodePath("../Player")
 script = ExtResource("5")
 terrain = NodePath("../Terrain")
 min_height = -20.0
+tufts = true
 
 [node name="Props" type="Node3D" parent="." node_paths=PackedStringArray("focus")]
 script = ExtResource("props")

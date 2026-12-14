@@ -13,7 +13,9 @@ const MODE_NAMES := ["Dig", "Raise", "Flatten", "Build"]
 @export var terrain: TerrainWorld
 @export var player: Player
 @export var inventory: Inventory
-@export var placer: BuildingPlacer
+## The build mode's placer: the island's BuildingPlacer or the region's
+## RegionGarden (hide_preview, rotate_ghost, cycle_type, try_place, update_preview).
+@export var placer: Node
 ## Optional: who pays for the work. With one, soil comes from and goes to
 ## the ledger and each stroke is charged: soil_available() -> float,
 ## can_work() -> bool, can_edit_at(Vector3) -> bool, settle(moved, soil).
@@ -53,7 +55,7 @@ func set_mode(m: Mode) -> void:
 		return
 	mode = m
 	if mode != Mode.BUILD and placer != null:
-		placer.hide_preview()
+		placer.call("hide_preview")
 	mode_changed.emit(mode)
 
 
@@ -71,9 +73,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("tool_build"):
 		set_mode(Mode.BUILD)
 	elif event.is_action_pressed("rotate_building") and placer != null:
-		placer.rotate_ghost()
+		placer.call("rotate_ghost")
 	elif event.is_action_pressed("cycle_building") and placer != null:
-		placer.cycle_type()
+		placer.call("cycle_type")
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			brush_radius = minf(brush_radius + 0.5, max_radius)
@@ -83,7 +85,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Flatten levels everything to the height where the stroke started.
 		_flatten_target = target_point.y
 		if mode == Mode.BUILD and placer != null:
-			placer.try_place(target_point)
+			placer.call("try_place", target_point)
 
 
 func _physics_process(delta: float) -> void:
@@ -97,7 +99,7 @@ func _physics_process(delta: float) -> void:
 			(_cursor.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1, 0.8) if ok else Color(0.95, 0.45, 0.35, 0.8)
 
 	if mode == Mode.BUILD and placer != null:
-		placer.update_preview(has_target, target_point)
+		placer.call("update_preview", has_target, target_point)
 		return
 
 	if has_target and Input.is_action_pressed("use_tool") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

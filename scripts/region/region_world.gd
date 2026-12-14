@@ -25,6 +25,9 @@ signal message(text: String)
 var layout: RegionLayout
 var ground: RegionGround
 var zones: RegionZones
+## What you plant and lay out; the region's commissions.
+var garden: RegionGarden
+var work: RegionWork
 ## The region's save: owned land, the soil heap, the digging, the zones
 ## opened (the purse is saved with the career).
 var save_path := "user://region.save"
@@ -75,6 +78,20 @@ func _ready() -> void:
 	zones = RegionZones.new(layout, ground.sites)
 	plots.setup(ground, terrain, career, spawn, zones)
 	travel.setup(ground, zones, career, player)
+	garden = RegionGarden.new()
+	garden.name = "Garden"
+	garden.terrain = terrain
+	add_child(garden)
+	work = RegionWork.new()
+	work.name = "Work"
+	add_child(work)
+	work.setup(ground, terrain, garden, career, plots.plots.map(func(p): return p["site"]))
+	plots.work = work
+	garden.can_place = plots.can_place_at
+	garden.pay = plots.pay_for
+	garden.message.connect(func(t2: String): message.emit(t2))
+	tools.placer = garden
+	_place_clients()
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
 	if not saved.is_empty():
@@ -112,6 +129,11 @@ func interact() -> String:
 	if at_town_hall(player.global_position):
 		open_board()
 		return "Into the town hall"
+	var cl := work.client_near(player.global_position)
+	if not cl.is_empty():
+		var said := work.talk(cl)
+		_place_clients()
+		return said
 	var c := zones.contact_near(player.global_position)
 	if not c.is_empty():
 		var res := zones.talk(c, career.reputation)
@@ -123,6 +145,26 @@ func interact() -> String:
 		var why := travel.board(st)
 		return why if why != "" else "Aboard the %s for %s (%d stuivers)" % [String(st["route"]["name"]).to_lower(), st["other"]["name"], st["route"]["fare"]]
 	return "Nobody to talk to here, and no stop"
+
+
+## The region's clients, at their doors, while their work is to be done.
+func _place_clients() -> void:
+	for n in get_children():
+		if String(n.name).begins_with("Client_"):
+			remove_child(n)
+			n.queue_free()
+	for id: String in work.jobs:
+		if id in career.done:
+			continue
+		var j: Dictionary = work.jobs[id]
+		var p: Vector2 = j["door"]
+		var mi := MeshInstance3D.new()
+		mi.name = "Client_" + id
+		mi.mesh = RegionModels.mesh("person")
+		mi.material_override = RegionModels.material()
+		var d: Vector2 = j["dir"]
+		mi.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y), Vector3.UP), Vector3(p.x, ground.sample(p.x, p.y).x, p.y))
+		add_child(mi)
 
 
 ## The contacts, standing at their doors.
@@ -159,7 +201,7 @@ func save_region() -> void:
 	if f == null:
 		return
 	var p := player.global_position
-	f.store_var({"version": 3, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits(),
+	f.store_var({"version": 3, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits(), "garden": garden.to_dict(),
 		"player": [p.x, p.y, p.z, player.camera_pivot.rotation.y]})
 	career.save()
 
@@ -186,6 +228,8 @@ func _apply_save(d: Dictionary) -> void:
 	zones.apply_dict(d.get("zones", {}))
 	terrain.import_edits(d.get("edits", {}))
 	plots.apply_dict(d.get("plots", {}))
+	garden.apply_dict(d.get("garden", {}))
+	work.redraw()
 
 
 ## On the Amel's east dike, about a kilometre south of Zijlmonde.

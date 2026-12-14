@@ -39,6 +39,9 @@ var history: Array = []
 ## The job in hand: {} or {kind: "commission", id} or {kind: "spec", listing,
 ## price, works, bought, seasons, house (saved state while working)}.
 var job := {}
+## The region's yard and garden commissions (data/gardens_1660.json): taken
+## here or at the client's door, worked out in the region.
+var gardens := {}
 
 
 static func get_or_new() -> Career:
@@ -52,6 +55,10 @@ func _init() -> void:
 	kit = JSON.parse_string(FileAccess.get_file_as_string("res://data/building_1660.json"))
 	clients = JSON.parse_string(FileAccess.get_file_as_string("res://data/clients_1660.json"))
 	market = Market.load_file(taste, kit)
+	var g: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/gardens_1660.json"))
+	gardens = g.get("commissions", {}) if g is Dictionary else {}
+	for id: String in gardens:
+		clients[id] = gardens[id]["client"]
 	year = taste.start_year
 
 
@@ -73,6 +80,12 @@ func commissions() -> Array:
 			var who: Dictionary = clients.get(c["id"], {})
 			out.append({"id": c["id"], "scene": c["scene"], "what": c["what"], "client": who,
 				"district": who.get("district", "oude_kade")})
+	for id: String in gardens:
+		if not id in done:
+			var gd: Dictionary = gardens[id]
+			var need := float(gd.get("reputation_needed", 0))
+			out.append({"id": id, "scene": REGION, "what": gd["what"], "client": gd["client"], "district": gd["client"].get("district", ""),
+				"region": true, "locked": reputation < need, "need": need})
 	return out
 
 
@@ -93,8 +106,10 @@ func listings() -> Array:
 
 func take_commission(id: String) -> Dictionary:
 	for c in commissions():
-		if c["id"] == id:
-			job = {"kind": "commission", "id": id, "scene": c["scene"]}
+		if c["id"] == id and not c.get("locked", false):
+			job = {"kind": "garden" if c.get("region", false) else "commission", "id": id, "scene": c["scene"]}
+			if c.get("region", false):
+				job["spent"] = 0.0
 			return job
 	return {}
 

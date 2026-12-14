@@ -1,0 +1,89 @@
+{
+  "about": "Yards and gardens in the region, 1660s: the pieces you can plant and lay out, and the commissions that ask for them. Clients are fictional. Prices, budgets and fees are game values sized to the purse, not period prices. What the notes rest on is in 'sources'; where a note is my own reading it says so.",
+  "sources": {
+    "rembrandt_1652": "Rembrandt, Long-house farm and a leaning hay barrack, drawing, c. 1652, Rijksmuseum RP-T-1930-61 (the museum places it in the polders north of the IJ). A long-house farm with its hay barrack beside it.",
+    "van_de_velde_1616": "Jan van de Velde II, Skaters by a farm and a hay barrack, 1616, Rijksmuseum. Hay barracks by Holland farms before our period.",
+    "hofwijck": "Hofwijck, Constantijn Huygens's country place on the Vliet near Voorburg, laid out 1639-43: house in a square pond, the plan drawn on one square module throughout, long avenues, an orchard (Huygens's poem Hofwijck, 1653; K. van der Leer and H. Boers, Huygens and Hofwijck, Amsterdam UP).",
+    "vijverhof": "Vijverhof on the Vecht at Breukelen, bought 1670: house, tea pavilion and steward's house, orchards, gardens, avenues and ponds; four French broderie beds edged with low clipped hedges either side of the house; a pavilion on the corner over a bend of the river (WUR Special Collections, Vijverhof).",
+    "vecht_estates": "Vecht country places of the 17th century: house and small ornamental or kitchen garden on the higher levee, orchards lower down, orchards between canals and tree belts; geometric, symmetrical layouts (WUR and Utrecht provincial heritage reports on the Vecht estates; 's-Graveland, Trompenburgh, 2023 report).",
+    "elswout": "Elswout at Overveen, on the dune edge by Haarlem: founded 1633, bought 1654 by Gabriel Marselis, who laid out a formal garden paid for by selling the dune sand he dug away (Wikipedia, Elswout; KNOB Bulletin 2012).",
+    "de_jong": "Erik de Jong, Nature and Art: Dutch Garden and Landscape Architecture 1650-1740 (University of Pennsylvania Press, 2000): the standard account of the period, for further reading; not checked page by page for these notes."
+  },
+  "pieces": {
+    "fruit_tree": {"name": "Fruit tree", "what": "A standard apple or pear, for the orchard", "price": 1.5, "row": 6.0, "note": "Orchards were part of the farm and of the grandest country places alike: at Hofwijck and on the Vecht the orchard is laid out as carefully as the garden.", "sources": ["hofwijck", "vecht_estates"]},
+    "avenue_tree": {"name": "Avenue tree", "what": "A lime or elm, planted in rows to line a way", "price": 2.0, "row": 8.0, "note": "Long avenues tie a country place to the road and to the land round it; Huygens laid his out as the arms of his garden.", "sources": ["hofwijck", "vijverhof"]},
+    "willow": {"name": "Pollard willow", "what": "Cut back every few years for poles and withies", "price": 0.5, "row": 6.0, "note": "On the wet ground, by the ditches.", "sources": []},
+    "low_hedge": {"name": "Box edging", "what": "Clipped box, knee high, to edge beds", "price": 0.3, "per_m": true, "note": "Low clipped hedges edge the beds by the house, as at Vijverhof.", "sources": ["vijverhof"]},
+    "hedge": {"name": "Clipped hedge", "what": "Hornbeam or privet, head high, to close a garden in", "price": 0.6, "per_m": true, "note": "My reading: tall hedges close the garden's rooms off from the yard and the wind.", "sources": []},
+    "path": {"name": "Path", "what": "Two metres of raked shell or gravel", "price": 0.2, "per_m": true, "note": "", "sources": []},
+    "kitchen_bed": {"name": "Kitchen bed", "what": "A bed of greens and roots, four metres by one and a half", "price": 1.0, "note": "The kitchen garden sits by the house, on the higher ground.", "sources": ["vecht_estates"]},
+    "hay_barrack": {"name": "Hay barrack", "what": "Four poles and a roof that slides up and down them as the hay goes in and out", "price": 25.0, "note": "A hooiberg stands by the farm in Rembrandt's drawing of a long-house farm of about 1652, and by farms in prints from 1616.", "sources": ["rembrandt_1652", "van_de_velde_1616"]},
+    "footbridge": {"name": "Footbridge", "what": "Planks and a rail over a ditch", "price": 8.0, "note": "", "sources": []},
+    "gate": {"name": "Gate", "what": "Brick piers and a wooden gate, where the way comes in", "price": 15.0, "note": "", "sources": []},
+    "pavilion": {"name": "Garden pavilion", "what": "A small brick room with a pointed roof, to sit and look out from", "price": 120.0, "note": "At Vijverhof the tea pavilion stood on the garden's corner over a bend of the Vecht: the view of the water was the point.", "sources": ["vijverhof"]},
+    "statue": {"name": "Statue", "what": "A figure on a stone pedestal, for the end of a path", "price": 40.0, "note": "My reading: a classical figure closes the view down the garden's middle.", "sources": []}
+  },
+  "commissions": {
+    "erf_amel": {
+      "client": {"name": "Dirck Claesz Root", "short": "the farmer", "about": "A dairy farmer by the Amel, with a long-house farm on the peat", "address": "His farm near Ameldorp", "district": "polder"},
+      "what": "Raise and drain his yard; an orchard and a hay barrack",
+      "quote": "Every wet winter the yard is under water and the cows stand to their knees in muck. Lift the ground round the house, ditch it so the water has somewhere to go, and give me fruit trees behind and a barrack for the hay.",
+      "zone": "zijlmonde", "near": "ameldorp", "kinds": ["langhuis"], "area": [70, 46], "house_at": "front",
+      "reputation_needed": 0, "budget": 170, "fee": 35, "reputation": 4,
+      "goals": [
+        {"id": "raised", "check": "raised", "margin": [2, 10], "rise": 0.3, "share": 0.55, "weight": 1.5,
+         "met": "The yard's dry. You can walk round the house in clogs now.", "short": "The yard's no higher than it was. The water will be back at Martinmas."},
+        {"id": "ditch", "check": "water_round", "share": 0.6, "weight": 1.2,
+         "met": "Water all round: it has somewhere to go.", "short": "The ditch doesn't go round. Where it stops, the water stands."},
+        {"id": "orchard", "check": "count_behind", "piece": "fruit_tree", "count": 6, "weight": 1.0,
+         "met": "Apples behind the house, as my father had.", "short": "I asked for an orchard behind the house."},
+        {"id": "barrack", "check": "count", "piece": "hay_barrack", "count": 1, "weight": 1.0,
+         "met": "A barrack for the hay. Good.", "short": "Where am I to put the hay?"}
+      ],
+      "notes": ["Farm yards on the peat were raised above the fields round them: peat shrinks and sinks as it drains, and a winter's rain stands on it.", "A hay barrack (hooiberg) stands by a long-house farm in Rembrandt's drawing of about 1652, in the polders north of the IJ."],
+      "note_sources": ["rembrandt_1652"]
+    },
+    "stolp_wijde": {
+      "client": {"name": "Maritgen Jans", "short": "the farmer's widow", "about": "Runs a stolp farm in the drained Wijde with her sons", "address": "A stolp in the Wijdemeer", "district": "polder"},
+      "what": "Trees round her yard, an orchard and a kitchen garden",
+      "quote": "Nothing stops the wind out here: the lake was water forty years ago. Plant trees round the yard, an orchard, beds for the kitchen, and a bridge over the ditch to the road.",
+      "zone": "wijde", "near": "wijdemeer", "kinds": ["stolp"], "area": [70, 70], "house_at": "middle",
+      "reputation_needed": 15, "budget": 120, "fee": 55, "reputation": 5,
+      "goals": [
+        {"id": "shelter", "check": "trees_round", "pieces": ["avenue_tree", "willow", "fruit_tree"], "count": 14, "sides": 3, "weight": 1.5,
+         "met": "Trees on every side. Even the hens are glad of it.", "short": "The wind still comes straight through."},
+        {"id": "orchard", "check": "count", "piece": "fruit_tree", "count": 8, "weight": 1.0,
+         "met": "A proper orchard.", "short": "Eight trees at least, I said, for the fruit."},
+        {"id": "kitchen", "check": "count", "piece": "kitchen_bed", "count": 3, "weight": 1.0,
+         "met": "Beds for greens and roots by the door.", "short": "Where are my kitchen beds?"},
+        {"id": "bridge", "check": "count", "piece": "footbridge", "count": 1, "weight": 0.6,
+         "met": "A dry way over the ditch.", "short": "We still jump the ditch."}
+      ],
+      "notes": ["The drained lakes of North Holland were new land in the 17th century, square-ruled by roads and ditches. My reading: a yard there was bare until its trees grew."],
+      "note_sources": []
+    },
+    "buiten_lecht": {
+      "client": {"name": "Hendrick Verbrugge", "short": "the refiner", "about": "A Zijlmonde sugar refiner who has bought a country place on the Lecht", "address": "A country house on the Lecht", "district": "lecht"},
+      "what": "A garden in the new manner round his country house",
+      "quote": "I want what they have on the Vecht: water round it all, an avenue from the road to my door, beds edged with box either side of the house, an orchard, and a pavilion where we can sit over the river. And everything to answer across the middle, mind.",
+      "zone": "lecht", "near": "lechtsluis", "kinds": ["buitenplaats"], "area": [150, 110], "house_at": "middle",
+      "reputation_needed": 20, "budget": 600, "fee": 160, "reputation": 10,
+      "goals": [
+        {"id": "moat", "check": "water_round", "share": 0.6, "weight": 1.2,
+         "met": "Water round it all, like a little island.", "short": "Water round it all, I said: it's open on a side."},
+        {"id": "avenue", "check": "avenue", "piece": "avenue_tree", "count": 8, "weight": 1.2,
+         "met": "The avenue brings you to the door like a guest.", "short": "Where's my avenue from the road?"},
+        {"id": "parterre", "check": "length_near", "piece": "low_hedge", "length": 60, "radius": 40, "weight": 1.0,
+         "met": "Box-edged beds by the house, very fine.", "short": "The beds by the house want their box edging."},
+        {"id": "orchard", "check": "count_behind", "piece": "fruit_tree", "count": 10, "weight": 0.8,
+         "met": "The orchard behind, as it should be.", "short": "No orchard? Every place on the Vecht has one."},
+        {"id": "pavilion", "check": "near_water", "piece": "pavilion", "within": 8, "weight": 1.0,
+         "met": "A pavilion over the water. We'll take tea there.", "short": "A pavilion by the water, I asked for."},
+        {"id": "symmetry", "check": "symmetry", "share": 0.7, "weight": 1.5,
+         "met": "Everything answers across the middle.", "short": "It doesn't answer across the middle: one side's not the other."}
+      ],
+      "notes": ["The Dutch classical garden of the 1640s to 1670s is ruled by the house's axis and by proportion: Huygens drew Hofwijck on one square module, house in a square pond, avenues for arms and the orchard at its heart.", "On the Vecht the house and its garden stood on the higher levee, the orchards lower down, all of it inside canals.", "By the 1670s the richest owners were adding French broderie beds, as at Vijverhof (bought 1670): the leading edge of taste, not yet the norm."],
+      "note_sources": ["hofwijck", "vecht_estates", "vijverhof"]
+    }
+  }
+}

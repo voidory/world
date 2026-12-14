@@ -259,6 +259,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	var houses: Array = by["house"].filter(func(x): return x.get("town", "") == "zijlmonde")
 	r.check(houses.size() > 1000, "Zijlmonde built up with houses (%d)" % houses.size())
 	_zones_and_routes(L, g)
+	_gardens(L, g)
 
 
 func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
@@ -307,3 +308,54 @@ func _water(L: RegionLayout, id: String) -> Dictionary:
 		if wt["id"] == id:
 			return wt
 	return {}
+
+
+## The yards and gardens: every piece has its model and its note's sources;
+## every commission finds its house, in its zone, and only opens to the
+## reputation its zone asks; the board lists them.
+func _gardens(L: RegionLayout, g: RegionGround) -> void:
+	print("region gardens")
+	var gd := RegionGarden.load_data()
+	var pieces: Dictionary = gd.get("pieces", {})
+	var srcs: Dictionary = gd.get("sources", {})
+	var bad := []
+	for t: String in RegionGarden.ORDER:
+		var m := RegionModels.mesh(t)
+		if not pieces.has(t) or m.get_aabb().size.is_equal_approx(Vector3(2, 2, 2)):
+			bad.append(t)
+		for sid: String in pieces.get(t, {}).get("sources", []):
+			if not srcs.has(sid):
+				bad.append("%s cites %s" % [t, sid])
+	r.check(bad.is_empty() and pieces.size() == RegionGarden.ORDER.size(), "every garden piece has a model and its sources (%d pieces) %s" % [pieces.size(), bad])
+	var garden := RegionGarden.new()
+	garden.data = gd
+	var work := RegionWork.new()
+	work.setup(g, null, garden, null, [])
+	var checks := ["raised", "water_round", "count", "count_behind", "trees_round", "avenue", "length_near", "near_water", "symmetry"]
+	var ok: bool = work.jobs.size() == gd["commissions"].size()
+	var sites := {}
+	for id: String in work.jobs:
+		var j: Dictionary = work.jobs[id]
+		var def: Dictionary = j["def"]
+		var s: Dictionary = g.sites.list[j["site"]]
+		var zone: Dictionary = L.zones[j["zone"]]
+		if not s["kind"] in def["kinds"] or zone["id"] != def["zone"] or sites.has(j["site"]) or float(def["reputation_needed"]) < float(zone.get("reputation", 0)):
+			ok = false
+			print("    ", id, " ", s["kind"], " in ", zone["id"])
+		sites[j["site"]] = true
+		for goal: Dictionary in def["goals"]:
+			if not goal["check"] in checks:
+				ok = false
+				print("    ", id, " unknown check ", goal["check"])
+		for sid: String in def.get("note_sources", []):
+			if not srcs.has(sid):
+				ok = false
+	r.check(ok, "each commission finds its own house of the asked kind in its zone, and asks no less reputation than the zone (%d)" % work.jobs.size())
+	var c := Career.new()
+	var listed := c.commissions().filter(func(x): return x.get("region", false))
+	var locked := listed.filter(func(x): return x["locked"])
+	r.check(listed.size() == work.jobs.size() and locked.size() == listed.size() - 1 and c.take_commission("buiten_lecht").is_empty()
+		and c.take_commission("erf_amel").get("kind", "") == "garden",
+		"the board lists the region's work; only the Amel farmer's is open to a newcomer")
+	garden.free()
+	work.free()

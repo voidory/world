@@ -59,6 +59,8 @@ interface. Its tone is approved; polish continues in the milestones below.
 | Rural building | Farmhouses first (house and barn under one roof, in the types of each zone); cottages, country houses and village buildings later | The user's choice for the first rural step |
 | Terraforming | Kept, but only on plots the player owns or is working on, and it costs money | The user's answer: free shaping of your own ground, not of the whole region |
 | Props | Modelled in Blender from Python (`tools/props/`), one documented function per researched piece; exported as glTF and re-shaded with the toy materials at load | No modelling experience needed to add or change a piece; bevels, turnings and mouldings beat the code-built mockup props |
+| Region work | Yards and gardens first: raising and ditching farmyards, orchards, hay barracks, and classical country-house gardens, judged by goals read off the ground and the garden. Farmhouse interiors later | The user's choice for the region's first commissions; uses the works and plots that exist and teaches garden history |
+| Town board | Inside Zijlmonde's town hall; the region is the game's hub and main scene | The user's choice: one career, one purse, one reputation |
 | Commissions | Full renovation in stages: furnish first (phase 1), then walls, doors, windows, finishes and fixtures (phase 2), then spec houses to sell (phase 3) | Answers to the pre-build questions |
 | Placement | Grid (25 cm, quarter turns) or free (15° turns, backs up to walls), toggled with G | Both, by toggle |
 | Renovation scope | The whole house, every storey, with stairs between them | Answer to the phase 2 questions |
@@ -194,11 +196,27 @@ Next, in the order proposed:
      show across the polder. Trees behind farms, along roads on the higher
      ground, scattered by landscape, and woods on the sand and dune edge:
      canopy masses far off, single trees within about 500 m. Limits: one
-     broadleaf and one fir shape; no collision on trees; the near-player
-     vegetation from the island still adds pines and tufts that don't fit
-     a Holland landscape; about 1,450 batches (cheap by range, untested on
+     broadleaf and one fir shape; no collision on trees; about 1,450 batches (cheap by range, untested on
      a real GPU); build time up to about 9 s.
-   - Next: the region's own work (commissions from the people in it).
+   - (f) done: the region's own work. The town board moves into
+     Zijlmonde's town hall on the Dam (E at its doors; "Out into
+     Zijlmonde" brings you back), and the region becomes the main scene.
+     Yard and garden commissions from people in the country, on the board
+     and at their doors: a farmer's yard raised and ditched with an
+     orchard and a hay barrack; trees, orchard and kitchen beds round a
+     stolp; a classical garden round a country house on the Lecht. Works
+     and pieces (12: fruit and avenue trees, willows, box edging, hedges,
+     paths, kitchen beds, hay barrack, footbridge, gate, pavilion, statue)
+     are paid from the client's budget; the judge reads each goal off the
+     ground and the garden, symmetry about the house's axis included. Dug
+     ground in the polders fills to the ditch level. The island's pines and
+     prisms are gone from the region; grass is tufts. Limits: three
+     clients; no garden taste curve by year yet (the 1670s broderie beds
+     are only a note); pieces can't be moved; the region rebuilds (about
+     9 s, no loading screen) each time you go in or out of the town hall.
+   - Next: a garden taste timeline (like the houses': the classical
+     garden of the 1640s–70s, French broderie coming in at the top in the
+     1670s), more clients, and a loading screen.
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between

@@ -26,6 +26,10 @@ var last_cost := 0.0  # the last stroke's
 var labour_per_m3 := 0.1
 var soil_per_m3 := 0.15
 var _outlines := {}  # id -> MeshInstance3D
+## The region's commissions: their ground is worked on the client's money.
+var work: RegionWork
+## Whether the last stroke checked was on the job's ground.
+var _on_job := false
 
 
 func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_career: Career, near: Vector3, p_zones: RegionZones) -> void:
@@ -131,23 +135,46 @@ func _under_house(pl: Dictionary, q: Vector2) -> bool:
 
 
 func can_edit_xz(x: float, z: float) -> bool:
+	if work != null and work.can_work_at(Vector2(x, z)):
+		return true
 	var pl := plot_at(Vector3(x, 0, z))
 	return not pl.is_empty() and pl["owned"] and not _under_house(pl, Vector2(x, z))
+
+
+## Whether you may plant or lay out at q (Vector2): your land or the job's.
+func can_place_at(q: Vector2) -> bool:
+	return can_edit_xz(q.x, q.y)
+
+
+## Pays for a piece placed at q: the job's budget if it's the job's
+## ground, else your purse. "" if paid, else why not.
+func pay_for(cost: float, q: Vector2) -> String:
+	if work != null and work.can_work_at(q):
+		work.charge(cost)
+	else:
+		if career.purse < cost:
+			return "Not enough money: %s wanted" % GameUI.money(cost)
+		career.purse -= cost
+		spent += cost
+	changed.emit()
+	return ""
 
 
 # -- the ledger (ToolController) ---------------------------------------------------------
 
 func can_edit_at(p: Vector3) -> bool:
+	_on_job = work != null and work.can_work_at(Vector2(p.x, p.z))
 	return can_edit_xz(p.x, p.z)
 
 
 func can_work() -> bool:
-	return career.purse > 0.0
+	return _on_job or career.purse > 0.0
 
 
 ## Soil to raise with: the heap, and as much more as the purse can buy.
 func soil_available() -> float:
-	return soil + maxf(career.purse, 0.0) / soil_per_m3
+	var money := maxf(career.purse, 0.0) + (maxf(work.budget_left(), 0.0) if _on_job else 0.0)
+	return soil + money / soil_per_m3
 
 
 ## Pays for a stroke: moved m³ of labour, and soil bought if the heap ran out.
@@ -157,8 +184,11 @@ func settle(moved: float, soil_delta: float) -> void:
 	if soil < 0.0:
 		cost += -soil * soil_per_m3
 		soil = 0.0
-	career.purse -= cost
-	spent += cost
+	if _on_job:
+		work.charge(cost)
+	else:
+		career.purse -= cost
+		spent += cost
 	last_cost = cost
 	changed.emit()
 
@@ -201,14 +231,19 @@ func _draw_all() -> void:
 func _draw(pl: Dictionary) -> void:
 	if _outlines.has(pl["id"]):
 		_outlines[pl["id"]].queue_free()
-	var d: Vector2 = pl["dir"]
+	var col := Color(0.35, 0.75, 0.35) if pl["owned"] else Color(0.95, 0.7, 0.25)
+	var mi := ribbon(terrain, pl["centre"], pl["dir"], pl["half"], col)
+	add_child(mi)
+	_outlines[pl["id"]] = mi
+
+
+## A ribbon on the ground round a rectangle (centre, its front dir, half
+## sizes along and across), with a stake at each corner.
+static func ribbon(terrain: TerrainWorld, c: Vector2, d: Vector2, h: Vector2, col: Color) -> MeshInstance3D:
 	var o := d.orthogonal()
-	var h: Vector2 = pl["half"]
-	var c: Vector2 = pl["centre"]
 	var corners := [c + d * h.x + o * h.y, c - d * h.x + o * h.y, c - d * h.x - o * h.y, c + d * h.x - o * h.y]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var col := Color(0.35, 0.75, 0.35) if pl["owned"] else Color(0.95, 0.7, 0.25)
 	st.set_color(col)
 	for k in 4:
 		var a: Vector2 = corners[k]
@@ -237,8 +272,7 @@ func _draw(pl: Dictionary) -> void:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	_outlines[pl["id"]] = mi
+	return mi
 
 
 ## Redraws the ribbons after the ground changed under them (a load).
