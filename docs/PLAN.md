@@ -170,7 +170,8 @@ Next, in the order proposed:
      `RegionPlots` sells six farmyards near the start, and on land you own
      you may dig, raise and level, paid by the cubic metre (game values
      in `data/region_holland.json` under `works`). Its limits: the models
-     are stand-ins (one house shape, scaled); the towns are rows of houses
+     were stand-ins (since replaced near the player by the Blender kit,
+     `tools/region_kit`); the towns are rows of houses
      along canals and arc streets, with no plots, squares or harbour
      works; bridges are flat slabs; the sluices' gates don't open; the
      barge can't pass them yet; only the farmyards near the start are for

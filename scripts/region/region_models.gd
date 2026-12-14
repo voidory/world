@@ -87,7 +87,8 @@ static func material() -> Material:
 
 
 ## The mesh for a kind (a farm type, "mill_body", "sails", "house",
-## "church", "gate", "tower", "bridge", "sluice", "willow").
+## "church", "town_gate", "tower", "bridge", "sluice", "willow"; a town
+## gate site's model is "town_gate", "gate" being the garden's).
 static func mesh(kind: String) -> ArrayMesh:
 	if not _cache.has(kind) and has_kit(kind):
 		_cache[kind] = _kit_mesh(kind)
@@ -122,6 +123,8 @@ static func stand_in(kind: String) -> ArrayMesh:
 				_cottage(b)
 			"buitenplaats":
 				_buitenplaats(b)
+			"buitenplaats_garden":
+				_buitenplaats_garden(b)
 			"house":
 				_town_house(b)
 			"church":
@@ -130,7 +133,7 @@ static func stand_in(kind: String) -> ArrayMesh:
 				_mill_body(b)
 			"sails":
 				_sails(b)
-			"gate":
+			"town_gate":
 				_gate(b)
 			"tower":
 				_tower(b)
@@ -255,7 +258,13 @@ static func _buitenplaats(b: _Builder) -> void:
 			b.box(Vector3(x, floor_y, -s.z * 0.5 - 0.05), Vector3(1.2, 1.9, 0.1), FRAME)
 			b.box(Vector3(x, floor_y, -s.z * 0.5 - 0.1), Vector3(0.9, 1.6, 0.1), DARK)
 	b.box(Vector3(0, 1.4, -s.z * 0.5 - 0.15), Vector3(1.6, 2.6, 0.1), FRAME)
-	# Garden: hedged beds and a path behind the house.
+
+
+## The country house's garden behind it: hedged beds, hedges down the
+## sides. Its own model, so it can be left off where the player lays out
+## the garden.
+static func _buitenplaats_garden(b: _Builder) -> void:
+	var s: Vector3 = SIZES["buitenplaats"]
 	for i in 4:
 		for j in 3:
 			var c := Vector3(-9.0 + i * 6.0, 0.5, s.z * 0.5 + 8.0 + j * 8.0)

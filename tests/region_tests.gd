@@ -499,3 +499,31 @@ func _kit_landmarks() -> void:
 			trees_ok = false
 			print("    ", t, " ", tb)
 	r.check(trees_ok, "five trees from the kit stand on the ground with leaves")
+	# The other farm types and houses fit their footprints, their fronts
+	# (door, gable or the hall's big doors) towards -Z.
+	var fits := []
+	for kind in ["riverfarm", "geest_farm", "hallehuis", "cottage", "buitenplaats"]:
+		var km := RegionModels.mesh(kind)
+		var sz: Vector3 = RegionModels.SIZES[kind]
+		var walls := _aabb_of(_verts_of(km, 6))
+		var front := INF
+		for v in _verts_of(km, 2) + _verts_of(km, 8):
+			if v.y > 0.5 and v.y < 2.5 and absf(v.x) < 2.0:
+				front = minf(front, v.z)
+		var ok := (RegionModels.has_kit(kind) and absf(walls.size.x - sz.x) < 2.5 and absf(walls.size.z - sz.z) < 3.0
+			and front < -sz.z * 0.45 and km.get_aabb().position.y > -0.01)
+		if not ok:
+			print("    ", kind, " walls ", walls, " front ", front)
+		fits.append(ok)
+	r.check(not false in fits, "river farm, geest farm, hall house, cottage and country house from the kit fit their footprints, fronts to -Z")
+	var gt := RegionModels.mesh("town_gate")
+	# The passage is clear down the middle, its sides where the collision is.
+	var in_way := 0
+	for v in _verts_of(gt, 6):
+		if absf(v.x) < 1.9 and v.y > 0.1 and v.y < 4.3:
+			in_way += 1
+	r.check(RegionModels.has_kit("town_gate") and in_way == 0 and gt.get_aabb().size.z < 9.0,
+		"the town gate from the kit has a clear passage through it")
+	var tw := RegionModels.mesh("tower").get_aabb()
+	r.check(RegionModels.has_kit("tower") and tw.end.y > 44.0 and tw.end.y < 50.0 and tw.size.x < 10.0,
+		"the town's great tower from the kit rises to %.1f m" % tw.end.y)

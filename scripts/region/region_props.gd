@@ -18,6 +18,8 @@ const BLOCK := 512.0
 ## Within this distance of a block, kit buildings are drawn; past it, their
 ## stand-ins.
 const KIT_RANGE := 600.0
+## Trees are many: their kit models are drawn nearer, the stand-ins beyond.
+const KIT_RANGE_OF := {"tree": 350.0, "fir": 350.0, "willow": 350.0}
 
 ## How far each kind is drawn (0: always).
 const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
@@ -44,6 +46,7 @@ var _wood_cells := {}  # Vector2i -> true, cells with wood in them
 var _canopy := {}  # Vector2i -> MultiMeshInstance3D
 var _loaded := {}  # Vector2i -> Node3D
 var _sails: Array[Node3D] = []
+var _gardens := {}  # site index -> the country house's garden
 var _landmarks: Node3D
 var _check := 0.0
 ## Counts, for tests and the smoke run.
@@ -71,9 +74,18 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 			_add_collision(body, s, xf)
 		elif kind != "willow" and kind != "tree":
 			var c := cell_of(s["pos"])
-			if not _cells.has(c):
+			if not _cells.has(c) and not _wood_cells.has(c):
 				_cells[c] = []
 			_cells[c].append(i)
+		if kind == "buitenplaats":
+			var gd := MeshInstance3D.new()
+			gd.name = "Garden%d" % i
+			gd.mesh = RegionModels.mesh("buitenplaats_garden")
+			gd.material_override = RegionModels.material()
+			gd.transform = xf
+			gd.visibility_range_end = 2500.0
+			_landmarks.add_child(gd)
+			_gardens[i] = gd
 		if kind == "mill":
 			var sails := MeshInstance3D.new()
 			sails.mesh = RegionModels.mesh("sails")
@@ -93,10 +105,11 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		# A building from the Blender kit is drawn near; past KIT_RANGE its
 		# simple stand-in takes over.
 		if RegionModels.has_kit(key[1]):
+			var kr: float = KIT_RANGE_OF.get(key[1], KIT_RANGE)
 			var far := _multimesh(key[1], groups[key], true)
-			far.visibility_range_begin = KIT_RANGE
+			far.visibility_range_begin = kr
 			far.visibility_range_end = RANGE.get(kind, 0.0)
-			mmi.visibility_range_end = KIT_RANGE
+			mmi.visibility_range_end = kr
 			_landmarks.add_child(far)
 
 
@@ -190,6 +203,8 @@ func _mesh_kind(s: Dictionary) -> String:
 		if s.has("town"):
 			return "house_a" if hh < 0.55 else "house_b"
 		return "house_a" if hh < 0.4 else ("house_b" if hh < 0.65 else "house_c")
+	if s["kind"] == "gate":
+		return "town_gate"
 	return "mill_body" if s["kind"] == "mill" else String(s["kind"])
 
 
@@ -265,7 +280,7 @@ func _plan(p: Vector3) -> void:
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			var c := c0 + Vector2i(dx, dz)
-			if not _cells.has(c):
+			if not _cells.has(c) and not _wood_cells.has(c):
 				continue
 			var mid := (Vector2(c) + Vector2(0.5, 0.5)) * CELL
 			if mid.distance_to(at) < near_radius + CELL * 0.7:
@@ -327,12 +342,42 @@ func _wood(node: Node3D, c: Vector2i) -> void:
 				var xf := _tree_xf(p, cx * 3 + k, cy)
 				xf.basis = xf.basis.scaled(Vector3(1.1, 1.15, 1.1))
 				(firs if _hash(cx + k, cy + 29) < 0.12 else trees).append(xf)
-	if not trees.is_empty():
-		node.add_child(_multimesh("tree", trees))
-	if not firs.is_empty():
-		node.add_child(_multimesh("fir", firs))
+	for pair: Array in [["tree", trees], ["fir", firs]]:
+		if pair[1].is_empty():
+			continue
+		# The kit's trees near, the stand-ins further into the wood.
+		var near := _multimesh(pair[0], pair[1])
+		var kr: float = KIT_RANGE_OF[pair[0]]
+		near.visibility_range_end = kr
+		node.add_child(near)
+		var far := _multimesh(pair[0], pair[1], true)
+		far.visibility_range_begin = kr
+		node.add_child(far)
 	if _canopy.has(c):
 		_canopy[c].visible = false
+
+
+## Takes the country house's own garden away from a site, where the player
+## is to lay one out.
+func clear_garden(site: int) -> void:
+	if _gardens.has(site):
+		_gardens[site].queue_free()
+		_gardens.erase(site)
+
+
+## Far wood masses still shown within r of p (none should be, once the
+## cells there are loaded: their trees stand in their place).
+func canopy_shown_near(p: Vector3, r: float) -> int:
+	var n := 0
+	for c: Vector2i in _canopy:
+		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * CELL
+		if _canopy[c].visible and mid.distance_to(Vector2(p.x, p.z)) < r:
+			n += 1
+	return n
+
+
+func has_garden(site: int) -> bool:
+	return _gardens.has(site)
 
 
 func loaded_cells() -> int:

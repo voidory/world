@@ -91,6 +91,8 @@ func _ready() -> void:
 	add_child(work)
 	work.setup(ground, terrain, garden, career, plots.plots.map(func(p): return p["site"]), zones.contacts.map(func(c): return c["pos"]))
 	plots.work = work
+	for j: Dictionary in work.jobs.values():
+		props.clear_garden(j["site"])
 	garden.can_place = plots.can_place_at
 	garden.pay = plots.pay_for
 	garden.message.connect(func(t2: String): message.emit(t2))

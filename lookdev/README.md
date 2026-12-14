@@ -147,9 +147,42 @@ which stretches their windows too; taller variants would be better.
   leaf surface, kind 0; slate is kind 1). About 1-3k triangles a tree.
 
 `kit_landmarks.jpg`: the town hall, a church, a mill and a stolp in the
-region; `kit_pieces.jpg`: each piece alone. Still stand-ins: the other
-farm types (river farm, geest farm, hall house, cottage, country house),
-the town gates and towers, bridges and sluices, and the far wood masses.
-The trees are the weakest of the new pieces: better than the stand-ins'
-balls, but still clusters of shapes; textured leaf cards would be the
-step after.
+region; `kit_pieces.jpg`: each piece alone. The trees are the weakest of
+the new pieces: better than the stand-ins' balls, but still clusters of
+shapes; textured leaf cards would be the step after.
+
+### The rest of the farms, houses and the town
+
+- **River farm and geest farm** (`farms.py`): as `data/region_holland.json`
+  has them for 1660, long houses (the river districts' T-house is mostly
+  later): the long house is now one function of width, length, eaves,
+  walls, byre and thatch. The river farm older and darker, its byre in
+  green boards, with an open cart shed and a cart; the geest farm small and
+  whitewashed, a kitchen garden in front, a well with its sweep.
+- **Hall house**: the great half-hipped roof down over low framed walls,
+  the big doors in the front gable to the green, the gable boarded, crossed
+  boards at the peak, the family's end at the back with windows; a well
+  sweep, a hay barrack and a dung heap.
+- **Fisherman's cottage** (`houses.py`): brick, pantiles, gables both ends,
+  nets on poles, a boat upturned on trestles.
+- **Country house**: two storeys of brick, stone pilasters, the middle bay
+  forward under a pediment, a stoop, a hipped slate roof. Its formal garden
+  (box-edged compartments, yew cones, hornbeam hedges, a statue) is its own
+  model, left off the house where a client wants the player to lay one out
+  (the stand-in had the garden built in, under the player's work).
+- **Town gate** (`civic.py`): a gatehouse with a vaulted passage, round
+  towers with slate cones, the arms over the arch, a lantern. The town
+  gate's model is now `town_gate`: the garden's gate piece had been drawn
+  as the town gate, both being "gate".
+- **Town tower**: four brick stages, buttresses stepping in, blind arcades,
+  clocks, louvred bell openings, a stone gallery, an eight-sided lantern and
+  a slate spire to 48.6 m.
+
+`kit_pieces2.jpg`: each alone; `kit_farms_town.jpg`: a hall house, a river
+farm, a cottage, a country house and a town gate in the region. Stand-ins
+remain only for bridges, sluices and the far wood masses, and at distance.
+
+Two fixes on the way: woods with no buildings in their 128 m cell never
+loaded their trees, so their far masses stood close by (seen at the hall
+house); and kit trees are drawn to 350 m (`RegionProps.KIT_RANGE_OF`), the
+stand-in trees beyond, since there are many more of them than buildings.

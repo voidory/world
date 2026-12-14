@@ -343,4 +343,138 @@ def _translate(x, y, z):
     return Matrix.Translation((x, y, z))
 
 
-MODELS = {"townhall": townhall, "church": church}
+def gate(m):
+    """A town gate in the wall: a brick gatehouse with a vaulted passage
+    through it (the way runs along Y), a round tower with a slate cone at
+    each side, stone bands, the town's arms over the arch on both faces,
+    a hipped roof and a small open lantern with a bell. 12 x 8 m on the
+    ground; the stand-in's collision is the two halves either side of
+    the 4 m passage."""
+    hx, hy, top = 4.2, 4.0, 10.0
+    pw, ph = 2.0, 4.4                 # half the passage's width; its springing height
+    for sd in (-1, 1):
+        xa, xb = sorted((sd * pw, sd * hx))
+        m.box((xa, -hy, 0.0), (xb, hy, top), "brick", 0.02)
+    m.box((-pw, -hy, ph + pw), (pw, hy, top), "brick", 0.02)
+    arc = [(pw * math.cos(math.pi * k / 10), ph + pw * math.sin(math.pi * k / 10)) for k in range(11)]
+    m.prism([(pw, ph + pw + 0.01), (pw, ph)] + arc[1:-1] + [(-pw, ph), (-pw, ph + pw + 0.01)], -hy, hy, "brick", 0.0)
+    m.box((-pw + 0.02, -hy, -0.02), (pw - 0.02, hy, 0.04), "stone_dark", 0.0)
+    for face in (-1, 1):
+        y = face * hy
+        ya, yb = sorted((y, y + face * 0.15))
+        # The arch in stone, its keystone, a panel with the arms over it.
+        for k in range(10):
+            a0, a1 = math.pi * k / 10, math.pi * (k + 1) / 10
+            p = [((pw + 0.05) * math.cos(a0), ph + (pw + 0.05) * math.sin(a0)), ((pw + 0.55) * math.cos(a0), ph + (pw + 0.55) * math.sin(a0)),
+                 ((pw + 0.55) * math.cos(a1), ph + (pw + 0.55) * math.sin(a1)), ((pw + 0.05) * math.cos(a1), ph + (pw + 0.05) * math.sin(a1))]
+            m.prism(p, ya, yb, "stone", 0.0)
+        for sd in (-1, 1):
+            xa, xb = sorted((sd * (pw + 0.05), sd * (pw + 0.55)))
+            m.box((xa, ya, 0.0), (xb, yb, ph), "stone", 0.01)
+        m.box((-1.0, ya, 7.4), (1.0, yb, 9.0), "stone_trim", 0.02)
+        m.prism([(-0.55, 7.65), (0.55, 7.65), (0.55, 8.6), (0.0, 8.8), (-0.55, 8.6)], min(ya, yb) - 0.02 * face, max(ya, yb) + 0.06 * face if face > 0 else max(ya, yb), "oxblood", 0.0)
+        # Doors, opened back into the passage.
+        for sd in (-1, 1):
+            xa, xb = sorted((sd * (pw - 0.02), sd * (pw - 0.14)))
+            yy = face * (hy - 0.4)
+            y0, y1 = sorted((yy, yy - face * 1.9))
+            m.box((xa, y0, 0.05), (xb, y1, ph + 0.5), "oxblood", 0.01)
+    for z in (3.2, top - 0.3):
+        m.box((-hx - 0.08, -hy - 0.08, z), (hx + 0.08, hy + 0.08, z + 0.3), "stone", 0.02)
+    # Round towers either side, with slit windows and slate cones.
+    for sd in (-1, 1):
+        cx = sd * (hx + 0.6)
+        m.lathe([(2.4, 0.0), (2.3, 1.0), (2.2, 12.0)], "brick", (cx, 0.0, 0.0), 16, True)
+        m.lathe([(2.35, 0.0), (2.35, 0.35)], "stone", (cx, 0.0, 12.0), 16, True)
+        m.lathe([(2.5, 0.0), (0.12, 5.2), (0.0, 5.4)], "slate", (cx, 0.0, 12.35), 16, True)
+        m.lathe([(0.03, 0.0), (0.03, 0.9), (0.15, 1.0), (0.0, 1.2)], "gilt", (cx, 0.0, 17.7), 6)
+        for k, z in ((0, 4.5), (1, 8.0), (2, 4.5), (3, 8.0)):
+            a = math.pi / 2 * k + (math.pi / 4 if sd > 0 else -math.pi / 4)
+            r = 2.24
+            p = (cx + r * math.cos(a), r * math.sin(a))
+            start = len(m.parts)
+            m.box((-0.12, -0.05, z), (0.12, 0.12, z + 1.1), "dark", 0.0)
+            m.turn(start, a - math.pi / 2)
+            for ob in m.parts[start:]:
+                ob.data.transform(_translate(p[0], p[1], 0.0))
+    # The roof over the gatehouse, and its lantern.
+    ez = top
+    ex, ey = hx + 0.25, hy + 0.25
+    rise = 3.6
+    rx = ex - ey
+    v = [(-ex, -ey, ez), (ex, -ey, ez), (ex, ey, ez), (-ex, ey, ez), (-rx, 0.0, ez + rise), (rx, 0.0, ez + rise)]
+    roof = m.mesh(v, [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)], "slate")
+    m.solidify(roof, 0.12, 1.0)
+    zl = ez + rise - 0.3
+    m.box((-0.8, -0.8, zl), (0.8, 0.8, zl + 0.4), "wood", 0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box((sx * 0.7 - 0.08, sy * 0.7 - 0.08, zl + 0.4), (sx * 0.7 + 0.08, sy * 0.7 + 0.08, zl + 2.0), "wood", 0.01)
+    m.lathe([(0.0, -0.4), (0.35, -0.35), (0.42, 0.0), (0.0, 0.0)], "copper", (0.0, 0.0, zl + 1.6), 8)
+    m.lathe([(1.05, 0.0), (0.8, 0.5), (0.15, 2.2), (0.0, 2.6)], "slate", (0.0, 0.0, zl + 2.0), 8, False, math.pi / 8)
+    m.lathe([(0.03, 0.0), (0.03, 0.8), (0.14, 0.9), (0.0, 1.1)], "gilt", (0.0, 0.0, zl + 4.5), 6)
+
+
+def tower(m):
+    """The great tower of the town's church, seen across the polders: four
+    brick stages with corner buttresses stepping in, blind arcades, tall
+    louvred openings for the bells, a stone gallery, an eight-sided stone
+    lantern and a slate spire, some 47 m in all. After the big brick
+    towers of Holland's town churches in general. SIZES["tower"]: 8 x 8."""
+    t = 4.0
+    m.box((-t - 0.2, -t - 0.2, 0.0), (t + 0.2, t + 0.2, 0.8), "stone_dark", 0.03)
+    m.box((-t, -t, 0.8), (t, t, 24.0), "brick_dark", 0.02)
+    for z in (8.0, 16.0):
+        m.box((-t - 0.15, -t - 0.15, z), (t + 0.15, t + 0.15, z + 0.4), "stone", 0.03)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for z0, z1, d in ((0.0, 8.0, 0.9), (8.0, 16.0, 0.6), (16.0, 23.0, 0.35)):
+                xa, xb = sorted((sx * (t - 0.9), sx * (t + d)))
+                ya, yb = sorted((sy * (t - 0.9), sy * (t + d)))
+                m.box((xa, ya, z0), (xb, yb, z1), "brick_dark", 0.02)
+                m.box((xa - 0.03, ya - 0.03, z1 - 0.25), (xb + 0.03, yb + 0.03, z1), "stone", 0.02)
+    for ang in (0.0, math.pi / 2, math.pi, -math.pi / 2):
+        start = len(m.parts)
+        for j in range(3):
+            x = -2.0 + j * 2.0
+            m.prism(_lift(arch(1.3, 5.0, True), x, 2.0), t - 0.03, t + 0.01, "brick", 0.0)
+            m.prism(_lift(arch(1.0, 4.6, True), x, 9.5), t - 0.03, t + 0.01, "brick", 0.0)
+        for sd in (-1, 1):
+            m.prism(_lift(arch(1.5, 5.6, True), sd * 1.25, 16.9), t - 0.05, t + 0.04, "dark", 0.0)
+            m.prism(_lift(arch(1.8, 5.85, True), sd * 1.25, 16.75), t - 0.06, t + 0.02, "stone", 0.0)
+            for j in range(9):
+                z = 17.2 + j * 0.42
+                m.beam((sd * 1.25 - 0.7, t - 0.02, z + 0.1), (sd * 1.25 + 0.7, t - 0.02, z + 0.1), 0.06, 0.25, "wood", up=(0, 1, 1))
+        disc = [(1.3 * math.cos(math.tau * i / 16), 13.0 + 1.3 * math.sin(math.tau * i / 16)) for i in range(16)]
+        m.prism(disc, t, t + 0.1, "gilt", 0.0)
+        m.prism([(px * 0.82, 13.0 + (pz - 13.0) * 0.82) for px, pz in disc], t + 0.05, t + 0.12, "tiles_blue", 0.0)
+        m.beam((0.0, t + 0.14, 13.0), (0.0, t + 0.14, 13.9), 0.07, 0.03, "gilt")
+        m.beam((0.0, t + 0.14, 13.0), (0.6, t + 0.14, 12.6), 0.07, 0.03, "gilt")
+        m.turn(start, ang)
+    # The gallery: a stone cornice and a balustrade round the top.
+    m.box((-t - 0.4, -t - 0.4, 24.0), (t + 0.4, t + 0.4, 24.5), "stone", 0.04)
+    for sd in (-1, 1):
+        for vertical in (False, True):
+            for k in range(12):
+                u = -t - 0.2 + (2 * t + 0.4) * (k + 0.5) / 12
+                x, y = (sd * (t + 0.2), u) if vertical else (u, sd * (t + 0.2))
+                m.box((x - 0.07, y - 0.07, 24.5), (x + 0.07, y + 0.07, 25.3), "stone_trim", 0.0)
+            a, b = ((sd * (t + 0.2), -t - 0.4), (sd * (t + 0.2), t + 0.4)) if vertical else ((-t - 0.4, sd * (t + 0.2)), (t + 0.4, sd * (t + 0.2)))
+            m.box((min(a[0], b[0]) - 0.12, min(a[1], b[1]) - 0.12, 25.3), (max(a[0], b[0]) + 0.12, max(a[1], b[1]) + 0.12, 25.5), "stone", 0.01)
+    # The lantern: eight-sided stone, tall openings, a cornice.
+    zl = 24.5
+    m.lathe([(3.4, 0.0), (3.4, 0.5), (3.0, 0.6), (3.0, 8.0)], "stone", (0, 0, zl), 8, False, math.pi / 8)
+    apo = 3.0 * math.cos(math.pi / 8)
+    for k in range(8):
+        start = len(m.parts)
+        m.prism(_lift(arch(1.1, 5.0, True), 0.0, zl + 1.4), apo - 0.05, apo + 0.03, "dark", 0.0)
+        m.turn(start, math.pi / 2 + k * math.pi / 4)
+    m.lathe([(3.3, 0.0), (3.3, 0.35), (3.0, 0.45)], "stone_trim", (0, 0, zl + 8.0), 8, False, math.pi / 8)
+    m.lathe([(3.0, 0.0), (0.15, 13.5), (0.0, 13.8)], "slate", (0, 0, zl + 8.4), 8, False, math.pi / 8)
+    tz = zl + 8.4 + 13.6
+    m.lathe([(0.04, 0.0), (0.04, 0.6), (0.3, 0.8), (0.0, 1.1)], "gilt", (0, 0, tz), 8)
+    m.lathe([(0.04, 0.0), (0.04, 1.0)], "iron", (0, 0, tz + 1.1), 4)
+    m.mesh([(-0.5, 0.0, tz + 1.6), (0.55, 0.0, tz + 1.55), (0.3, 0.0, tz + 2.05), (-0.2, 0.0, tz + 2.1)], [(0, 1, 2, 3)], "gilt")
+
+
+MODELS = {"townhall": townhall, "church": church, "town_gate": gate, "tower": tower}

@@ -380,10 +380,11 @@ Huygens's Hofwijck; Vijverhof and the Vecht country places; Elswout),
 and say where they're my reading instead. Prices, budgets and fees are game
 values.
 
-Known limits of this step: the buildings are stand-ins (one house shape,
-scaled; one bridge, flat); the towns are rows along canals and streets
+Known limits of this step: bridges and sluices are still simple stand-ins
+(the buildings and trees are now from the Blender kit, `tools/region_kit`,
+see `lookdev/README.md`; stand-ins past 600 m); the towns are rows along canals and streets
 with no plots, squares or harbour; sluice gates don't open; barges
-and carts wait wherever you call them, with no timetable; the trees are one broadleaf and one fir shape, and woods have no
+and carts wait wherever you call them, with no timetable; the trees are one model per kind, and woods have no
 undergrowth or edges; pieces can't be moved, only taken up; grass
 tufts grow through beds and paths; a village client's ground runs up to
 the neighbours' houses, which pieces don't avoid; the town board is a

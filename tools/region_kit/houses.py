@@ -161,4 +161,150 @@ def house_c(m):
         m.side_window(side * HW, 0.0, 1.0, 1.0, 1.2, side)
 
 
-MODELS = {"house_a": house_a, "house_b": house_b, "house_c": house_c}
+def cottage(m):
+    """A fisherman's cottage behind the dunes: one room and a loft, brick
+    under red pantiles, gables both ends, a chimney; nets hung to dry on
+    poles beside it and a small boat turned over on trestles.
+    SIZES["cottage"]: 5 x 8, eaves 2.4."""
+    hw, hd, eave = 2.5, 4.0, 2.4
+    pitch = math.radians(50)
+    ridge = eave + hw * math.tan(pitch)
+    m.box((-hw - 0.05, -hd - 0.05, 0.0), (hw + 0.05, hd + 0.05, 0.35), "brick_dark", 0.02)
+    m.box((-hw, -hd, 0.35), (hw, hd, eave), "brick", 0.02)
+    for y0, y1 in ((hd - 0.3, hd), (-hd, -hd + 0.3)):
+        m.prism([(-hw, eave - 0.1), (hw, eave - 0.1), (0.0, ridge)], y0, y1, "brick", 0.02)
+    ex = hw + 0.35
+    roof = m.mesh([(-ex, -hd - 0.25, eave - 0.25), (ex, -hd - 0.25, eave - 0.25), (ex, hd + 0.25, eave - 0.25),
+                   (-ex, hd + 0.25, eave - 0.25), (0.0, -hd - 0.25, ridge + 0.05), (0.0, hd + 0.25, ridge + 0.05)],
+                  [(0, 3, 5, 4), (1, 4, 5, 2)], "tiles")
+    m.solidify(roof, 0.08, 1.0)
+    m.beam((0.0, -hd - 0.3, ridge + 0.12), (0.0, hd + 0.3, ridge + 0.12), 0.3, 0.18, "tiles")
+    # Wind boards down the gables, white, a finial at the front.
+    for y in (hd + 0.27, -hd - 0.27):
+        for sd in (-1, 1):
+            m.beam((sd * (ex + 0.05), y, eave - 0.3), (0.0, y, ridge + 0.1), 0.25, 0.05, "frame", up=(0, 1, 0))
+    m.box((-0.06, hd + 0.25, ridge), (0.06, hd + 0.35, ridge + 0.6), "frame", 0.01)
+    # Door, a cross window, a loft hatch; a small window at the side.
+    m.box((-1.45, hd, 0.35), (-0.55, hd + 0.06, 2.1), "green", 0.01)
+    m.box((-1.55, hd, 2.1), (-0.45, hd + 0.1, 2.2), "frame", 0.01)
+    m.box((-1.6, hd, 0.2), (-0.4, hd + 0.35, 0.35), "stone", 0.02)
+    m.window(1.0, hd, 0.95, 1.0, 1.15)
+    m.box((-0.35, hd, eave + 0.45), (0.35, hd + 0.05, eave + 1.2), "green", 0.01)
+    m.side_window(hw, -1.0, 1.0, 0.7, 0.8, 1)
+    m.box((0.6, -1.6, ridge - 1.2), (1.2, -1.0, ridge + 0.8), "brick_dark", 0.02)
+    m.box((0.52, -1.68, ridge + 0.8), (1.28, -0.92, ridge + 0.9), "stone", 0.02)
+    # Nets drying on poles beside the house.
+    for y in (-2.5, 0.5, 3.5):
+        m.box((-4.55, y - 0.05, 0.0), (-4.45, y + 0.05, 2.3), "wood", 0.01)
+    m.box((-4.53, -2.5, 2.15), (-4.47, 3.5, 2.2), "wood", 0.0)
+    for y0, y1 in ((-2.4, 0.4), (0.6, 3.4)):
+        net = m.mesh([(-4.5, y0, 2.15), (-4.5, y1, 2.15), (-4.5, y1 - 0.2, 0.6), (-4.5, y0 + 0.3, 0.4)], [(0, 1, 2, 3)], "net")
+        m.solidify(net, 0.03, 0.0)
+    # A small boat on trestles, keel up, tarred.
+    for y in (-3.0, -0.6):
+        m.box((3.3, y - 0.06, 0.0), (5.1, y + 0.06, 0.6), "wood", 0.01)
+    hull = m.lathe([(0.0, 0.0), (0.55, 0.15), (0.75, 0.45), (0.8, 0.6), (0.0, 0.62)], "tar", (0, 0, 0), 10, True)
+    from mathutils import Matrix
+    hull.data.transform(Matrix.Translation((4.2, -1.8, 1.25)) @ Matrix.Diagonal((1.0, 2.6, -1.0, 1.0)))
+    m.solidify(hull, 0.03, 0.0)
+
+
+def buitenplaats(m):
+    """A merchant's country house, in the classical manner of the 1650s and
+    60s: two storeys of brick on a stone plinth, stone pilasters at the
+    corners and either side of the middle bay, which stands a little
+    forward under a pediment; a hipped slate roof with chimneys at the
+    ends; cross windows, shuttered below; a stoop up to the door. The
+    garden behind is its own model (buitenplaats_garden), left off where
+    the player lays out the garden. SIZES["buitenplaats"]: 14 x 12, eaves 7."""
+    hw, hd, eave = 7.0, 6.0, 7.0
+    m.box((-hw - 0.15, -hd - 0.15, 0.0), (hw + 0.15, hd + 0.15, 0.9), "stone_dark", 0.03)
+    m.box((-hw, -hd, 0.9), (hw, hd, eave - 0.5), "brick", 0.02)
+    m.box((-hw - 0.2, -hd - 0.2, eave - 0.5), (hw + 0.2, hd + 0.2, eave), "stone_trim", 0.04)
+    m.box((-hw - 0.05, -hd - 0.05, 3.85), (hw + 0.05, hd + 0.05, 4.05), "stone_trim", 0.02)
+    # Middle bay forward, pilasters.
+    m.box((-2.6, hd - 0.1, 0.9), (2.6, hd + 0.35, eave - 0.5), "brick", 0.02)
+    for x, y in ((-hw, hd), (hw, hd), (-2.6, hd + 0.35), (2.6, hd + 0.35), (-hw, -hd), (hw, -hd)):
+        sy = 1 if y > 0 else -1
+        ya, yb = sorted((y, y + sy * 0.18))
+        m.box((x - 0.3, ya, 0.9), (x + 0.3, yb, eave - 0.5), "stone_trim", 0.02)
+    # Pediment over the middle bay, an oval window in it.
+    m.prism([(-2.9, eave), (2.9, eave), (0.0, eave + 1.9)], hd - 0.2, hd + 0.4, "stone", 0.0)
+    for sd in (-1, 1):
+        m.beam((sd * 3.1, hd + 0.5, eave), (0.0, hd + 0.5, eave + 2.05), 0.3, 0.25, "stone_trim", up=(0, 0, 1))
+    m.prism([(0.45 * math.cos(a), eave + 0.8 + 0.32 * math.sin(a)) for a in [k * math.tau / 12 for k in range(12)]],
+            hd + 0.35, hd + 0.45, "glass", 0.0)
+    # Windows: five bays front and back, three at the ends.
+    for face, y in ((1, hd), (-1, -hd)):
+        for i, x in enumerate((-5.4, -3.6, 0.0, 3.6, 5.4) if face > 0 else (-5.4, -2.7, 0.0, 2.7, 5.4)):
+            yy = y + (0.35 if face > 0 and abs(x) < 2.6 else 0.0) * face
+            if face > 0 and x == 0.0:
+                continue
+            m.window(x, yy, 1.5, 1.15, 1.9, face=face, shutters=True)
+            m.window(x, yy, 4.6, 1.15, 1.75, face=face, shutters=False)
+    for side in (-1, 1):
+        for y in (-3.0, 0.0, 3.0):
+            m.side_window(side * hw, y, 1.5, 1.05, 1.9, side)
+            m.side_window(side * hw, y, 4.6, 1.05, 1.75, side)
+    # The door in the middle bay, a window over it, the stoop with steps.
+    yf = hd + 0.35
+    m.box((-0.75, yf, 0.9), (0.75, yf + 0.07, 3.3), "oxblood", 0.01)
+    for a, b in (((-1.0, 0.9), (-0.75, 3.55)), ((0.75, 0.9), (1.0, 3.55)), ((-1.0, 3.3), (1.0, 3.55))):
+        m.box((a[0], yf, a[1]), (b[0], yf + 0.15, b[1]), "stone_trim", 0.02)
+    m.box((-1.2, yf, 3.55), (1.2, yf + 0.35, 3.75), "stone_trim", 0.03)
+    m.window(0.0, yf, 4.6, 1.15, 1.75, shutters=False)
+    for k in range(4):
+        m.box((-1.6, yf, 0.0), (1.6, yf + 2.0 - k * 0.45, 0.9 - k * 0.22), "stone", 0.02)
+    for sd in (-1, 1):
+        m.box((sd * 1.6 - 0.12, yf, 0.0), (sd * 1.6 + 0.12, yf + 2.0, 1.4), "stone_trim", 0.02)
+    # The roof, hipped, and two chimneys.
+    ez = eave
+    ex, ey = hw + 0.35, hd + 0.35
+    rise = 4.5
+    rx = ex - ey * 0.75
+    v = [(-ex, -ey, ez), (ex, -ey, ez), (ex, ey, ez), (-ex, ey, ez), (-rx, 0.0, ez + rise), (rx, 0.0, ez + rise)]
+    roof = m.mesh(v, [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)], "slate")
+    m.solidify(roof, 0.15, 1.0)
+    m.beam((-rx - 0.1, 0.0, ez + rise + 0.1), (rx + 0.1, 0.0, ez + rise + 0.1), 0.25, 0.2, "iron")
+    for x in (-rx + 0.3, rx - 0.3):
+        m.box((x - 0.45, -0.6, ez + rise - 1.5), (x + 0.45, 0.6, ez + rise + 1.4), "brick", 0.02)
+        m.box((x - 0.55, -0.7, ez + rise + 1.4), (x + 0.55, 0.7, ez + rise + 1.55), "stone_trim", 0.02)
+
+
+def buitenplaats_garden(m):
+    """The country house's formal garden, behind it (-Y): a shell-gravel
+    ground, four compartments edged in clipped box round flowers with
+    cones of yew at the corners, tall hornbeam hedges down the sides, a
+    statue closing the middle walk. After the box-edged parterres of
+    Holland gardens of the 1650s-60s (data/gardens_1660.json); laid out to
+    the stand-in's 26 x 30 m."""
+    y0, y1 = -7.0, -37.0
+    m.box((-12.0, y1, 0.0), (12.0, y0, 0.04), "shell", 0.0)
+    for cx in (-6.0, 6.0):
+        for cy in (-14.5, -28.5):
+            bx, by = 4.6, 5.8
+            m.box((cx - bx + 0.3, cy - by + 0.3, 0.0), (cx + bx - 0.3, cy + by - 0.3, 0.12), "soil", 0.02)
+            for a, b in (((cx - bx, cy - by), (cx + bx, cy - by + 0.4)), ((cx - bx, cy + by - 0.4), (cx + bx, cy + by)),
+                         ((cx - bx, cy - by), (cx - bx + 0.4, cy + by)), ((cx + bx - 0.4, cy - by), (cx + bx, cy + by))):
+                m.box((a[0], a[1], 0.0), (b[0], b[1], 0.42), "box", 0.12, 2)
+            # An inner figure of box, and flowers in the beds.
+            m.box((cx - 0.2, cy - by + 1.2, 0.0), (cx + 0.2, cy + by - 1.2, 0.32), "box", 0.1, 1)
+            m.box((cx - bx + 1.2, cy - 0.2, 0.0), (cx + bx - 1.2, cy + 0.2, 0.32), "box", 0.1, 1)
+            for k in range(16):
+                qx = cx + (-1 if k % 2 else 1) * (1.2 + (k // 4) * 0.75)
+                qy = cy + (-1 if (k // 2) % 2 else 1) * (1.4 + ((k * 3) % 4) * 0.9)
+                m.blob((qx, qy, 0.22), (0.22, 0.22, 0.15), "flowers" if k % 3 else "leaf_light", 1, 0.3, k + cx + cy)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    m.lathe([(0.0, 0.0), (0.4, 0.15), (0.32, 0.9), (0.0, 1.9)], "box", (cx + sx * bx, cy + sy * by, 0.0), 8)
+    for sd in (-1, 1):
+        m.box((sd * 12.0 - 0.6, y1, 0.0), (sd * 12.0 + 0.6, y0 + 1.0, 2.4), "hornbeam", 0.35, 2)
+    for xa, xb in ((-12.6, -1.5), (1.5, 12.6)):
+        m.box((xa, y1 - 0.6, 0.0), (xb, y1 + 0.6, 2.4), "hornbeam", 0.35, 2)
+    m.box((-0.5, y1 + 2.0, 0.0), (0.5, y1 + 3.0, 1.1), "stone", 0.04)
+    m.lathe([(0.0, 0.0), (0.35, 0.02), (0.3, 0.8), (0.2, 1.2), (0.26, 1.5), (0.15, 1.7), (0.12, 1.95), (0.0, 2.0)],
+            "stone_trim", (0.0, y1 + 2.5, 1.1), 8)
+
+
+MODELS = {"house_a": house_a, "house_b": house_b, "house_c": house_c, "cottage": cottage,
+          "buitenplaats": buitenplaats, "buitenplaats_garden": buitenplaats_garden}

@@ -56,6 +56,29 @@ func _run() -> void:
 			ranged += 1
 	expect(props.counts.get("lone_tree", 0) > 5000 and props.counts.get("canopy", 0) > 1000 and ranged > 100,
 		"trees and woods out to the horizon (%d lone trees, %d canopy masses; %d batches drawn to a range)" % [props.counts.get("lone_tree", 0), props.counts.get("canopy", 0), ranged])
+	# Near the player, woods are trees, not their far masses, even where
+	# a wood's cell has no buildings in it.
+	var wood_at := Vector3.ZERO
+	for st: Dictionary in main.ground.sites.list:
+		if st["kind"] == "hallehuis":
+			wood_at = Vector3(st["pos"].x, 0.0, st["pos"].y)
+			break
+	props.load_now(wood_at)
+	var masses := props.canopy_shown_near(wood_at, 300.0)
+	props.load_now(player.global_position)
+	expect(masses == 0, "on the wooded sand, no far wood masses within 300 m once the cells are loaded (%d)" % masses)
+	# Country houses have their formal gardens, but not where a client
+	# wants the player to lay one out.
+	var bp_site: int = (main.work as RegionWork).jobs["buiten_lecht"]["site"]
+	var gardens := 0
+	for i in main.ground.sites.list.size():
+		if props.has_garden(i):
+			gardens += 1
+	expect(gardens >= 5 and not props.has_garden(bp_site),
+		"%d country houses with their gardens; none at the house where the player lays one out" % gardens)
+	# The garden's gate is a garden gate, not the town's.
+	expect(RegionModels.mesh("gate").get_aabb().size.y < 4.0 and RegionModels.mesh("town_gate").get_aabb().size.y > 15.0,
+		"a garden gate and a town gate are different models")
 	# Land: plots for sale near the start; no digging before you own one.
 	var plots: RegionPlots = main.plots
 	main.save_path = "user://test_region.save"

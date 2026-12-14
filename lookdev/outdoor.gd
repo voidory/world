@@ -5,7 +5,8 @@ extends SceneTree
 ## Views: a long-house farm across its ditches; the polder from higher up;
 ## the street in Ameldorp; the farm's front and an Ameldorp house close; a
 ## Zijlmonde street; then the kit's landmarks: the town hall on the Dam, a
-## village church, a mill, a stolp. The HUD is hidden.
+## village church, a mill, a stolp; a hall house, a river farm, a
+## fisherman's cottage, a country house, a town gate. The HUD is hidden.
 func _initialize() -> void:
 	InputSetup.ensure()
 	_run.call_deferred()
@@ -106,7 +107,12 @@ func _run() -> void:
 		_site_view(main, "townhall", fp, 70.0, -2.0),
 		_site_view(main, "church", inn["pos"], 55.0, -3.0),
 		_site_view(main, "mill", fp, 50.0, -2.0),
-		_site_view(main, "stolp", fp, 50.0, -6.0)]
+		_site_view(main, "stolp", fp, 50.0, -6.0),
+		_site_view(main, "hallehuis", fp, 45.0, -5.0),
+		_site_view(main, "riverfarm", fp, 45.0, -5.0),
+		_site_view(main, "cottage", fp, 22.0, -4.0),
+		_site_view(main, "buitenplaats", fp, 55.0, -10.0),
+		_site_view(main, "gate", fp, 40.0, -3.0)]
 	var only := OS.get_environment("VIEWS")
 	for i in views.size():
 		if only != "" and not str(i) in only.split(","):
