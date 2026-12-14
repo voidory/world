@@ -108,7 +108,7 @@ void fragment() {
 			spec = 0.45;
 		} else if (kind == 0) {
 			// Leaves: the crowns' clusters and the cards over them. A card
-			// (u > 0: its shape in whole u, 0 broad, 1 narrow willow) gets a
+			// (u > 0: its shape in whole u, 0 broad, 1 narrow willow, 2 fir) gets a
 			// sprig drawn on it, a stem with leaves alternating up it, and
 			// the rest cut away, which breaks the crown's outline. Far off
 			// the leaves fatten, so the sprig holds together rather than
@@ -120,7 +120,21 @@ void fragment() {
 				float best = -1.0;
 				float vein = 1.0;
 				float id = 0.0;
-				for (int i = 0; i < 9; i++) {
+				if (shape > 1.5) {
+					// A fir's spray (shape 2): a comb of needles both sides
+					// of the stem, swept forward, shortening to the tip.
+					float dx = abs(q.x - 0.5);
+					float reach = 0.34 * (1.0 - 0.6 * q.y) * grow;
+					float row = (q.y - dx * 0.7) / 0.065;
+					float f = fract(row);
+					float w = min(0.45 * grow, 0.8);
+					if (q.y > 0.04 && q.y < 0.95 && dx < reach && f < w) {
+						best = 1.0 - dx / reach;
+						vein = f / w;
+						id = floor(row) * 2.0 + step(0.5, q.x);
+					}
+				}
+				for (int i = 0; i < (shape > 1.5 ? 0 : 9); i++) {
 					float t = 0.1 + 0.095 * float(i);
 					float side = i == 8 ? 0.0 : (i % 2 == 0 ? 1.0 : -1.0);
 					float ang = side * (shape > 0.5 ? 0.4 : 0.75);

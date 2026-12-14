@@ -209,5 +209,25 @@ stand-in trees beyond, since there are many more of them than buildings.
 
 A fix on the way: a bridge over a canal raised above the land sat on the
 land, its deck 2.5 m under the canal's water; decks now stand at least
-0.6 m over the water they cross (checked in `region_tests`). The roads
-don't ramp up to the hump or to a lifted bridge, so there's a step.
+0.6 m over the water they cross (checked in `region_tests`). The hump is the
+bridge's own, its ends flush with the road.
+
+### Ramps and firs
+
+- **Ramps**: where a deck stands over the dry ground beyond an end (a
+  bridge lifted over a raised canal; a moat bridge from the dike at
+  Zijlmonde down to the polder), the road ramps up to it, 1 in 12, as a
+  raised bank (`RegionGround.F_RAMP`). Moat bridges from a dike now take
+  the dike's crest for their deck (it had been added to the land, as for
+  a road). Checked: the road meets every deck within 0.11 m at its dry
+  ends; one end, of a moat bridge east of Zijlmonde where the dike runs
+  out along the harbour, stands over open water.
+- **Fir**: its tiers are smaller dark cores with sprays of needles round
+  their rims and tops (shape 2 in the leaf shader: a comb of needles both
+  sides of the stem, swept forward, shortening to the tip).
+
+`kit_ramp_fir.jpg`: the ramped moat bridge at Zijlmonde's gate, and the fir.
+
+Checked and left: no barge route passes under a bridge; the Binnenzee
+barge passes through the sea dike's sluice (its cabin is higher than the
+walkway). A lock that opens for it is a separate piece of work.

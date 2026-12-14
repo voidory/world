@@ -239,6 +239,20 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 		if w.y != WorldData.NO_WATER and float(bb["y"]) < w.y + 0.5:
 			drowned += 1
 	r.check(drowned == 0, "every bridge's deck stands clear of the water it crosses (%d under)" % drowned)
+	# And the road meets the deck at both ends (ramped up to a lifted one).
+	var step := 0.0
+	var wet_ends := 0
+	for bb: Dictionary in by["bridge"]:
+		var bd: Vector2 = bb["dir"]
+		var reach: float = (bb["scale"] as Vector3).z * 0.5 + 0.5
+		for sgn in [-1.0, 1.0]:
+			var e: Vector2 = (bb["pos"] as Vector2) + bd * sgn * reach
+			var hh: Vector3 = at.call(e.x, e.y)
+			if hh.y != WorldData.NO_WATER and hh.y > hh.x:
+				wet_ends += 1
+			else:
+				step = maxf(step, absf(hh.x - float(bb["y"])))
+	r.check(step < 0.4 and wet_ends <= 1, "the road meets every bridge's deck at its dry ends (worst step %.2f m; %d ends over water)" % [step, wet_ends])
 	r.check(by.get("sluice", []).size() >= 3, "sluices where dikes cross channels and rivers meet open water (%d)" % by["sluice"].size())
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())
 	# Trees by the farms and along the roads, none in water or on a road.

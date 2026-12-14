@@ -32,7 +32,7 @@ const DITCH_DROP := 0.45
 ## Where digging reaches ground water (see water_table).
 const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -484,12 +484,27 @@ func _crossings() -> void:
 			var foot2 := _hw[r] + 1.5
 			_add(p - rd * half, p + rd * half, F_BRIDGE, foot2, 0.0, 0.0, 0.0, 1.0, half + foot2 + 2.0)
 			var br := sites.add("bridge", p, rd)
-			br["y"] = land + _level[r]
+			# A dike's level is its crest; a road's is its height over the land.
+			var dike := _kind[r] == F_DIKE
+			br["y"] = _level[r] if dike else land + _level[r]
 			# Never under the water it crosses (a canal raised above the
 			# land): the deck's ends at least 0.6 m over it.
 			var under := sample(p.x, p.y)
 			if under.y != WorldData.NO_WATER:
 				br["y"] = maxf(br["y"], under.y + 0.6)
+			# Where the deck stands over the dry ground beyond an end (a
+			# raised canal; a dike crossing the moat into the town), the
+			# road ramps up to it, 1 in 12.
+			for sgn in [-1.0, 1.0]:
+				var a: Vector2 = p + rd * sgn * half
+				var beyond: Vector2 = a + rd * sgn * 4.0
+				var gr := sample(beyond.x, beyond.y)
+				if gr.y != WorldData.NO_WATER and gr.y > gr.x:
+					continue
+				var lift: float = br["y"] - gr.x
+				if lift > 0.05:
+					var ramp := 2.0 + lift * 12.0
+					_add(a, a + rd * sgn * ramp, F_RAMP, _hw[r], br["y"], gr.x - land_at(beyond.x, beyond.y), ramp, _slope[r], _hw[r] + _slope[r] * lift + 2.0)
 			br["scale"] = Vector3(maxf(1.0, foot2 * 2.0 / 5.0), 1.0, half * 2.0 + 3.0)
 
 
@@ -733,6 +748,14 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 				F_BRIDGE:
 					if d < hw:
 						on_road[k] |= 2
+				F_RAMP:
+					# level: the deck's height; depth: the road's over the
+					# land; bank: the ramp's length, the first 2 m flat.
+					var u := clampf((t * bnk - 2.0) / maxf(bnk - 2.0, 0.1), 0.0, 1.0)
+					var top := lerpf(level, ref[k] + depth, u)
+					raise[k] = maxf(raise[k], top - maxf(0.0, d - hw) / slope)
+					if d < hw:
+						road_g[k] = ROAD
 				F_PAD:
 					raise[k] = maxf(raise[k], ref[k] + level - maxf(0.0, d - hw) / slope)
 					if d < hw:

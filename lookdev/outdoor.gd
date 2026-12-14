@@ -115,7 +115,8 @@ func _run() -> void:
 		_site_view(main, "buitenplaats", fp, 55.0, -10.0),
 		_site_view(main, "gate", fp, 40.0, -3.0),
 		_site_view(main, "bridge", fp, 18.0, -4.0, 0.0, 1.3),
-		_site_view(main, "sluice", fp, 22.0, -5.0)]
+		_site_view(main, "sluice", fp, 22.0, -5.0),
+		_site_view(main, "bridge", Vector2(6707, 1187), 45.0, -6.0, 0.0, PI - 0.45)]
 	var only := OS.get_environment("VIEWS")
 	for i in views.size():
 		if only != "" and not str(i) in only.split(","):

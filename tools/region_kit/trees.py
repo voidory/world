@@ -63,9 +63,16 @@ def fir(m):
     m.limb((0.0, 0.0, 0.0), (0.0, 0.0, 10.5), 0.3, 0.06, "bark", 6)
     tiers = [(2.1, 2.7, 2.6), (3.9, 2.25, 2.4), (5.6, 1.8, 2.2), (7.2, 1.35, 2.0), (8.7, 0.9, 1.8)]
     for z, r, h in tiers:
-        m.lathe([(0.0, h + 0.35), (r * 0.55, h * 0.55), (r, 0.25), (r * 0.82, 0.0), (0.0, 0.15)], "leaf_fir",
+        c = 0.72  # the dark core; the sprays reach out past it
+        m.lathe([(0.0, h + 0.35), (r * c * 0.55, h * 0.55), (r * c, 0.25), (r * c * 0.82, 0.0), (0.0, 0.15)], "leaf_fir",
                 (0.0, 0.0, z), 9, True, rnd.random(), lambda k, rr: rr * (0.78 + 0.3 * random.Random(k * 13 + int(rr * 10)).random()))
     m.lathe([(0.35, 0.0), (0.0, 1.3)], "leaf_fir", (0.0, 0.0, 10.4), 6, True)
+    # Sprays of needles round each tier's rim and over its top.
+    for z, r, h in tiers:
+        n = max(4, int(r * 3.2))
+        for c in _ring(rnd, n, r * 0.72, z + 0.35, 0.0, 0.25):
+            m.blob(c[0], (r * 0.45, r * 0.45, h * 0.22), "leaf_fir", 1, 0.3, rnd.random() * 50, 14, 1.3, 2, 0.05)
+        m.blob((0.0, 0.0, z + h * 0.55), (r * 0.4, r * 0.4, h * 0.3), "leaf_fir", 1, 0.3, rnd.random() * 50, 8, 1.0, 2, 0.05)
 
 
 def avenue_tree(m):

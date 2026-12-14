@@ -173,8 +173,8 @@ Next, in the order proposed:
      were stand-ins (since replaced near the player by the Blender kit,
      `tools/region_kit`); the towns are rows of houses
      along canals and arc streets, with no plots, squares or harbour
-     works; bridges (kit: three, five or nine arches by span) hump with no
-     ramps on the roads; the sluices' gates don't open; the
+     works; the sluices' gates don't open (the Binnenzee barge passes
+     through the sea dike's); the
      barge can't pass them yet; only the farmyards near the start are for
      sale, and buying one gives you the land, not the house's use.
    - (d) is done: `RegionZones` keeps which zones are open; each zone but
@@ -189,7 +189,7 @@ Next, in the order proposed:
      (only buying, working and the routes are barred), which is gentle but
      makes the lock soft; the boat or cart is waiting wherever you call it
      (no timetable); rides go 2 to 3 times a trekschuit's walking pace;
-     barges have no towing horse and pass under the bridges' decks; the
+     barges have no towing horse (no barge route passes under a bridge); the
      Binnenzee barge waits out in the water off Zijlmonde's harbour; talking
      is one line, not a conversation; reputation is only earned on the town
      board so far, not in the region.
