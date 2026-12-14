@@ -6,6 +6,7 @@ extends Node3D
 @onready var terrain: TerrainWorld = $Terrain
 @onready var player: Player = $Player
 @onready var far: RegionFar = $Far
+@onready var props: RegionProps = $Props
 
 var layout: RegionLayout
 var ground: RegionGround
@@ -38,6 +39,10 @@ func _ready() -> void:
 	# view stands in meanwhile).
 	terrain.load_around(spawn, 100.0)
 	timings["near"] = Time.get_ticks_msec() - t
+	t = Time.get_ticks_msec()
+	props.setup(ground, terrain)
+	props.load_now(spawn)
+	timings["props"] = Time.get_ticks_msec() - t
 	spawn.y = terrain.get_height(spawn.x, spawn.z) + 1.0
 	player.spawn_point = spawn
 	player.teleport(spawn)

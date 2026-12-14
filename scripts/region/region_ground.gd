@@ -21,7 +21,7 @@ extends TerrainSource
 ## terrain z is layout y. Ground kinds are RegionLayout.Cover, plus the
 ## close-up kinds below.
 
-enum { ROAD = 32, TRACK, DIKE, BED, REED, QUAY }
+enum { ROAD = 32, TRACK, DIKE, BED, REED, QUAY, YARD }
 
 const Cover := RegionLayout.Cover
 ## The boezem's level (m): the drainage waters the polder mills pump into.
@@ -30,7 +30,7 @@ const BOEZEM := -0.6
 ## Ditch water stands this far below the field.
 const DITCH_DROP := 0.45
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -60,6 +60,7 @@ const COLOURS := {
 	Cover.CLAY: Color(0.5, 0.68, 0.35),
 	ROAD: Color(0.66, 0.56, 0.42), TRACK: Color(0.7, 0.62, 0.46), DIKE: Color(0.52, 0.68, 0.37),
 	BED: Color(0.36, 0.34, 0.26), REED: Color(0.64, 0.66, 0.4), QUAY: Color(0.58, 0.44, 0.38),
+	YARD: Color(0.6, 0.6, 0.4),
 }
 
 const NAMES := {
@@ -70,6 +71,7 @@ const NAMES := {
 	Cover.HEATH: "Heath", Cover.WOOD: "Wood", Cover.ES: "Open field", Cover.TOWN: "Town",
 	Cover.VILLAGE: "Village", Cover.MARSH: "Marsh", Cover.CLAY: "Sea clay",
 	ROAD: "Road", TRACK: "Track", DIKE: "Dike", BED: "Water", REED: "Reed", QUAY: "Quay",
+	YARD: "Farmyard",
 }
 
 ## Grass and tree density per kind, 0..1 (kinds not listed: open grass, no trees).
@@ -77,12 +79,14 @@ const DENSITY := {
 	Cover.BEACH: [0.05, 0.0], Cover.DUNE: [0.3, 0.0], Cover.DUNE_VALLEY: [0.8, 0.04],
 	Cover.GEEST: [0.9, 0.03], Cover.HEATH: [0.5, 0.03], Cover.WOOD: [0.5, 1.0], Cover.ES: [0.15, 0.0],
 	Cover.TOWN: [0.0, 0.0], Cover.VILLAGE: [0.6, 0.06], Cover.LEVEE: [1.0, 0.015],
-	ROAD: [0.0, 0.0], TRACK: [0.05, 0.0], QUAY: [0.0, 0.0], BED: [0.0, 0.0], REED: [1.0, 0.0],
+	ROAD: [0.0, 0.0], TRACK: [0.05, 0.0], QUAY: [0.0, 0.0], YARD: [0.2, 0.0], BED: [0.0, 0.0], REED: [1.0, 0.0],
 	Cover.SEA: [0.0, 0.0], Cover.INLAND_SEA: [0.0, 0.0], Cover.LAKE: [0.0, 0.0],
 	Cover.RIVER: [0.0, 0.0], Cover.CANAL: [0.0, 0.0],
 }
 
 var layout: RegionLayout
+## Where the buildings stand; each wants a yard pad.
+var sites: RegionSites
 ## Land height per layout cell: the plan's heights with river and canal
 ## cells filled from their banks (channels are cut at 1 m instead).
 var _land := PackedFloat32Array()
@@ -124,6 +128,7 @@ func _init(p_layout: RegionLayout) -> void:
 	_warp.frequency = 1.0 / 40.0
 	_tint.frequency = 1.0 / 70.0
 	_make_land()
+	sites = RegionSites.new(layout)
 	_make_segments()
 
 
@@ -323,6 +328,13 @@ func _make_segments() -> void:
 				_add_line(pts, F_ROAD, 1.3, 0.2, 0.0, 0.0, 2.0, 3.0)
 			"track":
 				_add_line(pts, F_ROAD, 1.6, 0.05, 1.0, 0.0, 2.0, 2.5)  # depth 1: a track
+	# Yards: a low flat mound under each building, over the ditches.
+	for st: Dictionary in sites.list:
+		var pad: Vector3 = st["pad"]
+		if pad.z <= 0.0:
+			continue
+		var seg := RegionSites.pad_segment(st)
+		_add(seg[0], seg[1], F_PAD, seg[2], pad.z, 0.0, 0.0, 2.0, seg[2] + pad.z * 2.0 + 2.0)
 
 
 ## A dike's crest: a metre or so above the highest ground and water it
@@ -522,6 +534,14 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 						on_road[k] = 1
 					if d < hw:
 						road_g[k] = TRACK if depth > 0.5 else ROAD
+				F_PAD:
+					raise[k] = maxf(raise[k], ref[k] + level - maxf(0.0, d - hw) / slope)
+					if d < hw:
+						dmin[k] = minf(dmin[k], ref[k] + level)  # flat: dune bumps cut down too
+					if d < hw + 0.5:
+						on_road[k] = 1
+					if d < hw - 2.0 and road_g[k] == 0:
+						road_g[k] = YARD
 
 
 # -- looks ----------------------------------------------------------------------------------

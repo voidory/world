@@ -1,5 +1,6 @@
 [gd_scene load_steps=14 format=3]
 
+[ext_resource type="Script" path="res://scripts/region/region_props.gd" id="props"]
 [ext_resource type="Script" path="res://scripts/region/region_world.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/terrain/terrain_world.gd" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="3"]
@@ -66,6 +67,10 @@ focus = NodePath("../Player")
 script = ExtResource("5")
 terrain = NodePath("../Terrain")
 min_height = -20.0
+
+[node name="Props" type="Node3D" parent="." node_paths=PackedStringArray("focus")]
+script = ExtResource("props")
+focus = NodePath("../Player")
 
 [node name="Player" parent="." instance=ExtResource("3")]
 
