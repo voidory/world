@@ -398,6 +398,13 @@ func _process(dt: float) -> void:
 func _alight(r: Dictionary) -> void:
 	riding = {}
 	var land: Vector3 = r["stops"][r["at"]]["land"]
+	# Build the ground and its buildings' collision there first: streaming
+	# lags behind a fast ride on a slow machine, and with nothing under
+	# them the player would fall through and be sent back to the start.
+	if props != null:
+		if props.terrain != null:
+			props.terrain.load_around(land, 100.0)
+		props.load_now(land)
 	player.teleport(land + Vector3.UP * 1.0)
 	player.set_physics_process(true)
 	arrived.emit(String(r["name"]))

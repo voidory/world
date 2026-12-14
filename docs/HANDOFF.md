@@ -26,10 +26,11 @@ value openly as a game value.
   Godot's user data folder (`~/.local/share/godot/app_userdata/RPG
   World/`), or the next run starts from that save.
 - **CI** (`.github/workflows`) runs the unit tests and the smokes on
-  every push. The region smoke's "set down at Spaarnhem" check has failed
-  twice on CI and never locally. Its message now says why (riding,
-  metres off the stop, place). If it fails again, read that before
-  changing anything.
+  every push. The region smoke's "set down at Spaarnhem" check used to
+  fail now and then on CI. The ground at the landing hadn't streamed in
+  yet, so the player fell through and was sent back to the start.
+  `RegionTravel._alight` now builds the ground and collision there
+  first. If it fails again, its message says why.
 - **Screenshots:** `xvfb-run -a godot --path . -s tools/region_shot.gd --
   out x z yaw pitch arm [x z yaw pitch arm ...]`, with `NOHUD=1` to hide
   the HUD. It writes `out_0.png`, `out_1.png`, and so on.
