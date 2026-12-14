@@ -6,7 +6,8 @@ name: render
 #   gh api -X POST repos/OWNER/REPO/actions/workflows/render.yml/dispatches \
 #     -f ref=main -f "inputs[shots]=7650 1500 0 -89 340  7450 1100 200 -30 200"
 #
-# shots: five numbers per shot (x z yaw pitch arm), any number of shots;
+# shots: five numbers per shot (x z yaw pitch arm); about 20 minutes a shot
+# on a runner, so a few at a time (the job stops at 3 hours);
 # "spawn 0 yaw pitch arm" for the start point.
 on:
   workflow_dispatch:
@@ -22,7 +23,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     env:
       GODOT_VERSION: 4.6-stable
       SHOTS: ${{ inputs.shots }}
@@ -47,7 +48,7 @@ jobs:
             [[ "$a" =~ ^(spawn|-?[0-9]+(\.[0-9]+)?)$ ]] || { echo "bad shot argument: $a"; exit 1; }
           done
           mkdir -p shots
-          NOHUD=1 timeout 3000 xvfb-run -a -s "-screen 0 ${SIZE}x24" ./godot --path . --resolution "$SIZE" \
+          NOHUD=1 timeout 10200 xvfb-run -a -s "-screen 0 ${SIZE}x24" ./godot --path . --resolution "$SIZE" \
             --rendering-method forward_plus --rendering-driver vulkan \
             -s tools/region_shot.gd -- shots/shot "${ARGS[@]}" 2>&1 | grep -v "^ALSA\|audio" | tail -40
           ls -la shots

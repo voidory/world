@@ -17,7 +17,15 @@ value openly as a game value.
 ## Working on the repo
 
 - **Engine:** Godot 4.6 stable (Forward+). Blender 4.0 builds the
-  building and tree models.
+  building and tree models. Neither needs installing; both are
+  downloads:
+  - Godot: unzip
+    `https://github.com/godotengine/godot/releases/download/4.6-stable/Godot_v4.6-stable_linux.x86_64.zip`.
+    The tests and smokes run headless, with no GPU.
+  - Blender (only to add or change models): unpack
+    `https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz`.
+  - No network either? Push a branch and let CI run the tests and
+    smokes.
 - **Unit tests** (about 45 s, currently 383 checks):
   `godot --headless --path . -s tests/run_tests.gd`. The region checks
   are in `tests/region_tests.gd`.
@@ -38,6 +46,24 @@ value openly as a game value.
     north looking south.
   - Pitch -89 with arm 330 gives a top-down view of about 600 m.
   - Each shot takes minutes on a CPU-only machine.
+  - **No GPU or Xvfb on your machine?** Use the `render` workflow
+    (`.github/workflows/render.yml`). It renders on GitHub's runners with
+    software Vulkan and uploads the PNGs:
+
+    ```
+    gh api -X POST repos/voidory/world/actions/workflows/render.yml/dispatches \
+      -f ref=main -f "inputs[shots]=7650 1500 0 -89 340  7450 1100 200 -30 200"
+    # find the run, wait for it to finish, then fetch the artifact
+    gh api "repos/voidory/world/actions/workflows/render.yml/runs?per_page=1" --jq '.workflow_runs[0].id'
+    gh api repos/voidory/world/actions/runs/RUN_ID/artifacts --jq '.artifacts[0].id'
+    gh api repos/voidory/world/actions/artifacts/ARTIFACT_ID/zip > shots.zip
+    ```
+
+    - `ref` can be any pushed branch, to render work before it's merged.
+    - Shots come back as `shot_0.png`, `shot_1.png`, and so on.
+    - Each shot takes about 20 minutes on the runner (software
+      rendering), so ask for a few at a time; the job stops at 3 hours.
+    - Look at the renders before calling visual work done.
 - **Models:** `blender -b -P tools/region_kit/build.py -- name ...`
   writes `assets/region/name.glb`. The game reads the .glb files at run
   time, so they need no import step. Every kit model also needs:
