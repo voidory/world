@@ -19,6 +19,7 @@ const KEYS := {
 	"save_game": [KEY_F5],
 	"load_game": [KEY_F9],
 	"buy_plot": [KEY_B],
+	"interact": [KEY_E],
 }
 
 

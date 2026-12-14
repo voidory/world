@@ -172,8 +172,24 @@ Next, in the order proposed:
      works; bridges are flat slabs; the sluices' gates don't open; the
      barge can't pass them yet; only the farmyards near the start are for
      sale, and buying one gives you the land, not the house's use.
-   - Next, (d): unlocking zones by reputation and connections, and the
-     barge and cart routes.
+   - (d) is done: `RegionZones` keeps which zones are open; each zone but
+     the start has a contact (fictional, in the data) living in a zone
+     opened before it, who introduces you once your reputation reaches the
+     zone's number. Opening a zone puts its farmyards up for sale and lets
+     its barge or cart take you in. `RegionTravel` runs five routes from the
+     layout's waters and roads (the trekschuit to Spaarnhem, the Binnenzee
+     barge to Lechtsluis, carts to the Wijde, the coast and the sand): walk
+     to a stop, E to board and pay, ride, set down at the far end. Its
+     limits, and choices to revisit: locked zones are open to walk into
+     (only buying, working and the routes are barred), which is gentle but
+     makes the lock soft; the boat or cart is waiting wherever you call it
+     (no timetable); rides go 2 to 3 times a trekschuit's walking pace;
+     barges have no towing horse and pass under the bridges' decks; the
+     Binnenzee barge waits out in the water off Zijlmonde's harbour; talking
+     is one line, not a conversation; reputation is only earned on the town
+     board so far, not in the region.
+   - Next, (e): distant views (stand-ins for far towers, mills and tree
+     lines), then the region's own work (commissions from the people in it).
 3. **One town properly**: streets, plots, building shells from modular kits,
    simplified distant buildings, a few clients. Two or three smaller villages after.
 4. **Trade and travel**: regional goods and prices, carrying things between
@@ -185,6 +201,15 @@ Alongside, as an art track:
 - **Props pipeline**: settle hand-modelled versus kitbashed props, then
   replace the mockup's code-built pieces, starting with what's seen closest
   (table carpet, chairs, cupboard, tableware).
+- **Plains and ground lookdev**: the open country is most of what you see
+  in the region, and today each ground kind is one flat colour with a
+  faint tint. Early, before the vertical slice: a ground shader with close
+  detail (grass, ruts on the tracks, bare yard earth) and soft blends
+  between kinds; dense short grass near the player, reed and rushes on
+  ditch edges, rougher growth on dike slopes; each parcel its own state
+  (hay meadow or pasture, mown or not, cattle or sheep, hay stacks and
+  barns), which breaks up the green cheapest; and the haze, sky and far
+  colours tuned for the flat light of the low countries.
 - **Mockup polish carried over** (`lookdev/MOCKUP.md` lists them): the torn
   bread piece, the cropped chandelier in the hero shot, the maid's blank
   face, blocky neighbouring furniture, the carpet's clean look at a

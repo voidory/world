@@ -258,6 +258,16 @@ func _big_at(x: float, y: float) -> float:
 
 
 ## The great river's level: higher upstream (east).
+## The built ground at one point, as the terrain has it before any
+## digging: (height, water level or NO_WATER, ground kind).
+func sample(x: float, z: float) -> Vector3:
+	var h := PackedFloat32Array([0.0])
+	var g := PackedByteArray([0])
+	var w := PackedFloat32Array([0.0])
+	fill(roundi(x), roundi(z), 1, h, g, w)
+	return Vector3(h[0], w[0], g[0])
+
+
 func great_level(x: float) -> float:
 	return 0.2 + 0.8 * x / layout.size.x
 

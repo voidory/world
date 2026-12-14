@@ -97,6 +97,12 @@ static func mesh(kind: String) -> ArrayMesh:
 				_sluice(b)
 			"willow":
 				_willow(b)
+			"barge":
+				_barge(b)
+			"cart":
+				_cart(b)
+			"person":
+				_person(b)
 			_:
 				b.box(Vector3(0, 1, 0), Vector3(2, 2, 2), Color.MAGENTA)
 		_cache[kind] = b.commit()
@@ -293,6 +299,56 @@ static func _willow(b: _Builder) -> void:
 	b.frustum(Vector3(0, 0, 0), 0.32, 0.38, 2.2, 6, BARK)
 	b.frustum(Vector3(0, 2.2, 0), 0.38, 0.5, 0.3, 6, BARK)
 	b.blob(Vector3(0, 3.4, 0), Vector3(1.6, 1.4, 1.6), LEAF)
+
+
+# -- travel and people -------------------------------------------------------------------
+
+## A trekschuit: a long low tarred hull with a cabin roof over most of it
+## and a short towing mast. Front to -Z, the waterline at y = 0.
+static func _barge(b: _Builder) -> void:
+	b.box(Vector3(0, 0.25, 0), Vector3(2.6, 0.9, 13.0), TAR)
+	b.box(Vector3(0, 0.25, -7.0), Vector3(1.6, 0.9, 1.2), TAR)
+	b.box(Vector3(0, 0.72, 0), Vector3(2.7, 0.08, 13.1), WOOD)
+	b.box(Vector3(0, 1.4, 0.8), Vector3(2.4, 1.3, 7.5), GREEN_BOARD)
+	b.roof(Vector3(0, 2.05, 0.8), 2.7, 7.6, 0.45, Color(0.55, 0.22, 0.18), 0.0, 0.0)
+	for z in [-2.0, -0.5, 1.0, 2.5, 4.0]:
+		for x: float in [-1.21, 1.21]:
+			b.box(Vector3(x, 1.5, z), Vector3(0.04, 0.55, 0.8), FRAME)
+	b.beam(Vector3(0, 0.7, -4.5), Vector3(0, 4.2, -4.5), 0.16, WOOD)
+	b.box(Vector3(0, 0.95, 5.9), Vector3(0.12, 0.5, 0.9), WOOD)
+
+
+## A farm cart with its horse: two big wheels, a plank bed, shafts. Front
+## to -Z, the ground at y = 0.
+static func _cart(b: _Builder) -> void:
+	b.box(Vector3(0, 1.0, 0.8), Vector3(1.7, 0.12, 3.0), WOOD)
+	for x: float in [-0.85, 0.85]:
+		b.box(Vector3(x, 1.25, 0.8), Vector3(0.08, 0.45, 3.0), WOOD.darkened(0.15))
+	# Wheels: two squares turned 45 degrees to each other, about the hub.
+	var turn := Basis(Vector3.RIGHT, PI / 4.0)
+	for x2: float in [-1.0, 1.0]:
+		var hub := Vector3(x2, 0.65, 0.9)
+		b.box(hub, Vector3(0.1, 1.15, 1.15), WOOD.darkened(0.3))
+		b.box(turn.inverse() * hub, Vector3(0.1, 1.15, 1.15), WOOD.darkened(0.3), turn)
+	for x3: float in [-0.45, 0.45]:
+		b.beam(Vector3(x3, 0.95, -0.6), Vector3(x3 * 0.8, 1.0, -2.8), 0.08, WOOD)
+	# The horse.
+	b.box(Vector3(0, 1.35, -3.3), Vector3(0.6, 0.65, 1.7), Color(0.35, 0.25, 0.18))
+	for lx: float in [-0.2, 0.2]:
+		for lz: float in [-3.9, -2.7]:
+			b.box(Vector3(lx, 0.52, lz), Vector3(0.14, 1.05, 0.14), Color(0.3, 0.22, 0.16))
+	b.beam(Vector3(0, 1.5, -4.0), Vector3(0, 2.05, -4.45), 0.3, Color(0.35, 0.25, 0.18))
+	b.box(Vector3(0, 2.0, -4.7), Vector3(0.26, 0.28, 0.6), Color(0.33, 0.24, 0.17))
+
+
+## A person standing at their door: a long dark coat, a white collar, a
+## broad hat. About 1.75 m.
+static func _person(b: _Builder) -> void:
+	b.frustum(Vector3.ZERO, 0.32, 0.2, 1.4, 8, Color(0.16, 0.16, 0.18))
+	b.frustum(Vector3(0, 1.36, 0), 0.24, 0.1, 0.06, 8, FRAME)
+	b.blob(Vector3(0, 1.55, 0), Vector3(0.12, 0.14, 0.12), Color(0.86, 0.7, 0.6))
+	b.frustum(Vector3(0, 1.64, 0), 0.3, 0.3, 0.02, 10, Color(0.12, 0.12, 0.13))
+	b.frustum(Vector3(0, 1.66, 0), 0.13, 0.11, 0.16, 8, Color(0.12, 0.12, 0.13))
 
 
 # -- the builder ------------------------------------------------------------------------------

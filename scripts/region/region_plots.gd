@@ -6,17 +6,15 @@ extends Node3D
 ## moved, and soil bought in when your own heap runs out. Nowhere else can
 ## the ground be changed, and not under a house.
 ##
-## Also the region's ledger for ToolController, and its save: owned plots,
+## Also the region's ledger for ToolController. Saved by RegionWorld: owned plots,
 ## the soil heap and the terrain edits (the purse is the career's).
 
 signal changed
 
-const SAVE := "user://region.save"
-
 var ground: RegionGround
 var terrain: TerrainWorld
 var career: Career
-var save_path := SAVE
+var zones: RegionZones
 
 ## Plots: {id, site (index), centre: Vector2, dir: Vector2, half: Vector2
 ## (along, across), area_ha, price, owned, name}
@@ -30,27 +28,44 @@ var soil_per_m3 := 0.15
 var _outlines := {}  # id -> MeshInstance3D
 
 
-func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_career: Career, near: Vector3) -> void:
+func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_career: Career, near: Vector3, p_zones: RegionZones) -> void:
 	ground = p_ground
 	terrain = p_terrain
 	career = p_career
+	zones = p_zones
 	var W: Dictionary = ground.layout.data.get("works", {})
 	labour_per_m3 = float(W.get("labour_per_m3", 0.1))
 	soil_per_m3 = float(W.get("soil_per_m3", 0.15))
 	var size: Array = W.get("plot_m", [80, 50])
 	var per_ha := float(W.get("price_per_ha", 250))
 	var count := int(W.get("plots_for_sale", 6))
-	# The farms nearest the start, in the start zone, not too close together.
-	var at := Vector2(near.x, near.z)
-	var zone := _zone(at)
+	# In each zone, the farms nearest where you arrive (the start, or the
+	# place the zone's barge or cart comes in to), not too close together.
+	for zi in ground.layout.zones.size():
+		var zd: Dictionary = ground.layout.zones[zi]
+		if zd.get("sketch", false):
+			continue
+		var at := Vector2(near.x, near.z)
+		if zi != _zone(at):
+			var st := ground.layout.settlement(String(zd.get("plots_near", "")))
+			if st.is_empty():
+				continue
+			at = st["pos"]
+		_offer(zi, at, count, size, per_ha)
+	terrain.edit_mask = can_edit_xz
+	_draw_all()
+
+
+func _offer(zone: int, at: Vector2, count: int, size: Array, per_ha: float) -> void:
 	var cands: Array[int] = []
 	for i in ground.sites.list.size():
 		var s: Dictionary = ground.sites.list[i]
 		if s["kind"] in ["langhuis", "riverfarm", "stolp", "geest_farm", "hallehuis", "cottage"] and _zone(s["pos"]) == zone:
 			cands.append(i)
 	cands.sort_custom(func(a, b): return (ground.sites.list[a]["pos"] as Vector2).distance_to(at) < (ground.sites.list[b]["pos"] as Vector2).distance_to(at))
+	var n := 0
 	for i in cands:
-		if plots.size() >= count:
+		if n >= count:
 			break
 		var s: Dictionary = ground.sites.list[i]
 		var p: Vector2 = s["pos"]
@@ -66,10 +81,13 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld, p_career: Career, ne
 		var hs: Vector3 = RegionModels.SIZES.get(s["kind"], Vector3(8, 3, 16))
 		var centre: Vector2 = p - dir * (half.x - hs.z * 0.5 - 6.0)
 		var ha: float = float(size[0]) * float(size[1]) / 10000.0
-		plots.append({"id": "erf_%d" % i, "site": i, "centre": centre, "dir": dir, "half": half,
+		plots.append({"id": "erf_%d" % i, "site": i, "zone": zone, "centre": centre, "dir": dir, "half": half,
 			"area_ha": ha, "price": roundf(ha * per_ha), "owned": false, "name": _name(s)})
-	terrain.edit_mask = can_edit_xz
-	_draw_all()
+		n += 1
+
+
+func for_sale(pl: Dictionary) -> bool:
+	return zones == null or zones.is_open(pl["zone"])
 
 
 func _zone(p: Vector2) -> int:
@@ -153,6 +171,8 @@ func buy(pl: Dictionary) -> String:
 		return "No land for sale here"
 	if pl["owned"]:
 		return "It's yours already"
+	if not for_sale(pl):
+		return "Not for sale to you yet. " + zones.why_closed(pl["zone"], career.reputation)
 	if career.purse < pl["price"]:
 		return "Not enough money: %s wanted" % GameUI.money(pl["price"])
 	career.purse -= pl["price"]
@@ -170,7 +190,11 @@ func owned_count() -> int:
 
 func _draw_all() -> void:
 	for pl in plots:
-		_draw(pl)
+		if pl["owned"] or for_sale(pl):
+			_draw(pl)
+		elif _outlines.has(pl["id"]):
+			_outlines[pl["id"]].queue_free()
+			_outlines.erase(pl["id"])
 
 
 ## A ribbon on the ground round the plot: ochre for sale, green owned.
@@ -224,28 +248,16 @@ func redraw() -> void:
 
 # -- saving -------------------------------------------------------------------------------
 
-func save() -> void:
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_var({"version": 1, "owned": plots.filter(func(p): return p["owned"]).map(func(p): return p["id"]),
-		"soil": soil, "spent": spent, "edits": terrain.export_edits()})
-	career.save()
+func to_dict() -> Dictionary:
+	return {"owned": plots.filter(func(p): return p["owned"]).map(func(p): return p["id"]),
+		"soil": soil, "spent": spent}
 
 
-func load_saved() -> bool:
-	if not FileAccess.file_exists(save_path):
-		return false
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	var d: Variant = f.get_var()
-	if not d is Dictionary:
-		return false
+func apply_dict(d: Dictionary) -> void:
 	var owned: Array = d.get("owned", [])
 	for pl in plots:
 		pl["owned"] = pl["id"] in owned
 	soil = float(d.get("soil", 0.0))
 	spent = float(d.get("spent", 0.0))
-	terrain.import_edits(d.get("edits", {}))
 	_draw_all()
 	changed.emit()
-	return true

@@ -290,15 +290,32 @@ and the digging (with the career), **F9** loads; the last save is picked
 up on start. The prices are game values sized to the purse, under `works`
 in `data/region_holland.json`.
 
+**Zones and travel** (`RegionZones`, `RegionTravel`). Only the start zone
+is open at first. Each other zone has a contact, someone living in a zone
+you can already reach (a timber merchant in Zijlmonde for Spaarnhem, the
+Wijde's dike-reeve at Ameldorp, a fish buyer at Spaarnhem for the coast,
+and so on; fictional people, in the data). Once your reputation reaches
+the zone's number, find them at their door and press **E**: they
+introduce you, and the zone opens. Its farmyards go up for sale, and its
+barge or cart will take you in. A trekschuit runs on the Trekvaart from
+Zijlmonde to Spaarnhem, a barge along the Binnenzee to Lechtsluis, and
+carts go over the Wijde's ring dike, through the dunes and onto the sand.
+Walk to a stop, **E** to board and pay the fare (a few stuivers), and
+you're set down at the far end. A closed zone can still be walked into;
+nothing there is for sale to you, and the boats and carts won't take you.
+The opened zones save with the land.
+
 Known limits of this step: the buildings are stand-ins (one house shape,
 scaled; one bridge, flat); the towns are rows along canals and streets
-with no plots, squares or harbour; sluice gates don't open and barges
-don't run yet; zones are not locked; and the scene takes about 8 s to
+with no plots, squares or harbour; sluice gates don't open; barges
+and carts wait wherever you call them, with no timetable; and the scene takes about 8 s to
 build (5 s of it the layout, to be cached). `tools/region_shot.gd`
 renders it from given viewpoints. `docs/region/region_3d.jpg` is the
 ground alone; `docs/region/start_zone.jpg` is the start zone built: a
 farmyard for sale, a polder mill, Ameldorp, Zijlmonde from the start, the
-town from the air, and a street in it.
+town from the air, and a street in it; `docs/region/zones_travel.jpg` is
+a contact at his door, the trekschuit's stop (closed to you yet) and the
+cart at Ameldorp.
 
 ## Interface
 
@@ -359,7 +376,8 @@ sluices, willows, Zijlmonde's gates, towers, rampart and houses);
 `tests/region_smoke.gd` loads the region scene, walks, finds the farms
 and mills round the start, buys a farmyard, digs and raises on it and
 pays for it (and can't before buying, or under the house), saves and
-loads, and streams. CI runs all five on every push.
+loads, is refused the trekschuit to closed Spaarnhem, is introduced by
+its contact, rides there and is set down, and streams. CI runs all five on every push.
 
 `tests/screenshot.gd` renders the scene to PNG (needs a display or `xvfb-run`).
 

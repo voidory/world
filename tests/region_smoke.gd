@@ -49,10 +49,13 @@ func _run() -> void:
 	expect(props.loaded_cells() > 2 and props.sail_count() > 0, "farms and mills stand round the start (%d cells, %d mills)" % [props.loaded_cells(), props.sail_count()])
 	# Land: plots for sale near the start; no digging before you own one.
 	var plots: RegionPlots = main.plots
-	plots.save_path = "user://test_region.save"
+	main.save_path = "user://test_region.save"
 	main.career.save_path = "user://test_career.json"
 	main.career.purse = 150.0
-	expect(plots.plots.size() == 6, "six farmyards for sale near the start (%d)" % plots.plots.size())
+	var start_zone: int = main.layout.zone_index("zijlmonde")
+	var here_plots := plots.plots.filter(func(x): return x["zone"] == start_zone)
+	var sale := plots.plots.filter(func(x): return plots.for_sale(x))
+	expect(here_plots.size() == 6 and sale.size() == 6, "six farmyards for sale near the start, %d more in the closed zones" % (plots.plots.size() - 6))
 	var pl: Dictionary = plots.plots[0]
 	var c: Vector2 = pl["centre"] - (pl["dir"] as Vector2) * 20.0
 	var spot := Vector3(c.x, terrain.get_height(c.x, c.y), c.y)
@@ -82,11 +85,57 @@ func _run() -> void:
 	var site: Dictionary = main.ground.sites.list[pl["site"]]
 	var house := Vector3((site["pos"] as Vector2).x, 0, (site["pos"] as Vector2).y)
 	expect(not plots.can_edit_at(house), "but not under the farmhouse")
-	plots.save()
+	main.save_region()
 	var dug_h := terrain.get_height(spot.x, spot.z)
 	pl["owned"] = false
-	plots.load_saved()
+	main.load_region()
 	expect(pl["owned"] and is_equal_approx(terrain.get_height(spot.x, spot.z), dug_h), "the land and the digging save and load")
+	# Zones: Spaarnhem is closed until you're known and introduced.
+	var zones: RegionZones = main.zones
+	var travel: RegionTravel = main.travel
+	var sp: int = main.layout.zone_index("spaarnhem")
+	expect(not zones.is_open(sp) and travel.routes.size() == 5, "Spaarnhem starts closed; five routes run (%d)" % travel.routes.size())
+	var trek: Dictionary = travel.routes.filter(func(x): return x["id"] == "trekvaart")[0]
+	var stop0: Vector3 = trek["stops"][0]["land"]
+	player.teleport(stop0 + Vector3.UP)
+	for i in 5:
+		await physics_frame
+	var st := travel.stop_near(player.global_position)
+	expect(not st.is_empty() and travel.board(st) != "" and not travel.is_riding(),
+		"the trekschuit won't take you to Spaarnhem yet (%s)" % travel.refusal(st))
+	var who := zones.contact_for(sp)
+	var cp: Vector2 = who["pos"]
+	player.teleport(Vector3(cp.x, terrain.get_height(cp.x, cp.y) + 1.0, cp.y))
+	for i in 5:
+		await physics_frame
+	main.career.reputation = 0.0
+	var t1: String = main.interact()
+	expect(not zones.is_open(sp), "%s: not yet (%s)" % [who["name"], t1])
+	main.career.reputation = 12.0
+	var t2: String = main.interact()
+	expect(zones.is_open(sp) and plots.plots.any(func(x): return x["zone"] == sp and plots.for_sale(x)),
+		"with reputation, an introduction: Spaarnhem opens and its farmyards are for sale (%s)" % t2)
+	# Ride the trekschuit.
+	player.teleport(stop0 + Vector3.UP)
+	for i in 5:
+		await physics_frame
+	var purse0: float = main.career.purse
+	var said: String = main.interact()
+	expect(travel.is_riding() and main.career.purse < purse0, "aboard: %s" % said)
+	var t0r := Time.get_ticks_msec()
+	Engine.time_scale = 30.0  # a four-minute ride in seconds
+	while travel.is_riding() and Time.get_ticks_msec() - t0r < 120000:
+		await process_frame
+	Engine.time_scale = 1.0
+	var end_land: Vector3 = trek["stops"][1]["land"]
+	var off := Vector2(player.global_position.x - end_land.x, player.global_position.z - end_land.z).length()
+	expect(not travel.is_riding() and off < 5.0 and main.where(player.global_position)["near"] == "Spaarnhem",
+		"set down at Spaarnhem after %.1f km in %.0f s" % [travel.route_length(trek) / 1000.0, (Time.get_ticks_msec() - t0r) / 1000.0])
+	main.save_region()
+	zones.apply_dict({})
+	main.load_region()
+	expect(zones.is_open(sp), "the opened zone saves and loads")
+	spot = player.global_position
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	# Go 1.5 km east, into the Wijde: the ground there streams in.

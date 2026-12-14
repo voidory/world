@@ -12,6 +12,7 @@ var _plot: Label
 var _tool: Label
 var _msg: Label
 var _msg_time := 0.0
+var _prompt: Label
 
 
 func _ready() -> void:
@@ -41,16 +42,31 @@ func _ready() -> void:
 	_tool = label("", 12, Color(TEXT, 0.6), wv, false, false, 250)
 	var keys := fold_card(col, "Keys", 280, "region_keys")
 	for k in [["WASD", "walk"], ["Shift · Space", "sprint, jump"], ["1 · 2 · 3", "dig, raise, level"],
-			["Click · Wheel", "work, brush size"], ["B", "buy the plot you're on"], ["F5 · F9", "save, load"], ["Esc", "free the mouse"]]:
+			["Click · Wheel", "work, brush size"], ["B", "buy the plot you're on"], ["E", "talk, board"], ["F5 · F9", "save, load"], ["Esc", "free the mouse"]]:
 		var row := HBoxContainer.new()
 		keys.add_child(row)
 		label(k[0], 12, TEXT, row, true).custom_minimum_size = Vector2(104, 0)
 		label(k[1], 12, Color(TEXT, 0.75), row)
-	var mc := card(ui, 0)
-	mc.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	mc.position = Vector2(-160, -90)
-	mc.custom_minimum_size = Vector2(320, 0)
-	_msg = label("", 14, TEXT, mc, true)
+	# Prompt and message, stacked at the bottom middle.
+	var bottom := VBoxContainer.new()
+	bottom.anchor_left = 0.5
+	bottom.anchor_right = 0.5
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.offset_left = -230
+	bottom.offset_right = 230
+	bottom.offset_top = -190
+	bottom.offset_bottom = -36
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.add_theme_constant_override("separation", 8)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bottom)
+	var pc := card(bottom, 460)
+	_prompt = label("", 13, TEXT, pc, false, false, 430)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pc.visible = false
+	var mc := card(bottom, 460)
+	_msg = label("", 14, TEXT, mc, true, false, 430)
 	_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mc.visible = false
 	if world.has_signal("message"):
@@ -69,7 +85,7 @@ func _process(delta: float) -> void:
 		_where.text = w["near"]
 	else:
 		_where.text = ("Near %s" % w["near"]) if w["near"] != "" else "Open country"
-	_detail.text = "%s  ·  %s  ·  %+.1f m" % [w["zone"], w["ground"], w["height"]]
+	_detail.text = "%s%s  ·  %s  ·  %+.1f m" % [w["zone"], "" if w.get("open", true) else " (not open to you)", w["ground"], w["height"]]
 	_msg_time -= delta
 	if _msg_time <= 0.0 and _msg.get_parent().visible:
 		_msg.get_parent().visible = false
@@ -84,5 +100,29 @@ func _process(delta: float) -> void:
 		_plot.text = "Your land: %s, %.1f ha" % [pl["name"], pl["area_ha"]]
 	else:
 		_plot.text = "For sale: %s, %.1f ha, %s  ·  B to buy" % [pl["name"], pl["area_ha"], money(pl["price"])]
+	_prompt.text = _prompt_text()
+	_prompt.get_parent().visible = _prompt.text != ""
 	var tools: ToolController = world.get("tools")
 	_tool.text = "%s, brush %.1f m  ·  soil heap %.0f m³  ·  works so far %s" % [tools.mode_name(), tools.brush_radius, plots.soil, money(plots.spent)]
+
+
+## What E would do here: a contact to talk to, a barge or cart to take, or
+## where the one you're on is going.
+func _prompt_text() -> String:
+	var travel: RegionTravel = world.get("travel")
+	var zones: RegionZones = world.get("zones")
+	if travel == null or zones == null:
+		return ""
+	if travel.is_riding():
+		var r := travel.riding
+		var dest: Dictionary = r["stops"][1 if int(r["dir"]) > 0 else 0]
+		return "%s to %s  ·  %.1f km to go" % [r["name"], dest["name"], travel.to_go() / 1000.0]
+	var c := zones.contact_near(player.global_position)
+	if not c.is_empty():
+		return "%s, %s  ·  E to talk" % [c["name"], c["who"]]
+	var st := travel.stop_near(player.global_position)
+	if not st.is_empty():
+		var why := travel.refusal(st)
+		var head := "%s to %s, %d stuivers" % [st["route"]["name"], st["other"]["name"], st["route"]["fare"]]
+		return head + ("  ·  E to board" if why == "" else "\n" + why)
+	return ""

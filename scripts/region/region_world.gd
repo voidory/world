@@ -8,6 +8,7 @@ extends Node3D
 @onready var far: RegionFar = $Far
 @onready var props: RegionProps = $Props
 @onready var plots: RegionPlots = $Plots
+@onready var travel: RegionTravel = $Travel
 @onready var tools: ToolController = $Tools
 
 ## The career, for its purse (saved with it).
@@ -19,6 +20,10 @@ signal message(text: String)
 
 var layout: RegionLayout
 var ground: RegionGround
+var zones: RegionZones
+## The region's save: owned land, the soil heap, the digging, the zones
+## opened (the purse is saved with the career).
+var save_path := "user://region.save"
 
 
 ## Milliseconds spent on each part of building the scene, for the smoke run.
@@ -54,9 +59,13 @@ func _ready() -> void:
 	timings["props"] = Time.get_ticks_msec() - t
 	career = Career.load_saved()
 	Career.current = career
-	plots.setup(ground, terrain, career, spawn)
+	zones = RegionZones.new(layout, ground.sites)
+	plots.setup(ground, terrain, career, spawn, zones)
+	travel.setup(ground, zones, career, player)
+	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
+	_place_contacts()
 	if autoload:
-		plots.load_saved()
+		load_region()
 	tools.ledger = plots
 	tools.message.connect(func(t2: String): message.emit(t2))
 	spawn.y = terrain.get_height(spawn.x, spawn.z) + 1.0
@@ -71,11 +80,63 @@ func _unhandled_input(event: InputEvent) -> void:
 		var pl := plots.plot_at(player.global_position)
 		var why := plots.buy(pl)
 		message.emit(why if why != "" else "Bought: %s, %.1f ha" % [pl["name"], pl["area_ha"]])
+	elif event.is_action_pressed("interact"):
+		message.emit(interact())
 	elif event.is_action_pressed("save_game"):
-		plots.save()
+		save_region()
 		message.emit("Saved")
 	elif event.is_action_pressed("load_game"):
-		message.emit("Loaded" if plots.load_saved() else "No save yet")
+		message.emit("Loaded" if load_region() else "No save yet")
+
+
+## E: talk to the contact at hand, or board the barge or cart at the stop.
+func interact() -> String:
+	if travel.is_riding():
+		return "Sit back: you're under way"
+	var c := zones.contact_near(player.global_position)
+	if not c.is_empty():
+		var res := zones.talk(c, career.reputation)
+		if res["opened"]:
+			plots.redraw()
+		return res["text"]
+	var st := travel.stop_near(player.global_position)
+	if not st.is_empty():
+		var why := travel.board(st)
+		return why if why != "" else "Aboard the %s for %s (%d stuivers)" % [String(st["route"]["name"]).to_lower(), st["other"]["name"], st["route"]["fare"]]
+	return "Nobody to talk to here, and no stop"
+
+
+## The contacts, standing at their doors.
+func _place_contacts() -> void:
+	for c in zones.contacts:
+		var p: Vector2 = c["pos"]
+		var mi := MeshInstance3D.new()
+		mi.name = "Contact_" + String(c["id"])
+		mi.mesh = RegionModels.mesh("person")
+		mi.material_override = RegionModels.material()
+		var d: Vector2 = c["dir"]
+		mi.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y), Vector3.UP), Vector3(p.x, ground.sample(p.x, p.y).x, p.y))
+		add_child(mi)
+
+
+func save_region() -> void:
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var({"version": 2, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits()})
+	career.save()
+
+
+func load_region() -> bool:
+	if not FileAccess.file_exists(save_path):
+		return false
+	var d: Variant = FileAccess.open(save_path, FileAccess.READ).get_var()
+	if not d is Dictionary:
+		return false
+	zones.apply_dict(d.get("zones", {}))
+	terrain.import_edits(d.get("edits", {}))
+	plots.apply_dict(d.get("plots", {}))
+	return true
 
 
 ## On the Amel's east dike, about a kilometre south of Zijlmonde.
@@ -120,4 +181,4 @@ func where(p: Vector3) -> Dictionary:
 			if v.distance_to(q) < best:
 				best = v.distance_to(q)
 				near = s["name"]
-	return {"zone": zone_name, "near": near, "in": inside, "ground": terrain.ground_name(terrain.biome_at(p.x, p.z)), "height": terrain.get_height(p.x, p.z)}
+	return {"zone": zone_name, "open": zones == null or zones.is_open(zi), "near": near, "in": inside, "ground": terrain.ground_name(terrain.biome_at(p.x, p.z)), "height": terrain.get_height(p.x, p.z)}

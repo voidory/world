@@ -248,6 +248,48 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	r.check(top > town.x + 3.0, "a rampart round Zijlmonde (%.1f m over the town)" % (top - town.x))
 	var houses: Array = by["house"].filter(func(x): return x.get("town", "") == "zijlmonde")
 	r.check(houses.size() > 1000, "Zijlmonde built up with houses (%d)" % houses.size())
+	_zones_and_routes(L, g)
+
+
+func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
+	print("region zones and routes")
+	var z := RegionZones.new(L, g.sites)
+	r.check(z.open_count() == 1 and z.is_open(L.zone_index("zijlmonde")), "only the start zone is open at first")
+	r.check(z.contacts.size() == 5, "a contact for each zone but the start and the sketched south (%d)" % z.contacts.size())
+	# Each contact lives somewhere you can reach before the zone they open.
+	var reach_ok := true
+	for c in z.contacts:
+		var home := z.zone_at(c["pos"])
+		if int(L.zones[home]["order"]) >= int(L.zones[c["zone"]]["order"]):
+			reach_ok = false
+			print("    ", c["name"], " lives in ", L.zones[home]["id"], " but opens ", c["id"])
+	r.check(reach_ok, "every contact lives in a zone opened before theirs")
+	var c0 := z.contact_for(L.zone_index("spaarnhem"))
+	r.check(not z.talk(c0, 3.0)["opened"] and z.talk(c0, 10.0)["opened"] and z.is_open(L.zone_index("spaarnhem")),
+		"a contact introduces you once your reputation is enough")
+	var south := L.zone_index("south")
+	r.check(z.why_closed(south, 99.0).contains("not built"), "the sketched south stays closed")
+	# Routes: barges on water all the way, carts on dry land, each from
+	# its place to the next zone's.
+	var t := RegionTravel.new()
+	t.setup(g, z, Career.new(), null)
+	r.check(t.routes.size() == 5, "five barge and cart routes (%d)" % t.routes.size())
+	for rt in t.routes:
+		var path: PackedVector3Array = rt["path"]
+		var wet := 0
+		for i in range(0, path.size(), 10):
+			var q := g.sample(path[i].x, path[i].z)
+			if q.y != WorldData.NO_WATER and q.y > q.x:
+				wet += 1
+		var n := ceili(path.size() / 10.0)
+		var ok: bool = (wet >= n * 0.9) if rt["kind"] == "barge" else (wet <= n * 0.1)
+		var s0: Dictionary = rt["stops"][0]
+		var s1: Dictionary = rt["stops"][1]
+		var ends_ok: bool = (Vector2(s0["land"].x, s0["land"].z).distance_to(L.settlement(rt["from"])["pos"]) < 1200.0
+			and Vector2(s1["land"].x, s1["land"].z).distance_to(L.settlement(rt["to"])["pos"]) < 1200.0)
+		r.check(ok and ends_ok, "%s: %.1f km, %s, %s to %s" % [rt["name"], t.route_length(rt) / 1000.0,
+			"on the water" if rt["kind"] == "barge" else "on land", s0["name"], s1["name"]])
+	t.free()
 
 
 func _water(L: RegionLayout, id: String) -> Dictionary:

@@ -154,7 +154,13 @@
       "order": 1,
       "reputation": 10,
       "landscape": "The great lake, peat round it, the old dune ridges and Spaarnhem.",
-      "reached_by": "trekvaart"
+      "reached_by": "trekvaart",
+      "contact": {
+        "name": "Jacob Hendricksz",
+        "who": "a timber merchant with yards at Zijlmonde and at Spaarnhem",
+        "at": "zijlmonde"
+      },
+      "plots_near": "spaarnhem"
     },
     {
       "id": "wijde",
@@ -162,7 +168,13 @@
       "order": 2,
       "reputation": 15,
       "landscape": "A drained lake: a ring dike and canal, mills, a ruled grid of plots and stolp farms.",
-      "reached_by": "road over the ring dike"
+      "reached_by": "road over the ring dike",
+      "contact": {
+        "name": "Cornelis Jansz Boon",
+        "who": "dike-reeve of the Wijde polder",
+        "at": "ameldorp"
+      },
+      "plots_near": "wijdemeer"
     },
     {
       "id": "coast",
@@ -170,7 +182,13 @@
       "order": 3,
       "reputation": 15,
       "landscape": "Beach, high dunes, dune valleys, a fishing village.",
-      "reached_by": "road from Spaarnhem through the dunes"
+      "reached_by": "road from Spaarnhem through the dunes",
+      "contact": {
+        "name": "Aeltje Pieters",
+        "who": "a fish buyer at the Spaarnhem market",
+        "at": "spaarnhem"
+      },
+      "plots_near": "duinmonde"
     },
     {
       "id": "lecht",
@@ -178,7 +196,13 @@
       "order": 4,
       "reputation": 20,
       "landscape": "A winding river with dikes, orchards, country houses and their gardens.",
-      "reached_by": "barge along the Binnenzee dike to Lechtsluis"
+      "reached_by": "barge along the Binnenzee dike to Lechtsluis",
+      "contact": {
+        "name": "Margaretha van Velsen",
+        "who": "a Zijlmonde regent's widow with a country house on the Lecht",
+        "at": "zijlmonde"
+      },
+      "plots_near": "lechtsluis"
     },
     {
       "id": "sand",
@@ -186,7 +210,13 @@
       "order": 5,
       "reputation": 25,
       "landscape": "Higher sandy ground: heath, woods, village greens, open fields on the es.",
-      "reached_by": "cart track from the Lecht"
+      "reached_by": "cart track from the Lecht",
+      "contact": {
+        "name": "Gerrit Willemsz",
+        "who": "the innkeeper at Lechtsluis, from a heath farming family",
+        "at": "lechtsluis"
+      },
+      "plots_near": "brinkhoven"
     },
     {
       "id": "south",
@@ -284,5 +314,49 @@
     "price_per_ha": 250,
     "labour_per_m3": 0.1,
     "soil_per_m3": 0.15
-  }
+  },
+  "zones_note": "Each zone but the start opens when your reputation reaches its number and you have met its contact, someone in a zone already open who introduces you there. The contacts are fictional. Locked zones can be walked into; nothing there is for sale to you, and the barges and carts won't take you in.",
+  "routes": [
+    {
+      "id": "trekvaart",
+      "kind": "barge",
+      "name": "Trekschuit on the Trekvaart",
+      "from": "zijlmonde",
+      "to": "spaarnhem",
+      "fare_stuivers": 6
+    },
+    {
+      "id": "binnenzee",
+      "kind": "barge",
+      "name": "Barge along the Binnenzee",
+      "from": "zijlmonde",
+      "to": "lechtsluis",
+      "fare_stuivers": 8
+    },
+    {
+      "id": "wijde",
+      "kind": "cart",
+      "name": "Cart over the ring dike",
+      "from": "ameldorp",
+      "to": "wijdemeer",
+      "fare_stuivers": 3
+    },
+    {
+      "id": "dunes",
+      "kind": "cart",
+      "name": "Cart through the dunes",
+      "from": "spaarnhem",
+      "to": "duinmonde",
+      "fare_stuivers": 4
+    },
+    {
+      "id": "sand",
+      "kind": "cart",
+      "name": "Cart onto the sand",
+      "from": "lechtsluis",
+      "to": "brinkhoven",
+      "fare_stuivers": 4
+    }
+  ],
+  "routes_note": "Fares in stuivers (20 to the guilder), game values in proportion to the purse. Vehicles go faster with you aboard than at a real trekschuit's walking pace (about 7 km/h), so a ride takes minutes, not an hour."
 }
