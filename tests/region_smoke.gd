@@ -151,6 +151,26 @@ func _run() -> void:
 					break
 			if not passed:
 				break
+		# The drawbridge won't lift with someone on it; it does once they're off.
+		var me: Node3D = main.props.focus
+		var keep_at := me.global_position
+		main.props.set_lock(lk0, {"a": 0.0, "b": 0.0, "deck": 0.0})
+		var rig: Transform3D = lk0["rigid"]
+		player.teleport(rig * Vector3(0.0, 1.0, 0.0))
+		for i in 10:
+			await physics_frame
+		main.props.work_lock(lk0, {"deck": 1.0})
+		var t_deck := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t_deck < 1500:
+			await process_frame
+		var held: float = lk0["now"]["deck"]
+		player.teleport(keep_at + Vector3.UP)
+		t_deck = Time.get_ticks_msec()
+		while float(lk0["now"]["deck"]) < 1.0 and Time.get_ticks_msec() - t_deck < 6000:
+			await process_frame
+		expect(held == 0.0 and float(lk0["now"]["deck"]) == 1.0,
+			"the drawbridge waits while you stand on it (%.2f), and lifts once you're off" % held)
+		main.props.set_lock(lk0, {"a": 0.0, "b": 0.0, "deck": 0.0})
 		# While another barge works the lock, it waits short of the gates.
 		lk0["by"] = "other"
 		bz["s"] = float(L0["s"]) - (float(lk0["gate"]) + 60.0)

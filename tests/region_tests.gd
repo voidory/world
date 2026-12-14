@@ -259,6 +259,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	var wet_lock := 0
 	var wide := 0
 	var blocked := 0
+	var cliff := 0.0
 	for sl0: Dictionary in by["sluice"]:
 		var lw0: float = (sl0["scale"] as Vector3).x * 0.5
 		var sp0: Vector2 = sl0["pos"]
@@ -273,6 +274,21 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 			var h1: Vector3 = at.call(e1.x, e1.y)
 			if h1.y == WorldData.NO_WATER or h1.y <= h1.x:
 				blocked += 1
+		# Beside a dike's lock its slopes go down into the water, no cliffs.
+		if sl0.has("road"):
+			var rd1: Vector2 = sl0["road"]
+			var cd1: Vector2 = sl0["dir"]
+			for off1 in [lw0 + 3.0, lw0 + 8.0]:
+				var reach1: float = off1 / maxf(absf(rd1.cross(cd1)), 0.2)
+				var prev1 := NAN
+				for k1 in range(-20, 21):
+					var q1: Vector2 = sp0 + rd1 * reach1 + cd1 * k1
+					var h2: float = (at.call(q1.x, q1.y) as Vector3).x
+					if not is_nan(prev1):
+						if absf(h2 - prev1) > 1.5:
+							print("CLIFF ", sp0, " off ", off1, " k ", k1, " ", prev1, " -> ", h2, " ground ", (at.call(q1.x, q1.y) as Vector3).z, " QUAY=", RegionGround.QUAY)
+						cliff = maxf(cliff, absf(h2 - prev1))
+					prev1 = h2
 		if lw0 < 3.99:
 			continue
 		wide += 1
@@ -290,6 +306,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 			dammed += 1
 	var holds: Array = (by["sluice"] as Array).filter(func(x): return x.has("levels") and x["levels"][0] != x["levels"][1])
 	r.check(blocked == 0, "every lock opens onto water at both ends (%d ends blocked)" % blocked)
+	r.check(cliff < 1.5, "beside a dike's lock the dike slopes into the water (steepest %.1f m in 1 m)" % cliff)
 	r.check(wet_lock == by["sluice"].size() and dammed == wide and holds.size() >= 1,
 		"each sluice's lock is wet through (%d of %d), the wide ones dammed beside it (%d of %d); %d hold a difference of level" % [wet_lock, by["sluice"].size(), dammed, wide, holds.size()])
 	r.check(by.get("willow", []).size() > 1000, "pollard willows round the farms (%d)" % by["willow"].size())

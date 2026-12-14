@@ -385,9 +385,21 @@ func _work_locks(dt: float) -> void:
 		var now: Dictionary = lk["now"]
 		var want: Dictionary = lk["want"]
 		for k in ["a", "b", "deck"]:
+			# The drawbridge doesn't lift with someone on it: it waits.
+			if k == "deck" and float(now[k]) < 0.001 and float(want[k]) > 0.0 and on_deck(lk, focus):
+				continue
 			now[k] = move_toward(now[k], want[k], dt / LOCK_TIME)
 		now["level"] = move_toward(now["level"], want["level"], dt * LOCK_FILL)
 		_pose_lock(lk)
+
+
+## Whether a body stands on a sluice's drawbridge (down).
+func on_deck(lk: Dictionary, who: Node3D) -> bool:
+	if who == null or not who.is_inside_tree():
+		return false
+	var sc: Vector3 = lk["sc"]
+	var q: Vector3 = (lk["rigid"] as Transform3D).affine_inverse() * who.global_position
+	return absf(q.x) < 0.5 * sc.x + 0.5 and absf(q.z) < 0.5 * DECK_W + 0.3 and q.y > -0.5 and q.y < 2.5
 
 
 ## Sets a sluice at once (the lookdev, tests).

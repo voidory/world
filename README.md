@@ -382,7 +382,7 @@ values.
 
 Known limits of this step: only the Binnenzee barge passes a lock (the buildings, trees, bridges and sluices are now from the Blender kit, `tools/region_kit`,
 see `lookdev/README.md`; stand-ins past 600 m); the towns are rows along canals and streets
-with no plots, squares or harbour; sluice gates don't open; barges
+with no plots, squares or harbour; barges
 and carts wait wherever you call them, with no timetable; the trees are one model per kind, and woods have no
 undergrowth or edges; pieces can't be moved, only taken up; grass
 tufts grow through beds and paths; a village client's ground runs up to

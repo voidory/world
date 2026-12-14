@@ -296,3 +296,24 @@ sea's level.
 Tests: every lock opens onto water at both ends; beside each lock the
 dike (along its own line, at a slant) is dry; the smoke run has a barge
 wait for another's lock.
+
+### Fixes: dike slopes at locks, the drawbridge, the slanted crossing
+
+- Beside a dike's lock the dike stood in the channel as a sheer cliff
+  (2.2 m to -2.2 m within 2 m): the dike only held back the channel's
+  cut along its crest, its slopes were cut down to the channel's bed.
+  Now the dike's own segments near the lock dam the channel slopes and
+  all (`RegionGround.F_DAM`), outside the lock's cut. Checked: beside
+  every dike lock no drop steeper than 1.5 m in 1 m (now 0.7).
+- The drawbridge waits to lift while someone stands on it
+  (`RegionProps.on_deck`); the barge waits with it.
+- Where the dike crosses a lock at a slant (the sea sluice east of
+  Zijlmonde) the road's line ran out over the chamber past the deck;
+  the ground off each end of the deck is now flat at the crest, so the
+  way over is square to the drawbridge.
+
+`kit_dike_locks.jpg`: the Binnenzee lock from above, the dike sloping into the water and the road square onto the deck; the sea sluice through the dike.
+
+Checked and not a bug: Zijlmonde's moat bridge and its gate are on one
+line (0.6 m off), the gate turned 8°; it only looked askew from the
+camera's angle.

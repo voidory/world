@@ -32,7 +32,7 @@ const DITCH_DROP := 0.45
 ## Where digging reaches ground water (see water_table).
 const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -498,7 +498,32 @@ func _crossings() -> void:
 			# Through a dike at a slant the lock is longer: as long as the
 			# dike is wide, measured along the channel, at its walls.
 			foot = (foot + lw * absf(rd.dot(cd))) / sn
-			_add(p - cd * foot, p + cd * foot, F_BRIDGE, lw - 0.5, 0.0, 0.0, 0.0, 1.0, lw + foot + 2.0)
+			_add(p - cd * foot, p + cd * foot, F_BRIDGE, lw + 0.3, 0.0, 0.0, 0.0, 1.0, lw + foot + 2.0)
+			# The dike, slopes and all, across the channel either side of it:
+			# its own segments near the lock, as they bend.
+			var dam_r := (_hw[c] + _bank[c] + 6.0) / sn
+			var reach_d := _hw[r] + _slope[r] * (crest - land + 4.0)
+			var near_dike := {}
+			var b0 := Vector2i(floori((p.x - dam_r) / BUCKET), floori((p.y - dam_r) / BUCKET))
+			var b1 := Vector2i(floori((p.x + dam_r) / BUCKET), floori((p.y + dam_r) / BUCKET))
+			for by in range(b0.y, b1.y + 1):
+				for bx in range(b0.x, b1.x + 1):
+					for sg: int in _buckets.get(Vector2i(bx, by), []):
+						if _kind[sg] != F_DIKE or near_dike.has(sg):
+							continue
+						var sa := Vector2(_ax[sg], _ay[sg])
+						var sb := Vector2(_bx[sg], _by[sg])
+						if Geometry2D.get_closest_point_to_segment(p, sa, sb).distance_to(p) < dam_r:
+							near_dike[sg] = true
+			for sg: int in near_dike:
+				_add(Vector2(_ax[sg], _ay[sg]), Vector2(_bx[sg], _by[sg]), F_DAM, _hw[sg], _level[sg], 0.0, 0.0, _slope[sg], reach_d)
+			# The drawbridge lies square across the lock: flat ground at the
+			# crest off each end of it, so the way over is square to it
+			# where the dike crosses at a slant.
+			var across := Vector2(-cd.y, cd.x)
+			for sgn in [-1.0, 1.0]:
+				var e0: Vector2 = p + across * sgn * (lw + 0.3)
+				_add(e0, e0 + across * sgn * 8.0, F_DAM, 2.8, crest, 0.0, 0.0, _slope[r], 2.8 + _slope[r] * (crest - land + 4.0))
 			var sl := sites.add("sluice", p, cd)
 			sl["y"] = crest
 			sl["scale"] = Vector3(lw * 2.0, 1.0, foot * 2.0 / 6.4)
@@ -639,6 +664,9 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 	var pool := PackedFloat32Array()
 	pool.resize(count)
 	pool.fill(INF)
+	var dam := PackedFloat32Array()
+	dam.resize(count)
+	dam.fill(-INF)
 	var road_g := PackedByteArray()  # 0 none, else the ground kind
 	road_g.resize(count)
 	var on_road := PackedByteArray()
@@ -681,7 +709,7 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 				if seen.has(s):
 					continue
 				seen[s] = true
-				_apply_segment(s, x0, z0, n, ref, big, bank, dmin, raise, carve_big, carve_small, road_g, on_road, quay, water, pool)
+				_apply_segment(s, x0, z0, n, ref, big, bank, dmin, raise, carve_big, carve_small, road_g, on_road, quay, water, pool, dam)
 
 	# Combine: ditches down, then river banks up over them (ditches stop at
 	# the bank), roads and dikes up, channels down (small channels not under
@@ -695,6 +723,10 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 		e = minf(e, carve_big[k])
 		if on_road[k] != 1:  # no road, or a bridge over the channel
 			e = minf(e, carve_small[k])
+		# A dike across a channel beside a sluice: its slopes stand in the
+		# water (not cut sheer by the channel), outside the lock's cut.
+		if on_road[k] & 2 == 0:
+			e = maxf(e, dam[k])
 		heights[k] = e
 		if pool[k] != INF and water[k] != WorldData.NO_WATER:
 			water[k] = pool[k]
@@ -718,7 +750,7 @@ func fill(x0: int, z0: int, n: int, heights: PackedFloat32Array, ground: PackedB
 func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, big: PackedFloat32Array,
 		bank: PackedFloat32Array, dmin: PackedFloat32Array, raise: PackedFloat32Array,
 		carve_big: PackedFloat32Array, carve_small: PackedFloat32Array, road_g: PackedByteArray,
-		on_road: PackedByteArray, quay: PackedByteArray, water: PackedFloat32Array, pool: PackedFloat32Array) -> void:
+		on_road: PackedByteArray, quay: PackedByteArray, water: PackedFloat32Array, pool: PackedFloat32Array, dam: PackedFloat32Array) -> void:
 	var cs := TerrainWorld.CELL_SIZE
 	var ax := _ax[s]
 	var ay := _ay[s]
@@ -799,6 +831,8 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 				F_BRIDGE:
 					if d < hw:
 						on_road[k] |= 2
+				F_DAM:
+					dam[k] = maxf(dam[k], level - maxf(0.0, d - hw) / slope)
 				F_POOL:
 					# A lock's chamber (level NO_WATER: the game draws its
 					# water, at whatever level it's at) or the channel beyond

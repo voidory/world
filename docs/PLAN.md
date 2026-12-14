@@ -123,7 +123,7 @@ Next, in the order proposed:
    the merchant's judge ignores the furniture; undo covers the building
    works only; fixture proportions are estimated from paintings, not
    measured.
-   **Phase 3 (done on branch `spec-house`, not merged)**: (a) the taste
+   **Phase 3 (done, merged)**: (a) the taste
    timeline, fictional towns and districts, judges reading taste by
    district and year; (b) the market (listings, buyers, offers, credit)
    and the career state; (c) the town board; (d) spec houses in the
