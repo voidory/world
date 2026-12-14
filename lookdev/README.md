@@ -60,3 +60,31 @@ shots, sources, review log and known weaknesses.
 sky atmosphere, volumetric fog and candles. It was written without access to
 Unreal and is untested; see the instructions at the top of the script.
 Materials there are flat colours: swap in Megascans to see Unreal at its best.
+
+## Outdoors: the region's look
+
+The region was still in the `flat` look. `lookdev/outdoor.gd` renders the real
+region in each of three candidate looks (`RegionLook.STYLES`, set with the
+`LOOK` environment variable) from three views: a long-house farm across its
+ditch, the polder from higher up, and the street in Ameldorp.
+
+```bash
+LOOK=toy godot --path . --rendering-method forward_plus -s lookdev/outdoor.gd -- <out_prefix>
+```
+
+| Look | What it is |
+| --- | --- |
+| `flat` | The look so far: plain colours, Lambert light, a plain gradient sky |
+| `toy` | The interiors' toy look taken outdoors: cel-banded light with a cool fill in the shade, a small hard highlight and rim, AgX, clean saturated colour, puffy cumulus, blue water |
+| `painterly` | After the Dutch landscape painters: a low warm sun, light wrapped round forms and soft shadow edges, olive and umber greens, a big cloudy sky, dark peat water, more aerial haze |
+
+`outdoor_looks.jpg` is the sheet (rows flat, toy, painterly). All three share
+what isn't a matter of style: the parcels' own states (grazed, long hay, mown
+in swathes, wet), reeds along the water's edge, small ground-coloured grass
+tufts that fade out by 45 m, and the first building from the region's Blender
+kit (`tools/region_kit`, the long house), whose brick, thatch and boards the
+models shader draws in world space. The village houses are still stand-ins.
+The shaders (`assets/shaders/ground`, `water`, `models`, `sky`, and the shared
+`look_light` include) branch on the global `look_style`, so one set of shaders
+serves all three. Rendered on a software renderer (lavapipe): SSIL, SSR and
+shadows may differ on a GPU.

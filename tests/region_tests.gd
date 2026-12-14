@@ -260,6 +260,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	r.check(houses.size() > 1000, "Zijlmonde built up with houses (%d)" % houses.size())
 	_zones_and_routes(L, g)
 	_gardens(L, g)
+	_kit()
 
 
 func _zones_and_routes(L: RegionLayout, g: RegionGround) -> void:
@@ -379,3 +380,28 @@ func _gardens(L: RegionLayout, g: RegionGround) -> void:
 		"broderie reads as for princes in 1663 (%+.2f) and the latest thing by 1685 (%+.2f); the farmer doesn't care" % [float(early.get("effect", 0)), float(late.get("effect", 0))])
 	garden.free()
 	work.free()
+
+
+## The region's Blender kit (tools/region_kit): the long house is used in
+## place of its stand-in, fits the stand-in's footprint, faces the same way,
+## and carries its colours (sRGB) and surface kinds in the vertex colours.
+func _kit() -> void:
+	print("region kit")
+	var m := RegionModels.mesh("langhuis")
+	var box := m.get_aabb()
+	var size: Vector3 = RegionModels.SIZES["langhuis"]
+	var cols: PackedColorArray = m.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var kinds := {}
+	for c in cols:
+		kinds[snappedf(c.a, 0.25)] = true
+	r.check(FileAccess.file_exists(RegionModels.KIT_DIR + "langhuis.glb") and absf(box.size.x - size.x) < 2.0 and absf(box.size.z - size.z) < 1.5
+		and box.position.y > -0.01 and kinds.size() == 4,
+		"the long house comes from the kit, %.1f x %.1f m, with brick, thatch, boards and plain surfaces" % [box.size.x, box.size.z])
+	# The door end (the brick front, with its step) is towards -Z, as the
+	# stand-in's.
+	var front_z := INF
+	var verts: PackedVector3Array = m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		if snappedf(cols[i].a, 0.25) == 0.75 and verts[i].y > 1.0:
+			front_z = minf(front_z, verts[i].z)
+	r.check(front_z < -size.z * 0.45, "its brick front faces -Z, like the stand-in's (%.1f)" % front_z)

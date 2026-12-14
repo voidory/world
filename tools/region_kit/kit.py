@@ -1,0 +1,201 @@
+"""Shared helpers for the region's buildings, built in Blender from code.
+
+    blender -b -P tools/region_kit/build.py -- [name ...]
+
+Conventions (as tools/props): metres; Blender Z-up, turned Y-up on export;
+the front faces Blender +Y (Godot -Z); origin on the ground at the centre of
+the footprint, matching RegionModels.SIZES.
+
+Unlike the furniture, the region's models carry no materials: each part's
+colour (sRGB) goes into the vertex colour, and its alpha names the surface
+for the models shader (assets/shaders/models.gdshader), which draws the
+detail in world space: 1 plain, 0.75 brick courses, 0.5 thatch, 0.25 boards.
+"""
+
+import math
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+PLAIN, BRICK, THATCH, BOARDS = 1.0, 0.75, 0.5, 0.25
+
+# name: (sRGB colour, surface)
+SURFACES = {
+    "brick": ((0.6, 0.29, 0.21), BRICK),
+    "brick_dark": ((0.42, 0.22, 0.17), BRICK),
+    "thatch": ((0.6, 0.5, 0.31), THATCH),
+    "ridge": ((0.36, 0.31, 0.25), PLAIN),
+    "tar": ((0.17, 0.17, 0.16), BOARDS),
+    "green": ((0.18, 0.33, 0.25), BOARDS),
+    "green_plain": ((0.18, 0.33, 0.25), PLAIN),
+    "frame": ((0.9, 0.87, 0.78), PLAIN),
+    "glass": ((0.1, 0.13, 0.16), PLAIN),
+    "stone": ((0.74, 0.71, 0.64), PLAIN),
+    "iron": ((0.14, 0.14, 0.15), PLAIN),
+    "wood": ((0.45, 0.33, 0.22), BOARDS),
+}
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+class Model:
+    """Collects parts, each with a surface name, and exports them joined."""
+
+    def __init__(self, name):
+        self.name = name
+        self.parts = []
+
+    def _ob(self, bm, surface, smooth=False):
+        me = bpy.data.meshes.new(f"{self.name}_{len(self.parts)}")
+        bm.normal_update()
+        bm.to_mesh(me)
+        bm.free()
+        for p in me.polygons:
+            p.use_smooth = smooth
+        ob = bpy.data.objects.new(me.name, me)
+        ob["surface"] = surface
+        bpy.context.scene.collection.objects.link(ob)
+        self.parts.append(ob)
+        return ob
+
+    def box(self, a, b, surface, bevel=0.03, segments=1):
+        a, b = Vector(a), Vector(b)
+        size = b - a
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+        bmesh.ops.translate(bm, vec=(a + b) * 0.5, verts=bm.verts)
+        r = min(bevel, min(size) * 0.45)
+        if r > 0.002:
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=r, segments=segments,
+                            profile=0.5, affect="EDGES", clamp_overlap=True)
+        return self._ob(bm, surface)
+
+    def mesh(self, verts, faces, surface, smooth=False):
+        bm = bmesh.new()
+        bv = [bm.verts.new(v) for v in verts]
+        for f in faces:
+            try:
+                bm.faces.new([bv[i] for i in f])
+            except ValueError:
+                pass
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        return self._ob(bm, surface, smooth)
+
+    def prism(self, poly, y0, y1, surface, bevel=0.02):
+        """A polygon in the XZ plane (a gable, say) extruded from y0 to y1."""
+        n = len(poly)
+        verts = [(x, y0, z) for x, z in poly] + [(x, y1, z) for x, z in poly]
+        faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+        faces += [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+        ob = self.mesh(verts, faces, surface)
+        if bevel > 0:
+            self.bevel(ob, bevel, 1)
+        return ob
+
+    def beam(self, a, b, w, h, surface, up=(0, 0, 1)):
+        """A rectangular beam from a to b, w wide and h deep (h along up)."""
+        a, b = Vector(a), Vector(b)
+        d = (b - a).normalized()
+        u = Vector(up)
+        s = d.cross(u).normalized() * (w * 0.5)
+        u = s.cross(d).normalized() * (h * 0.5)
+        c = [a - s - u, a + s - u, a + s + u, a - s + u]
+        c += [p + (b - a) for p in c]
+        faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+        return self.mesh([tuple(p) for p in c], faces, surface)
+
+    @staticmethod
+    def solidify(ob, thickness, offset=-1.0):
+        m = ob.modifiers.new("solid", "SOLIDIFY")
+        m.thickness = thickness
+        m.offset = offset
+        m.use_even_offset = True
+        _apply(ob, m)
+
+    @staticmethod
+    def bevel(ob, width, segments=2):
+        m = ob.modifiers.new("bevel", "BEVEL")
+        m.width = width
+        m.segments = segments
+        m.limit_method = "ANGLE"
+        m.angle_limit = math.radians(30)
+        m.harden_normals = False
+        _apply(ob, m)
+
+    def window(self, x, y, z0, w, h, face=1, shutters=True, cross=True):
+        """A cross window in a wall facing +Y (face=1) or -Y (face=-1) at
+        y: a white frame proud of the wall, dark panes, the cross; green
+        shutters open flat either side."""
+        f = face
+        t = 0.06
+        self.box((x - w / 2, y, z0), (x + w / 2, y + f * t, z0 + h), "glass", 0.0) if f > 0 else \
+            self.box((x - w / 2, y + f * t, z0), (x + w / 2, y, z0 + h), "glass", 0.0)
+        y0, y1 = sorted((y, y + f * (t + 0.05)))
+        fw = 0.09
+        for a, b in [((x - w / 2 - fw, z0 - fw), (x + w / 2 + fw, z0)), ((x - w / 2 - fw, z0 + h), (x + w / 2 + fw, z0 + h + fw)),
+                     ((x - w / 2 - fw, z0), (x - w / 2, z0 + h)), ((x + w / 2, z0), (x + w / 2 + fw, z0 + h))]:
+            self.box((a[0], y0, a[1]), (b[0], y1, b[1]), "frame", 0.01)
+        if cross:
+            self.box((x - 0.04, y0, z0), (x + 0.04, y1, z0 + h), "frame", 0.0)
+            zt = z0 + h * 0.62
+            self.box((x - w / 2, y0, zt - 0.04), (x + w / 2, y1, zt + 0.04), "frame", 0.0)
+        if shutters:
+            sy0, sy1 = sorted((y, y + f * 0.05))
+            for s in (-1, 1):
+                xa = x + s * (w / 2 + fw)
+                self.box((min(xa, xa + s * w / 2), sy0, z0), (max(xa, xa + s * w / 2), sy1, z0 + h * 0.6), "green", 0.01)
+
+    def side_window(self, x, y, z0, w, h, face=1):
+        """The same in a wall facing +X (face=1) or -X: built facing +Y,
+        then turned."""
+        start = len(self.parts)
+        self.window(0.0, 0.0, z0, w, h, 1, False)
+        for ob in self.parts[start:]:
+            ob.rotation_euler = (0, 0, -math.pi / 2 * face)
+            ob.location = (x, y, 0)
+            _apply_transform(ob)
+
+    def finish(self, path):
+        """Vertex colours from each part's surface, join, export as glTF."""
+        for ob in self.parts:
+            col, kind = SURFACES[ob["surface"]]
+            attr = ob.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+            lin = [_lin(c) for c in col]
+            for i in range(len(attr.data)):
+                attr.data[i].color = (lin[0], lin[1], lin[2], kind)
+        bpy.ops.object.select_all(action="DESELECT")
+        for ob in self.parts:
+            ob.select_set(True)
+        bpy.context.view_layer.objects.active = self.parts[0]
+        bpy.ops.object.join()
+        ob = bpy.context.view_layer.objects.active
+        ob.name = self.name
+        ob.data.name = self.name
+        tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
+                                  export_apply=True, export_yup=True, export_normals=True,
+                                  export_materials="NONE", export_colors=True)
+        return tris
+
+
+def _lin(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _apply(ob, mod):
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    ob.select_set(False)
+
+
+def _apply_transform(ob):
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    ob.select_set(False)

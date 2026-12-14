@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/region/region_travel.gd" id="travel"]
 [ext_resource type="Script" path="res://scripts/region/region_plots.gd" id="plots"]
@@ -10,6 +10,9 @@
 [ext_resource type="Script" path="res://scripts/region/region_far.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/world/vegetation.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/region/region_hud.gd" id="6"]
+[ext_resource type="Shader" path="res://assets/shaders/ground.gdshader" id="ground_sh"]
+[ext_resource type="Shader" path="res://assets/shaders/water.gdshader" id="water_sh"]
+[ext_resource type="Shader" path="res://assets/shaders/models.gdshader" id="models_sh"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 sky_top_color = Color(0.36, 0.53, 0.78, 1)
@@ -31,17 +34,14 @@ fog_light_color = Color(0.76, 0.82, 0.88, 1)
 fog_density = 0.00028
 fog_sky_affect = 0.2
 
-[sub_resource type="StandardMaterial3D" id="terrain_mat"]
-vertex_color_use_as_albedo = true
-vertex_color_is_srgb = true
-roughness = 0.95
+[sub_resource type="ShaderMaterial" id="terrain_mat"]
+shader = ExtResource("ground_sh")
 
-[sub_resource type="StandardMaterial3D" id="water_mat"]
-transparency = 1
-cull_mode = 2
-albedo_color = Color(0.2, 0.4, 0.5, 0.82)
-roughness = 0.08
-metallic = 0.25
+[sub_resource type="ShaderMaterial" id="water_mat"]
+shader = ExtResource("water_sh")
+
+[sub_resource type="ShaderMaterial" id="plant_mat"]
+shader = ExtResource("models_sh")
 
 [node name="Region" type="Node3D"]
 script = ExtResource("1")
@@ -71,6 +71,9 @@ script = ExtResource("5")
 terrain = NodePath("../Terrain")
 min_height = -20.0
 tufts = true
+grass_per_chunk = 500
+reeds_per_chunk = 900
+plant_material = SubResource("plant_mat")
 
 [node name="Props" type="Node3D" parent="." node_paths=PackedStringArray("focus")]
 script = ExtResource("props")

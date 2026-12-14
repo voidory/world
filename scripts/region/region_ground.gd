@@ -747,7 +747,52 @@ func ground_colour(ground: int, _h: float, x := 0.0, z := 0.0) -> Color:
 	if ground in [Cover.PEAT, Cover.DRAINED, Cover.CLAY, Cover.BASIN, Cover.FLOODPLAIN, Cover.GEEST, Cover.LEVEE, DIKE, Cover.HEATH, Cover.ES]:
 		var t := _tint.get_noise_2d(x, z)
 		c = c.lightened(maxf(t, 0.0) * 0.12).darkened(maxf(-t, 0.0) * 0.1)
+	if ground in [Cover.PEAT, Cover.DRAINED, Cover.CLAY, Cover.BASIN, Cover.FLOODPLAIN]:
+		c = parcel_tint(c, x, z)
 	return c
+
+
+## Each strip or plot in the meadows has its own state: grazed, hay grown
+## long (yellower), lately mown (paler, in swathes along the strip) or wet
+## and rushy (darker, bluer). Picked from the parcel's id, so stable.
+func parcel_tint(c: Color, x: float, z: float) -> Color:
+	var id := parcel_at(x, z)
+	if id < 0:
+		return c
+	var hsh := float((id * 2654435761) & 0xffff) / 65535.0
+	if hsh < 0.42:
+		return c
+	if hsh < 0.66:
+		return Color(c.r * 1.1, c.g * 1.05, c.b * 0.82)
+	if hsh < 0.84:
+		var pc: Dictionary = layout.parcels[id]
+		var across := (Vector2(x, z) - (pc["base"] as Vector2)).dot((pc["dir"] as Vector2).orthogonal())
+		var swathe := 0.04 if fposmod(across, 4.0) < 2.0 else 0.0
+		return c.lightened(0.1 + swathe)
+	return Color(c.r * 0.86, c.g * 0.93, c.b * 0.95)
+
+
+## The parcel a point is in, or -1: from the 16 m raster, and from the
+## parcel outlines where it sits next to another parcel's cells, so the
+## edges are exact (they're where the ditches are).
+func parcel_at(x: float, z: float) -> int:
+	var cc := layout.cell_of(Vector2(x, z))
+	var id: int = layout.parcel[layout.idx(cc.x, cc.y)]
+	var near := {}
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			var nx: int = clampi(cc.x + dx, 0, layout.w - 1)
+			var ny: int = clampi(cc.y + dy, 0, layout.h - 1)
+			var o: int = layout.parcel[layout.idx(nx, ny)]
+			if o >= 0:
+				near[o] = true
+	if near.size() == 1 and id >= 0:
+		return id
+	var p := Vector2(x, z)
+	for o: int in near:
+		if Geometry2D.is_point_in_polygon(p, layout.parcels[o]["poly"]):
+			return o
+	return -1
 
 
 func steep_colour() -> Color:

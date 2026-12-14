@@ -12,6 +12,8 @@ extends Node3D
 @onready var tools: ToolController = $Tools
 
 ## The career, for its purse (saved with it).
+## The look (RegionLook.STYLES); the LOOK environment variable overrides it.
+@export var look := "flat"
 var career: Career
 ## Whether to pick up the last region save on start.
 @export var autoload := true
@@ -51,6 +53,8 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	var lk := OS.get_environment("LOOK")
+	RegionLook.apply(($WorldEnvironment as WorldEnvironment).environment, $Sun, lk if lk != "" else look)
 	var t := Time.get_ticks_msec()
 	far.build(ground)
 	timings["far"] = Time.get_ticks_msec() - t

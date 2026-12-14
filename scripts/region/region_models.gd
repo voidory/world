@@ -48,21 +48,47 @@ const SIZES := {
 }
 
 static var _cache := {}
-static var _material: StandardMaterial3D
+## Buildings modelled in Blender (tools/region_kit), used in place of the
+## stand-ins built here when there is one for the kind.
+const KIT_DIR := "res://assets/region/"
 
 
-static func material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 0.9
-	return _material
+## A kit model as one mesh, its vertex colours turned back to sRGB (glTF
+## stores them linear; the models shader reads sRGB, as for the stand-ins).
+static func _kit_mesh(kind: String) -> ArrayMesh:
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file(ProjectSettings.globalize_path(KIT_DIR + kind + ".glb"), state) != OK:
+		push_error("RegionModels: cannot read %s" % kind)
+		return ArrayMesh.new()
+	var scene := doc.generate_scene(state)
+	var out := ArrayMesh.new()
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var src: Mesh = (node as MeshInstance3D).mesh
+		for i in src.get_surface_count():
+			var arrays := src.surface_get_arrays(i)
+			var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for k in cols.size():
+				var c := cols[k]
+				var g := Color(c.r, c.g, c.b).linear_to_srgb()
+				cols[k] = Color(g.r, g.g, g.b, c.a)
+			arrays[Mesh.ARRAY_COLOR] = cols
+			arrays[Mesh.ARRAY_TANGENT] = null
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	scene.free()
+	return out
+
+
+## The material for every region model: the look's shader (RegionLook).
+static func material() -> Material:
+	return RegionLook.models_material()
 
 
 ## The mesh for a kind (a farm type, "mill_body", "sails", "house",
 ## "church", "gate", "tower", "bridge", "sluice", "willow").
 static func mesh(kind: String) -> ArrayMesh:
+	if not _cache.has(kind) and FileAccess.file_exists(KIT_DIR + kind + ".glb"):
+		_cache[kind] = _kit_mesh(kind)
 	if not _cache.has(kind):
 		var b := _Builder.new()
 		match kind:

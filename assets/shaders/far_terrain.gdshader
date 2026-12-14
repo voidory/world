@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
+#include "res://assets/shaders/look_light.gdshaderinc"
 // The whole region seen from afar: a flat grid lifted by a height texture
 // (16 m cells) and coloured from a cover texture. Near the player, where the
 // 1 m chunks are, it is cut away (and sunk a little at the cut, so the two

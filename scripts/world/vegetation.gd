@@ -38,6 +38,10 @@ const DENSITY := {
 @export var trunk_radius := 0.35
 ## Grass as tufts of thin blades instead of the island's little prisms.
 @export var tufts := false
+## Reed clumps along the water's edge (spots per chunk; 0 for none).
+@export var reeds_per_chunk := 0
+## A material for tufts and reeds (the region's look shader); default plain.
+@export var plant_material: Material
 
 var _candidates := {}  # Vector2i -> {"grass": Array[Vector4], "trees": Array[Vector4]} (x, scale, z, roll)
 var _chunk_nodes := {}  # Vector2i -> {"grass": MultiMeshInstance3D, "canopy": ..., "trunk": ..., "body": StaticBody3D}
@@ -46,6 +50,7 @@ var _placed := {}  # Vector2i -> {"grass": Array[Transform3D], "trees": Array[Tr
 var _grass_mesh: Mesh
 var _trunk_mesh: Mesh
 var _canopy_mesh: Mesh
+var _reed_mesh: Mesh
 
 
 func _ready() -> void:
@@ -124,9 +129,16 @@ func update_chunk(coord: Vector2i) -> void:
 			trees.append(t)
 			bases.append(t.origin)
 	_trees[coord] = bases
-	_placed[coord] = {"grass": grass, "trees": trees}
+	var reeds: Array[Transform3D] = []
+	for p: Vector4 in cand.get("reeds", []):
+		var t = _place_reed(p)
+		if t != null:
+			reeds.append(t)
+	_placed[coord] = {"grass": grass, "trees": trees, "reeds": reeds}
 
 	_fill(nodes.grass, grass)
+	if nodes.has("reeds"):
+		_fill(nodes.reeds, reeds)
 	_fill(nodes.trunk, trees)
 	_fill(nodes.canopy, trees)
 	_rebuild_trunk_collision(nodes.body, trees)
@@ -153,6 +165,26 @@ func _place(p: Vector4, min_normal_y: float, kind: int):
 	return Transform3D(b, Vector3(x, h - 0.05, z))
 
 
+## A reed clump stands on dry ground within a step of open water, where
+## grass would grow (so not in town or on the beach).
+func _place_reed(p: Vector4):
+	var x := p.x
+	var z := p.z
+	if terrain.is_underwater(x, z) or terrain.is_locked(x, z) or terrain.edit_depth_at(x, z) > edit_tolerance:
+		return null
+	var biome := terrain.biome_at(x, z)
+	if biome >= 0 and terrain.source.density(biome, 0) < 0.3:
+		return null
+	var wet := false
+	for d: Vector2 in [Vector2(1.6, 0), Vector2(-1.6, 0), Vector2(0, 1.6), Vector2(0, -1.6)]:
+		wet = wet or terrain.is_underwater(x + d.x, z + d.y)
+	if not wet:
+		return null
+	var h := terrain.get_height(x, z)
+	var b := Basis(Vector3.UP, fmod(x * 12.9898 + z * 78.233, TAU)).scaled(Vector3(p.y, p.y * (0.8 + 0.4 * p.w), p.y))
+	return Transform3D(b, Vector3(x, h - 0.1, z))
+
+
 func _scatter(coord: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(scatter_seed, coord.x, coord.y))
@@ -163,7 +195,10 @@ func _scatter(coord: Vector2i) -> Dictionary:
 	var trees: Array[Vector4] = []
 	for i in (forest_trees_per_chunk if terrain.source.has_ground() else trees_per_chunk):
 		trees.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.3), r.position.y + rng.randf() * r.size.y, rng.randf()))
-	return {"grass": grass, "trees": trees}
+	var reeds: Array[Vector4] = []
+	for i in reeds_per_chunk:
+		reeds.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.25), r.position.y + rng.randf() * r.size.y, rng.randf()))
+	return {"grass": grass, "trees": trees, "reeds": reeds}
 
 
 func _make_chunk_nodes(coord: Vector2i) -> Dictionary:
@@ -175,6 +210,14 @@ func _make_chunk_nodes(coord: Vector2i) -> Dictionary:
 		"trunk": _mmi(holder, _trunk_mesh, true),
 		"canopy": _mmi(holder, _canopy_mesh, true),
 	}
+	if tufts:
+		var g: MultiMeshInstance3D = nodes.grass
+		g.visibility_range_end = 45.0
+		g.visibility_range_end_margin = 10.0
+		g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if reeds_per_chunk > 0:
+		nodes["reeds"] = _mmi(holder, _reed_mesh, true)
+		(nodes.reeds as MultiMeshInstance3D).visibility_range_end = 220.0
 	var body := StaticBody3D.new()
 	body.add_to_group("vegetation")
 	holder.add_child(body)
@@ -219,6 +262,7 @@ func _make_meshes() -> void:
 	grass.size = Vector3(0.35, 0.5, 0.35)
 	grass.material = _mat(Color(0.36, 0.6, 0.27))
 	_grass_mesh = _offset(grass, 0.25) if not tufts else _tuft_mesh()
+	_reed_mesh = _reed_clump()
 
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = trunk_radius * 0.7
@@ -237,26 +281,75 @@ func _make_meshes() -> void:
 	_canopy_mesh = _offset(canopy, 1.6 + 2.25)
 
 
-## A tuft: five thin blades leaning out from the root, seen from both sides.
+## A tuft: nine thin blades leaning out from the root, ground-coloured at
+## the root and lighter at the tips, so tufts read as the grass's texture
+## rather than as spikes on it. Seen from both sides.
 func _tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 5:
-		var a := TAU * k / 5.0 + 0.4 * k
-		var lean := Vector3(cos(a), 0, sin(a)) * (0.12 + 0.05 * (k % 3))
-		var side := Vector3(-sin(a), 0, cos(a)) * 0.035
-		var top := lean * 1.6 + Vector3(0, 0.42 + 0.08 * (k % 2), 0)
-		st.set_color(Color(0.33, 0.52, 0.24).lerp(Color(0.46, 0.58, 0.28), (k % 3) / 2.0))
+	for k in 9:
+		var a := TAU * k / 9.0 + 0.7 * k
+		var lean := Vector3(cos(a), 0, sin(a)) * (0.06 + 0.04 * (k % 3))
+		var side := Vector3(-sin(a), 0, cos(a)) * 0.03
+		var top := lean * 1.5 + Vector3(0, 0.22 + 0.07 * (k % 3), 0)
+		var root := Color(0.4, 0.6, 0.29)
+		var tip := Color(0.52, 0.68, 0.33).lerp(Color(0.62, 0.66, 0.38), (k % 4) / 3.0)
 		st.set_normal(Vector3.UP)
 		# Both windings, both lit from above, so neither side goes dark.
 		for v in [-side, side, top, side, -side, top]:
+			st.set_color(tip if v == top else root)
 			st.add_vertex(v)
 	var m := st.commit()
+	m.surface_set_material(0, _plant_mat())
+	return m
+
+
+## A reed clump: a ring of tall blades, green below and straw-coloured at
+## the tips, and a few brown plumes. About 1.6 m tall.
+func _reed_clump() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for k in 16:
+		var a := rng.randf() * TAU
+		var r0 := rng.randf() * 0.35
+		var base := Vector3(cos(a) * r0, 0, sin(a) * r0)
+		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.1, 0.35)
+		var hgt := rng.randf_range(1.1, 1.8)
+		var w := Vector3(-sin(a), 0, cos(a)) * 0.04
+		var top := base + lean + Vector3(0, hgt, 0)
+		var mid := base + lean * 0.4 + Vector3(0, hgt * 0.5, 0)
+		var low := Color(0.3, 0.42, 0.22)
+		var hi := Color(0.62, 0.6, 0.36)
+		st.set_normal(Vector3.UP)
+		for tri in [[base - w, base + w, mid], [base + w, mid + w * 0.6, mid], [mid - w * 0.6, mid + w * 0.6, top]]:
+			for v: Vector3 in tri:
+				st.set_color(low.lerp(hi, clampf((v.y - base.y) / hgt, 0.0, 1.0)))
+				st.add_vertex(v)
+			for v: Vector3 in [tri[1], tri[0], tri[2]]:
+				st.set_color(low.lerp(hi, clampf((v.y - base.y) / hgt, 0.0, 1.0)))
+				st.add_vertex(v)
+		if k % 4 == 0:
+			var plume := Color(0.36, 0.28, 0.22)
+			var p0 := top - Vector3(0, 0.05, 0)
+			var p1 := top + lean.normalized() * 0.05 + Vector3(0, 0.22, 0)
+			var pw := w * 0.9
+			for v: Vector3 in [p0 - pw, p0 + pw, p1, p0 + pw, p0 - pw, p1]:
+				st.set_color(plume)
+				st.add_vertex(v)
+	var m := st.commit()
+	m.surface_set_material(0, _plant_mat())
+	return m
+
+
+func _plant_mat() -> Material:
+	if plant_material != null:
+		return plant_material
 	var mat := _mat(Color.WHITE)
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	m.surface_set_material(0, mat)
-	return m
+	return mat
 
 
 func _mat(c: Color) -> StandardMaterial3D:
