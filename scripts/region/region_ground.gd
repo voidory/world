@@ -115,6 +115,14 @@ var _buckets := {}  # Vector2i -> Array[int]
 const LOCK_HALF := 4.0
 var _moat := {}  # segment -> true, for the town moats (crossed by bridges)
 var _town_dike := {}  # segment -> true, dike segments whose crest runs through a town
+## Inside a town the sea dike is a low paved street, flush enough with the
+## town that the houses on both sides front it (the waterfront row sits
+## about 6 m off the dike line). Paved and near-flat out to this half width,
+## then it ties down to the town's grade; it keeps a slight camber above the
+## ground so it still reads as a raised street. Both numbers are game values
+## (my own choice, no source fixes them), sized to reach the house fronts.
+const TOWN_DIKE_HALF := 7.0
+const TOWN_DIKE_CAMBER := 0.3
 
 var _relief := FastNoiseLite.new()
 var _dune := FastNoiseLite.new()
@@ -387,8 +395,12 @@ func _make_segments() -> void:
 	# bridges nothing).
 	for ts: Dictionary in layout.town_streets:
 		_add_line(ts["points"], F_STREET, ts["hw"], 0.0, 0.0, 0.0, 1.0, float(ts["hw"]) + 1.0)
-	# The market in the middle of the rings.
+	# The market in the middle of the rings. River-parallel towns (empty
+	# rings) have no central market square here; their market is placed by
+	# RegionSites off the river, paved with the church/town-hall squares below.
 	for pl: Dictionary in layout.town_plans:
+		if (pl["rings"] as Array).is_empty():
+			continue
 		var r: Vector2 = (pl["r0"] as Vector2) + (pl["step"] as Vector2) * float((pl["rings"] as Array).min())
 		var sq := minf(minf(r.x, r.y) - 20.0, 70.0)
 		_add(pl["c"], (pl["c"] as Vector2) + Vector2(0.01, 0), F_STREET, sq, 0.0, 1.0, 0.0, 1.0, sq + 1.0)
@@ -879,15 +891,30 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 						water[k] = maxf(water[k], lv)
 				F_DIKE:
 					var crest := level
-					raise[k] = maxf(raise[k], crest - maxf(0.0, d - hw) / slope)
-					if d < hw + 1.0:
-						on_road[k] |= 1
-					if d < 1.6:
-						# A paved street in the town (the Zeedijk line), else
-						# the usual bare dike road.
-						road_g[k] = Cover.TOWN if _town_dike.has(s) else ROAD
-					elif road_g[k] == 0 and crest - maxf(0.0, d - hw) / slope > ref[k] + 0.08:
-						road_g[k] = DIKE
+					if _town_dike.has(s):
+						# Inside a town the sea dike is a paved street, not a
+						# grass embankment with a narrow crown (Amsterdam's
+						# Zeedijk and Nieuwendijk were streets; my own
+						# reading). Lower it to a low, near-flat paved top that
+						# sits just above the town's grade and reaches out to
+						# the waterfront houses on both sides, so they front a
+						# continuous street instead of grassy banks. The sea is
+						# still held by the shore and quay beyond the houses,
+						# not by this crown.
+						var top := ref[k] + TOWN_DIKE_CAMBER
+						raise[k] = maxf(raise[k], top - maxf(0.0, d - TOWN_DIKE_HALF) / slope)
+						if d < TOWN_DIKE_HALF + 1.0:
+							on_road[k] |= 1
+						if d < TOWN_DIKE_HALF:
+							road_g[k] = Cover.TOWN
+					else:
+						raise[k] = maxf(raise[k], crest - maxf(0.0, d - hw) / slope)
+						if d < hw + 1.0:
+							on_road[k] |= 1
+						if d < 1.6:
+							road_g[k] = ROAD
+						elif road_g[k] == 0 and crest - maxf(0.0, d - hw) / slope > ref[k] + 0.08:
+							road_g[k] = DIKE
 				F_ROAD:
 					var top := ref[k] + level
 					raise[k] = maxf(raise[k], top - maxf(0.0, d - hw) / slope)

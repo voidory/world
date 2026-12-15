@@ -172,23 +172,60 @@ func _ground(L: RegionLayout) -> void:
 	var town: Vector3 = at.call(zs.x - 250, zs.y + 150)
 	r.check(int(town.z) in [RegionLayout.Cover.TOWN, RegionGround.GARDEN, RegionGround.QUAY] and town.x > 0.5 and not (town.y > town.x),
 		"Zijlmonde stands dry on raised ground (%.1f m)" % town.x)
-	# The sea dike's crest is a paved street where it runs through the town
-	# (the Zeedijk line), not a grass embankment. Take a point on the
-	# Binnenzee dike crest about 300 m east of the Amel's mouth, well inside
-	# the Zijlmonde wall ring.
+	# Where the sea dike runs through the town it is a paved street from
+	# house front to house front (the Zeedijk line), not a narrow paved
+	# crown with grass banks falling away to the houses. Walk across the
+	# dike at a crest point well inside the Zijlmonde wall ring (about 300 m
+	# east of the Amel's mouth) and check it is paved (TOWN) not just at the
+	# centre but out to where the waterfront houses front it, about 6 m each
+	# side. RegionGround.TOWN_DIKE_HALF (7 m, a game value) is the paved half
+	# width; the houses sit ~6 m off the dike line.
 	var zpoly: PackedVector2Array = L.settlement("zijlmonde")["poly"]
 	var binnenzee := PackedVector2Array()
+	var b_i := -1
 	for rd: Dictionary in L.roads:
 		if String(rd.get("name", "")) == "Binnenzee dike":
 			binnenzee = rd["points"]
 	var crest_p := Vector2.INF
-	for cp in binnenzee:
+	for ci in binnenzee.size():
+		var cp: Vector2 = binnenzee[ci]
 		if cp.x >= zs.x + 280.0 and Geometry2D.is_point_in_polygon(cp, zpoly):
 			crest_p = cp
+			b_i = ci
 			break
-	var dike_ground: Vector3 = at.call(crest_p.x, crest_p.y)
-	r.check(crest_p != Vector2.INF and int(dike_ground.z) == RegionLayout.Cover.TOWN,
-		"the sea dike's crest is paved street inside Zijlmonde at (%.0f, %.0f), kind %d" % [crest_p.x, crest_p.y, int(dike_ground.z)])
+	# The dike's local normal, to step across it.
+	var dnorm := Vector2(0, 1)
+	if b_i > 0 and b_i < binnenzee.size() - 1:
+		dnorm = (binnenzee[b_i + 1] - binnenzee[b_i - 1]).normalized().orthogonal()
+	var paved_across := crest_p != Vector2.INF
+	var across_kinds := []
+	for off: float in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+		var q: Vector2 = crest_p + dnorm * off
+		var gk := int((at.call(q.x, q.y) as Vector3).z)
+		across_kinds.append(gk)
+		paved_across = paved_across and gk == RegionLayout.Cover.TOWN
+	r.check(paved_across,
+		"the in-town sea dike is a paved street across its width at (%.0f, %.0f), kinds %s" % [crest_p.x, crest_p.y, str(across_kinds)])
+	# Outside the town the same dike is still a raised grass embankment: a
+	# point on its slope is grass (DIKE), not a town street. Take a crest
+	# well west of Zijlmonde and step onto its slope.
+	var out_p := Vector2.INF
+	for cp in binnenzee:
+		if cp.x > 5000.0 and cp.x < zs.x - 1500.0 and not Geometry2D.is_point_in_polygon(cp, zpoly):
+			out_p = cp
+			break
+	var out_slope := int((at.call(out_p.x, out_p.y + 4.0) as Vector3).z)
+	r.check(out_p != Vector2.INF and out_slope == RegionGround.DIKE,
+		"outside the town the sea dike's slope is still grass at (%.0f, %.0f), kind %d" % [out_p.x, out_p.y, out_slope])
+	# The dike still holds the Binnenzee: the sea beyond the waterfront
+	# stands at 0 m over a bed below the town's dry ground on the dike line.
+	# Step out to sea (north, -y), not inland: 50 m inland is now the canal
+	# behind the waterfront, whose boezem water would read as the sea.
+	var seaward := dnorm if dnorm.y < 0.0 else -dnorm
+	var sea_side: Vector3 = at.call(crest_p.x + seaward.x * 80.0, crest_p.y + seaward.y * 80.0)
+	var dike_top: Vector3 = at.call(crest_p.x, crest_p.y)
+	r.check(sea_side.y == 0.0 and sea_side.y > sea_side.x and dike_top.x > sea_side.y,
+		"the Binnenzee is still held off the in-town dike (sea %.1f over bed %.1f, street at %.1f)" % [sea_side.y, sea_side.x, dike_top.x])
 	# Chunks: deterministic, quick, and no bed shown above the water.
 	var x0 := int(p.x) - 16
 	var z0 := int(p.y) - 16
@@ -406,6 +443,97 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 		print("    %s: %d footprints cut into another's" % [id, cut])
 		r.check(hs.size() > 300 and terraced > hs.size() * 0.85 and overlaps == 0,
 			"%s's houses stand in terraces (%d of %d with a neighbour wall to wall), none overlapping" % [id, terraced, hs.size()])
+		if id == "spaarnhem":
+			# Spaarnhem is laid out along the Spaar, not in concentric rings
+			# round its centre (as, my own reading, Haarlem ran long along the
+			# Spaarne). These checks would all fail under the old ring plan.
+			# (a) Its plan now lays core lines (streets/canals along the
+			# river); the old concentric plan laid none.
+			var core_lines := 0
+			for ts: Dictionary in L.town_streets:
+				if ts.get("town", "") == id and ts.has("core"):
+					core_lines += 1
+			for tc: Dictionary in L.town_canals:
+				if tc.get("town", "") == id and tc.has("core"):
+					core_lines += 1
+			r.check(core_lines >= 4, "spaarnhem is built along the Spaar: %d core lines parallel to the river" % core_lines)
+			var spaar: PackedVector2Array
+			for wt: Dictionary in L.waters:
+				if wt["id"] == "spaar":
+					spaar = wt["points"]
+			var near_river := func(p: Vector2) -> float:
+				var best := INF
+				for i in spaar.size() - 1:
+					best = minf(best, Geometry2D.get_closest_point_to_segment(p, spaar[i], spaar[i + 1]).distance_to(p))
+				return best
+			# (b) The town is built up across its whole walled polygon, not
+			# just in a thin ribbon along the river. It keeps its
+			# river-parallel core (a healthy share of houses sit in the ~230 m
+			# band along the Spaar, 230 m a game value) AND fills the land
+			# behind it (a healthy share stand beyond that band, out toward
+			# the walls). The old thin-band plan put nearly every house within
+			# the band and left the back land empty grass; this check would
+			# fail under it. The river-parallel form itself is proved by (a)
+			# the core lines and (c) the church and market set off the river.
+			var in_band := 0
+			var behind := 0
+			for h: Dictionary in hs:
+				if near_river.call(h["pos"] as Vector2) <= 230.0:
+					in_band += 1
+				else:
+					behind += 1
+			r.check(in_band > hs.size() * 0.2 and behind > hs.size() * 0.2,
+				"spaarnhem is built across its polygon: %d of %d houses in the Spaar's core band, %d behind it toward the walls" % [in_band, hs.size(), behind])
+			# (b2) A built town, not a thin quay ribbon: the house count is
+			# comparable to a built river town. 1500 is a chosen game value,
+			# well above the 421-house empty-field baseline (the defect left
+			# only the river-parallel core) and safely below the ~3346 the
+			# filled plan lays. The empty-rings version fails this.
+			r.check(hs.size() > 1500,
+				"spaarnhem is a built-up town, not a quay ribbon: %d houses (warehouses, hofjes)" % hs.size())
+			# (c) The great church and its market sit off the Spaar (the
+			# Grote Markt pattern), not on the quay.
+			var churches: Array = by.get("church", []).filter(func(x): return x.get("town", "") == id)
+			var halls: Array = by.get("townhall", []).filter(func(x): return x.get("town", "") == id)
+			r.check(churches.size() >= 1 and halls.size() >= 1, "spaarnhem has a great church and a town hall by its market (%d, %d)" % [churches.size(), halls.size()])
+			var ch_d: float = near_river.call(churches[0]["pos"] as Vector2)
+			var th_d: float = near_river.call(halls[0]["pos"] as Vector2)
+			r.check(ch_d > 60.0 and th_d > 60.0, "spaarnhem's church (%.0f m) and town hall (%.0f m) stand off the Spaar, not on the quay" % [ch_d, th_d])
+			# (d) The land AWAY from the river is built up, not empty grass.
+			# Modelled on Zijlmonde's garden/paved coverage grid below, but
+			# centred on a 256 m patch of Spaarnhem's back land, offset into
+			# the south-west of the walled polygon. The patch origin
+			# (sc + (-430, 120)) and size (256 m) are chosen game values; its
+			# centre (~2984, 3398) sits about 392 m from the Spaar, well
+			# beyond the 230 m river core band, so it measures exactly the
+			# land the defect left as empty grass.
+			#
+			# The key signal is PAVED cover (streets and quays). _fill_poly
+			# stamps the whole walled polygon as GARDEN cover whether or not
+			# houses stand on it, so on the empty-rings version this patch is
+			# still ~92% "garden" but 0% paved: no street plan reaches the
+			# back land. The filled plan lays streets here, so paved jumps to
+			# ~16%. The threshold 8% (a chosen game value) sits safely between
+			# the defect's 0% and the fill's ~16%; gardens must also stay high
+			# (> 40%, the walled-garden land behind the terraces). This check
+			# fails on the empty-rings version and passes once FEAT-001's fill
+			# is in.
+			var sheights := PackedFloat32Array()
+			var sgnd := PackedByteArray()
+			var swater := PackedFloat32Array()
+			var sn := 256
+			sheights.resize(sn * sn)
+			sgnd.resize(sn * sn)
+			swater.resize(sn * sn)
+			var scn: Vector2 = L.settlement("spaarnhem")["pos"]
+			g.fill(int(scn.x - 430), int(scn.y + 120), sn, sheights, sgnd, swater)
+			var scounts := {}
+			for k in sn * sn:
+				scounts[sgnd[k]] = scounts.get(sgnd[k], 0) + 1
+			var sgardens: int = scounts.get(RegionGround.GARDEN, 0)
+			var spaved: int = scounts.get(RegionLayout.Cover.TOWN, 0) + scounts.get(RegionGround.QUAY, 0)
+			r.check(sgardens > sn * sn * 0.4 and spaved > sn * sn * 0.08,
+				"spaarnhem's back land (392 m off the Spaar) is a built-up town: gardens (%d%%) and paved streets (%d%%), not empty grass" % [100 * sgardens / (sn * sn), 100 * spaved / (sn * sn)])
 	var walls: int = by.get("garden_wall", []).size()
 	var limes: int = by.get("avenue_tree", []).size()
 	var quays: int = by.get("quay_wall", []).size()
@@ -536,6 +664,22 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	r.check(waag.size() == 1 and (waag[0]["pos"] as Vector2).distance_to(L.town_plan("zijlmonde")["c"]) < 80.0
 		and not L.is_water(waag[0]["pos"]) and (waag[0]["pos"] as Vector2).distance_to(th[0]["pos"]) > 40.0,
 		"the weigh house on the Dam, on dry ground, apart from the town hall")
+	# The town board lives at Zijlmonde's town hall (the open start town).
+	# RegionWorld resolves it by scanning sites.list for a townhall tagged
+	# zijlmonde. Pin that here so a second town hall (Spaarnhem's) can't
+	# silently move the board to a town that starts closed: replicate the
+	# resolution and assert it lands on Zijlmonde's hall, and prove the
+	# scoping matters by showing Spaarnhem's hall comes later in the list
+	# (so an unscoped "last townhall wins" would pick the wrong one).
+	var board_hall := {}
+	for s: Dictionary in g.sites.list:
+		if s["kind"] == "townhall" and s.get("town", "") == "zijlmonde":
+			board_hall = s
+	var zhall := th.filter(func(x): return x.get("town", "") == "zijlmonde")
+	var shall := th.filter(func(x): return x.get("town", "") == "spaarnhem")
+	r.check(not board_hall.is_empty() and zhall.size() == 1 and board_hall["pos"] == zhall[0]["pos"]
+		and shall.size() >= 1 and th[th.size() - 1].get("town", "") != "zijlmonde",
+		"the town board resolves to Zijlmonde's town hall, not Spaarnhem's (which comes later in the list)")
 	var ships: Array = by.get("ship", [])
 	var piles: Array = by.get("palisade", [])
 	var dry := ships.filter(func(x): return not L.is_water(x["pos"])).size() + piles.filter(func(x): return not L.is_water(x["pos"])).size()
