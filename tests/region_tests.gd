@@ -447,6 +447,13 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 					behind += 1
 			r.check(in_band > hs.size() * 0.2 and behind > hs.size() * 0.2,
 				"spaarnhem is built across its polygon: %d of %d houses in the Spaar's core band, %d behind it toward the walls" % [in_band, hs.size(), behind])
+			# (b2) A built town, not a thin quay ribbon: the house count is
+			# comparable to a built river town. 1500 is a chosen game value,
+			# well above the 421-house empty-field baseline (the defect left
+			# only the river-parallel core) and safely below the ~3346 the
+			# filled plan lays. The empty-rings version fails this.
+			r.check(hs.size() > 1500,
+				"spaarnhem is a built-up town, not a quay ribbon: %d houses (warehouses, hofjes)" % hs.size())
 			# (c) The great church and its market sit off the Spaar (the
 			# Grote Markt pattern), not on the quay.
 			var churches: Array = by.get("church", []).filter(func(x): return x.get("town", "") == id)
@@ -455,6 +462,41 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 			var ch_d: float = near_river.call(churches[0]["pos"] as Vector2)
 			var th_d: float = near_river.call(halls[0]["pos"] as Vector2)
 			r.check(ch_d > 60.0 and th_d > 60.0, "spaarnhem's church (%.0f m) and town hall (%.0f m) stand off the Spaar, not on the quay" % [ch_d, th_d])
+			# (d) The land AWAY from the river is built up, not empty grass.
+			# Modelled on Zijlmonde's garden/paved coverage grid below, but
+			# centred on a 256 m patch of Spaarnhem's back land, offset into
+			# the south-west of the walled polygon. The patch origin
+			# (sc + (-430, 120)) and size (256 m) are chosen game values; its
+			# centre (~2984, 3398) sits about 392 m from the Spaar, well
+			# beyond the 230 m river core band, so it measures exactly the
+			# land the defect left as empty grass.
+			#
+			# The key signal is PAVED cover (streets and quays). _fill_poly
+			# stamps the whole walled polygon as GARDEN cover whether or not
+			# houses stand on it, so on the empty-rings version this patch is
+			# still ~92% "garden" but 0% paved: no street plan reaches the
+			# back land. The filled plan lays streets here, so paved jumps to
+			# ~16%. The threshold 8% (a chosen game value) sits safely between
+			# the defect's 0% and the fill's ~16%; gardens must also stay high
+			# (> 40%, the walled-garden land behind the terraces). This check
+			# fails on the empty-rings version and passes once FEAT-001's fill
+			# is in.
+			var sheights := PackedFloat32Array()
+			var sgnd := PackedByteArray()
+			var swater := PackedFloat32Array()
+			var sn := 256
+			sheights.resize(sn * sn)
+			sgnd.resize(sn * sn)
+			swater.resize(sn * sn)
+			var scn: Vector2 = L.settlement("spaarnhem")["pos"]
+			g.fill(int(scn.x - 430), int(scn.y + 120), sn, sheights, sgnd, swater)
+			var scounts := {}
+			for k in sn * sn:
+				scounts[sgnd[k]] = scounts.get(sgnd[k], 0) + 1
+			var sgardens: int = scounts.get(RegionGround.GARDEN, 0)
+			var spaved: int = scounts.get(RegionLayout.Cover.TOWN, 0) + scounts.get(RegionGround.QUAY, 0)
+			r.check(sgardens > sn * sn * 0.4 and spaved > sn * sn * 0.08,
+				"spaarnhem's back land (392 m off the Spaar) is a built-up town: gardens (%d%%) and paved streets (%d%%), not empty grass" % [100 * sgardens / (sn * sn), 100 * spaved / (sn * sn)])
 	var walls: int = by.get("garden_wall", []).size()
 	var limes: int = by.get("avenue_tree", []).size()
 	var quays: int = by.get("quay_wall", []).size()
