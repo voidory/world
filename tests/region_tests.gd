@@ -78,6 +78,7 @@ func run() -> void:
 		"the Breede meanders (%.0f m swing >= %.0f m), its band in-map and clear of the towns" % [swing, meander_swing_min])
 	var tv: PackedVector2Array = _water(L, "trekvaart")["points"]
 	r.check(tv[0].distance_to(s["pos"]) < 400.0 and Geometry2D.is_point_in_polygon(tv[-1], z["poly"]), "the trekvaart joins Spaarnhem and Zijlmonde")
+	_lecht_villages_differ(L)
 	# Field patterns follow the sources.
 	var P: Dictionary = L.data["parcels"]
 	var ok_w := true
@@ -480,6 +481,60 @@ func _village_streets(L: RegionLayout, by: Dictionary) -> void:
 	r.check(n >= 30 and frac >= frac_min and u_reach >= reach and v_reach >= reach,
 		"Middelwijde's houses line a crossroads of two streets (%d houses, %.0f%% within %.0f m of a street, arms reach %.0f m and %.0f m from the green)"
 		% [n, frac * 100.0, tol, u_reach, v_reach])
+
+
+## Lechtsluis (data id "lechtsluis") and Lechtveen (data id "lechtveen") are
+## both Lecht river villages, so they used to share the same round blob and
+## read as clones. The source now tags each with a "form": a "sluice" hamlet
+## at the river mouth and a "ribbon" village strung up the bank. My own
+## knowledge (no source for these fictional places): a sluice-and-fort hamlet
+## is a tight knot of houses hugging the lock, set broad ACROSS the river,
+## while a ribbon river village is a single line of houses drawn out ALONG the
+## river. We measure each blob's extent along the Lecht's local tangent and
+## across it: the elongation ratio (along / across) is well below 1 for the
+## broad sluice cluster and well above 1 for the long ribbon. If both reverted
+## to the same round _blob the two ratios would both fall near 1 and their
+## difference would collapse below the margin, failing this check.
+func _lecht_villages_differ(L: RegionLayout) -> void:
+	var m := _lecht_form(L, "lechtsluis")
+	var v := _lecht_form(L, "lechtveen")
+	# Game values (no historical figure to source for these fictional places):
+	# the sluice cluster must read broad across the river (ratio < 0.9) and the
+	# ribbon must read long along it (ratio > 1.6); their ratios must differ by
+	# at least 1.0. A round blob scores ratio ~1.0, so reverting either village
+	# to the default blob fails both the per-form bound and the 1.0 margin.
+	var sluice_max := 0.9    # game value: sluice is wider across than along
+	var ribbon_min := 1.6    # game value: ribbon is far longer along than across
+	var gap_min := 1.0       # game value: the two forms differ by this much
+	r.check(m["ratio"] < sluice_max and v["ratio"] > ribbon_min and (v["ratio"] - m["ratio"]) >= gap_min,
+		"Lechtsluis and Lechtveen are no longer clones (sluice along/across %.2f < %.2f, ribbon %.2f > %.2f, gap %.2f >= %.2f)"
+		% [m["ratio"], sluice_max, v["ratio"], ribbon_min, v["ratio"] - m["ratio"], gap_min])
+
+
+## A village blob's extent along the Lecht's local tangent and across it, and
+## their ratio. The tangent is taken from lecht_x a little up and down the bank
+## (the river runs about 17 degrees off due north here), so "along" and
+## "across" follow the real river rather than the x/y axes.
+func _lecht_form(L: RegionLayout, id: String) -> Dictionary:
+	var s := L.settlement(id)
+	var pos: Vector2 = s["pos"]
+	var poly: PackedVector2Array = s["poly"]
+	var tang := Vector2(L.lecht_x(pos.y + 120.0) - L.lecht_x(pos.y - 120.0), 240.0).normalized()
+	var across := tang.orthogonal()
+	var along_lo := INF
+	var along_hi := -INF
+	var across_lo := INF
+	var across_hi := -INF
+	for p in poly:
+		var da := (p - pos).dot(tang)
+		var dc := (p - pos).dot(across)
+		along_lo = minf(along_lo, da)
+		along_hi = maxf(along_hi, da)
+		across_lo = minf(across_lo, dc)
+		across_hi = maxf(across_hi, dc)
+	var along := along_hi - along_lo
+	var acr := across_hi - across_lo
+	return {"along": along, "across": acr, "ratio": along / maxf(acr, 0.001)}
 
 
 ## The towns are built in blocks: terraces of houses shoulder to shoulder

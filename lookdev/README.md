@@ -540,3 +540,58 @@ For a render: a top-down view centred on (9702, 3651) looking straight
 down, about 600 m across, shows the crossroads with the church on the
 green and the houses lining both streets out to the polder plots. The
 polder's corn mill stands just north-east at about (9962, 3591).
+
+### Lechtsluis and Lechtveen: two Lecht villages, two forms
+
+Both villages sit on the Lecht (data ids `lechtsluis` and `lechtveen`,
+kind `river`, place `lecht`). They shared the same round `_blob` in
+`RegionLayout._villages()`, so they came out the same size and shape
+and read as clones. The Lecht dikes run past both, so `RegionSites`
+lined a few houses along the dikes of each the same way, which only
+reinforced the copied look.
+
+The source (`data/region_holland.json`) now tags each with a `form`,
+keeping the difference authoritative and per-village (it does not touch
+any other `river` village):
+
+- **Lechtsluis** (`form: "sluice"`), at about **(12224, 1883)** near the
+  mouth where the Lecht meets the Binnenzee (the shore here is at about
+  y 1140, so the village stands a few hundred metres up from the water
+  behind the sluice). It is "where the Lecht meets the Binnenzee: a
+  sluice, a lock and a fort." Form: a tight, compact cluster, about half
+  the area of the old round village, its long axis set **across** the
+  river (radii 95 m along the river, 185 m across, turned to the Lecht's
+  local tangent). No through street, so `RegionSites` falls back to its
+  scatter cluster, which is exactly the tight knot a sluice-and-fort
+  hamlet should read as. About 13 houses, drawn broad across the lock.
+
+- **Lechtveen** (`form: "ribbon"`), at about **(12116, 4783)** up the
+  Lecht between the country houses. It is "a river village between
+  country houses." Form: a long, narrow **ribbon drawn out along** the
+  river (radii 320 m along, 105 m across, turned to the Lecht's tangent),
+  with its own street laid down the middle on the same tangent (reach
+  320 + 30 m), so `RegionSites` lines its houses in a single row the way
+  a ribbon village reads. About 61 houses strung along the street.
+
+My own knowledge (no source for these fictional places, so every size,
+aspect and angle above is a labelled game value): a sluice-and-fort
+hamlet at a river mouth is a tight knot of houses hugging the lock and
+dam, set broad across the water; a ribbon river village strung between
+buitenplaatsen is a single line of houses drawn out along the bank.
+That is the contrast the two forms give here.
+
+How they now differ, measured: each blob's extent along the Lecht's
+local tangent versus across it gives an elongation ratio (along /
+across) of about **0.53 for Lechtsluis** (broad across, area ~56,000
+m²) and about **3.1 for Lechtveen** (long along, area ~102,000 m²). The
+check `_lecht_villages_differ` in `tests/region_tests.gd` requires the
+sluice ratio below 0.9, the ribbon above 1.6, and the two to differ by
+at least 1.0 (all game values). A round blob scores ~1.0 on both, so if
+either village reverts to the default `_blob` the check fails.
+
+For a render, compare the two with top-down views looking straight
+down, about 700 m across each:
+- Lechtsluis: centred on **(12224, 1883)** — a compact cluster broad
+  across the river, the church on its green.
+- Lechtveen: centred on **(12116, 4783)** — a long ribbon of houses
+  lining a single street up the Lecht.

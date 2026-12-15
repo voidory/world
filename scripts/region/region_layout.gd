@@ -308,6 +308,19 @@ func _blob(c: Vector2, r: Vector2, noise_i: int, rough := 0.22, n := 72) -> Pack
 	return out
 
 
+## A blob whose long/short axes are turned to an angle (radians) rather than
+## lying along x/y. Used to elongate a village along or across a river that
+## itself runs at a slant. r.x is the radius along the turned axis, r.y across;
+## the outline keeps the same per-centre noise as _blob (sampled at c).
+func _blob_rot(c: Vector2, r: Vector2, ang: float, noise_i: int, rough := 0.22, n := 72) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n:
+		var a := TAU * i / n
+		var k := 1.0 + rough * _n[noise_i].get_noise_2d(cos(a) * 1.6 + c.x * 0.001, sin(a) * 1.6 + c.y * 0.001)
+		out.append(c + (Vector2(cos(a) * r.x, sin(a) * r.y) * k).rotated(ang))
+	return out
+
+
 func _fill_poly(poly: PackedVector2Array, value: int, only: Array = []) -> void:
 	var bb := Rect2(poly[0], Vector2.ZERO)
 	for p in poly:
@@ -1075,7 +1088,43 @@ func _villages() -> void:
 				pos = Vector2(sand_start(y4) + 1300.0 + 300.0 * _n1(10, y4, 900.0), y4)
 		var r := 170.0 if kind in ["lint", "river"] else 210.0
 		var poly := _blob(pos, Vector2(r * (1.6 if kind == "lint" else 1.0), r * (0.7 if kind == "lint" else 1.0)), 10, 0.25, 24)
+		# The two Lecht villages share kind "river", so without a per-village
+		# form they came out as the same round blob and read as clones. The
+		# authoritative source (data/region_holland.json) now tags each with a
+		# "form": Lechtsluis a "sluice" hamlet at the river mouth, Lechtveen a
+		# "ribbon" village strung along the Lecht between country houses. We
+		# shape the blob (and, for the ribbon, give it a street) from that tag
+		# so the difference is driven per-village, not across all "river"
+		# villages. My own knowledge (no source for these fictional places,
+		# so the sizes/aspects below are labelled game values): a sluice-and-
+		# fort hamlet at a river mouth is a tight knot of houses hugging the
+		# lock, while a ribbon river village is a single line of houses drawn
+		# out along the dike between the buitenplaatsen.
+		var form := String(v.get("form", ""))
+		var lecht_street := PackedVector2Array()
+		if form in ["sluice", "ribbon"]:
+			# The Lecht runs about 17 degrees off due north here; take its local
+			# tangent so "along" and "across" follow the actual river, not x/y.
+			var tang := Vector2(lecht_x(pos.y + 120.0) - lecht_x(pos.y - 120.0), 240.0).normalized()
+			var ang := tang.angle()  # angle of the along-river (long) axis
+			if form == "sluice":
+				# Game values: a compact cluster at the sluice, smaller in area
+				# than the default round village (about half), its long axis set
+				# ACROSS the river so the houses stand along the lock and dam
+				# rather than strung up the bank. No through street: the scatter
+				# fallback gives the tight knot that suits a sluice hamlet.
+				poly = _blob_rot(pos, Vector2(95.0, 185.0), ang, 10, 0.25, 24)
+			else:
+				# Game values: a long, narrow ribbon drawn out ALONG the Lecht
+				# (about 320 m up/down the bank, only ~105 m across), given its
+				# own street down the middle so RegionSites lines the houses in
+				# a single row along the river the way a ribbon village reads.
+				poly = _blob_rot(pos, Vector2(320.0, 105.0), ang, 10, 0.25, 24)
+				var reach := 320.0 + 30.0  # game value: span the ribbon and a little past
+				lecht_street = _densify(PackedVector2Array([pos - tang * reach, pos + tang * reach]), 40.0)
 		settlements.append({"id": v["id"], "name": v["name"], "kind": kind, "pos": pos, "poly": poly})
+		if lecht_street.size() > 1:
+			roads.append({"kind": "road", "points": lecht_street})
 		_fill_poly(poly, Cover.VILLAGE, [Cover.PEAT, Cover.GEEST, Cover.DUNE, Cover.DUNE_VALLEY, Cover.LEVEE, Cover.BASIN, Cover.HEATH, Cover.WOOD, Cover.DRAINED, Cover.FLOODPLAIN])
 		if kind == "brink":
 			# Open fields (the es) on the higher ground beside the village.

@@ -112,6 +112,7 @@
       "kind": "river",
       "place": "lecht",
       "at": 0.12,
+      "form": "sluice",
       "note": "Where the Lecht meets the Binnenzee: a sluice, a lock and a fort."
     },
     {
@@ -120,6 +121,7 @@
       "kind": "river",
       "place": "lecht",
       "at": 0.6,
+      "form": "ribbon",
       "note": "A river village between country houses."
     },
     {
