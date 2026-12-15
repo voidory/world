@@ -26,6 +26,10 @@ value openly as a game value.
     `https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz`.
   - No network either? Push a branch and let CI run the tests and
     smokes.
+- **On a fresh checkout,** run `godot --headless --path . --import` once
+  first. Without it the `class_name` lookups fail. If the home folder
+  isn't writable (a sandbox), point `HOME` and `XDG_DATA_HOME` at a
+  writable folder, because Godot keeps its user data there.
 - **Unit tests** (about 45 s, currently 383 checks):
   `godot --headless --path . -s tests/run_tests.gd`. The region checks
   are in `tests/region_tests.gd`.
