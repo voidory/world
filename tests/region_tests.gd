@@ -172,6 +172,23 @@ func _ground(L: RegionLayout) -> void:
 	var town: Vector3 = at.call(zs.x - 250, zs.y + 150)
 	r.check(int(town.z) in [RegionLayout.Cover.TOWN, RegionGround.GARDEN, RegionGround.QUAY] and town.x > 0.5 and not (town.y > town.x),
 		"Zijlmonde stands dry on raised ground (%.1f m)" % town.x)
+	# The sea dike's crest is a paved street where it runs through the town
+	# (the Zeedijk line), not a grass embankment. Take a point on the
+	# Binnenzee dike crest about 300 m east of the Amel's mouth, well inside
+	# the Zijlmonde wall ring.
+	var zpoly: PackedVector2Array = L.settlement("zijlmonde")["poly"]
+	var binnenzee := PackedVector2Array()
+	for rd: Dictionary in L.roads:
+		if String(rd.get("name", "")) == "Binnenzee dike":
+			binnenzee = rd["points"]
+	var crest_p := Vector2.INF
+	for cp in binnenzee:
+		if cp.x >= zs.x + 280.0 and Geometry2D.is_point_in_polygon(cp, zpoly):
+			crest_p = cp
+			break
+	var dike_ground: Vector3 = at.call(crest_p.x, crest_p.y)
+	r.check(crest_p != Vector2.INF and int(dike_ground.z) == RegionLayout.Cover.TOWN,
+		"the sea dike's crest is paved street inside Zijlmonde at (%.0f, %.0f), kind %d" % [crest_p.x, crest_p.y, int(dike_ground.z)])
 	# Chunks: deterministic, quick, and no bed shown above the water.
 	var x0 := int(p.x) - 16
 	var z0 := int(p.y) - 16

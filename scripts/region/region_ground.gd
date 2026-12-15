@@ -114,6 +114,7 @@ var _buckets := {}  # Vector2i -> Array[int]
 ## A sluice's lock is at most twice this wide.
 const LOCK_HALF := 4.0
 var _moat := {}  # segment -> true, for the town moats (crossed by bridges)
+var _town_dike := {}  # segment -> true, dike segments whose crest runs through a town
 
 var _relief := FastNoiseLite.new()
 var _dune := FastNoiseLite.new()
@@ -411,7 +412,18 @@ func _make_segments() -> void:
 		match String(rd["kind"]):
 			"dike":
 				var crest := _dike_crest(pts, String(rd.get("name", "")))
+				var first := _kind.size()
 				_add_line(pts, F_DIKE, 3.0, crest, 0.0, 0.0, 2.5, 3.0 + 2.5 * 6.0)
+				# Inside a town the dike's crest is a paved street, not a
+				# grass embankment: Amsterdam's sea dike carried the Zeedijk
+				# and Nieuwendijk (as the waterfront comments in
+				# region_sites.gd note). Tag each crest segment that falls in
+				# a town so _apply_segment paves it (cheaper than testing the
+				# town polygons per raster cell).
+				for sg in range(first, _kind.size()):
+					var mid := Vector2((_ax[sg] + _bx[sg]) * 0.5, (_ay[sg] + _by[sg]) * 0.5)
+					if _in_town(mid):
+						_town_dike[sg] = true
 			"road", "grid":
 				# Not through a town's old core, built solid on its own
 				# streets (RegionLayout.town_core).
@@ -660,6 +672,16 @@ func _mouths() -> void:
 					break
 
 
+## Whether a point lies inside a town's wall ring (a built settlement, not
+## a sketched one).
+func _in_town(p: Vector2) -> bool:
+	for st: Dictionary in layout.settlements:
+		if st["kind"] == "town" and not st.get("sketch", false):
+			if Geometry2D.is_point_in_polygon(p, st["poly"] as PackedVector2Array):
+				return true
+	return false
+
+
 ## A dike's crest: a metre or so above the highest ground and water it
 ## stands between; the sea dikes higher.
 func _dike_crest(pts: PackedVector2Array, dike_name: String) -> float:
@@ -861,7 +883,9 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					if d < hw + 1.0:
 						on_road[k] |= 1
 					if d < 1.6:
-						road_g[k] = ROAD
+						# A paved street in the town (the Zeedijk line), else
+						# the usual bare dike road.
+						road_g[k] = Cover.TOWN if _town_dike.has(s) else ROAD
 					elif road_g[k] == 0 and crest - maxf(0.0, d - hw) / slope > ref[k] + 0.08:
 						road_g[k] = DIKE
 				F_ROAD:
