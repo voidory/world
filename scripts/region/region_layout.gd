@@ -577,6 +577,7 @@ func _towns() -> void:
 	# beyond the canals, cross streets on straight lines out from the dam.
 	_town_plan(zplan, zpoly)
 	_town_core(zplan, zpoly)
+	_town_front("zijlmonde", zpoly)
 	# Spaarnhem: an older round town, rings of streets round the market
 	# and church, lanes out to the walls.
 	var srad: Array = []
@@ -698,6 +699,51 @@ func _town_core(pl: Dictionary, poly: PackedVector2Array) -> void:
 			walk += rng.randf_range(50.0, 60.0)
 			n += 1
 		along += span
+
+
+## A street behind the waterfront, parallel to the sea front, inland of
+## the Binnenzee dike. Amsterdam had such a street the length of its
+## waterfront, the Haarlemmerdijk/Haarlemmerstraat line running behind the
+## front row (see https://nl.wikipedia.org/wiki/Haarlemmerdijk ); a street
+## along the back of the waterfront row is the pattern this follows.
+## The pipeline builds _towns() before _roads(), so the "Binnenzee dike"
+## road is not there yet: take the front from the shore. The dike crest
+## sits at shore_y(x) + 45 (see _roads), and FRONT_INLAND m further inland
+## (toward the town centre, +y) runs this street. FRONT_INLAND and the
+## half width below are game values, picked so the street clears the depth
+## of the waterfront's own row (its inland houses run ~30 m back off a 6 m
+## front): no source fixes either number.
+const FRONT_INLAND := 48.0
+
+func _town_front(id: String, poly: PackedVector2Array) -> void:
+	var minx := INF
+	var maxx := -INF
+	for p: Vector2 in poly:
+		minx = minf(minx, p.x)
+		maxx = maxf(maxx, p.x)
+	var mouth := zijlmonde_site().x  # the Amel's mouth; keep the street off the river
+	var run := PackedVector2Array()
+	var lines: Array = []
+	var x := minx
+	while x <= maxx:
+		var q := Vector2(x, shore_y(x) + 45.0 + FRONT_INLAND)
+		# Inside the town, on land, and clear of the river's mouth (mirrors
+		# the waterfront guard in RegionSites: absf(p.x - river) > 60).
+		if shore_y(x) > 0.0 and Geometry2D.is_point_in_polygon(q, poly) and not is_water(q) \
+				and _edge_dist(q, poly) > 8.0 and absf(x - mouth) > 60.0:
+			run.append(q)
+		elif run.size() > 1:
+			lines.append(run)
+			run = PackedVector2Array()
+		else:
+			run = PackedVector2Array()
+		x += 8.0
+	if run.size() > 1:
+		lines.append(run)
+	# The inward normal points from the sea toward the town centre (+y).
+	for ln: PackedVector2Array in lines:
+		var out := Vector2(0, 1)
+		town_streets.append({"town": id, "points": ln, "hw": 3.0, "front_street": true, "out": out})
 
 
 ## A point of a town plan: ring k, angle a.
