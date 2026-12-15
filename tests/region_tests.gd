@@ -215,8 +215,58 @@ func _ground(L: RegionLayout) -> void:
 	r.check(t.cached_bases() < 20, "only the chunks asked for are made (%d)" % t.cached_bases())
 	t.apply_brush(TerrainWorld.Op.DIG, Vector3(p.x + 90, 0, p.y), 2.0, 0.3, 0.0)
 	r.check(t.export_edits().size() >= 1 and t.get_height(p.x + 90, p.y) < field.x, "digging in the region is saved by chunk")
+	_spawn_view(L, t)
 	t.free()
 	_sites(L, g, at)
+
+
+## The opening view: the fresh spawn stands dry on the Amel's east dike in
+## the start zone, facing a landmark (Zijlmonde's skyline) up the river. The
+## real RegionWorld.start_point()/start_yaw() are exercised here, so the test
+## fails if the orientation is reverted. Game values (no historical figure to
+## source): "dry raised ground" is ground at least 0.5 m above its water and
+## above +0.3 m; the landmark must lie within 25 degrees of the view and
+## within 2000 m (Zijlmonde sits about 1.1 km north and its towers carry no
+## draw range, so they stand on the horizon from the dike). The angle is
+## tight (5 deg) on purpose: the landmark must sit near the centre of the
+## opening view, so the default camera yaw (0, due north, about 10 deg off
+## the town from this spawn) fails and only the aimed yaw passes.
+func _spawn_view(L: RegionLayout, t: TerrainWorld) -> void:
+	var dry_above_water := 0.5
+	var dry_above_sea := 0.3
+	var view_angle_deg := 5.0
+	var view_dist_m := 2000.0
+	var rw: Object = load("res://scripts/region/region_world.gd").new()
+	rw.layout = L
+	rw.terrain = t
+	var spawn: Vector3 = rw.start_point()
+	var yaw: float = rw.start_yaw(spawn)
+	# Dry raised ground: height above its water and above the sea threshold.
+	var water: float = _water_at(t, spawn.x, spawn.z)
+	var dry := (water == WorldData.NO_WATER or spawn.y - water > dry_above_water) and spawn.y > dry_above_sea
+	# In the start zone (Zijlmonde's).
+	var c := L.cell_of(Vector2(spawn.x, spawn.z))
+	var in_start := L.zone[L.idx(c.x, c.y)] == L.zone_index("zijlmonde")
+	r.check(dry and in_start, "the fresh spawn stands dry on the Amel dike in the start zone (%.1f m at %.0f,%.0f)" % [spawn.y, spawn.x, spawn.z])
+	# The view faces Zijlmonde: a Y rotation by yaw sends forward (0,0,-1)
+	# to (-sin yaw, -cos yaw); the angle to the town must be small and the
+	# town near enough to see.
+	var zs := L.zijlmonde_site()
+	var to_town := Vector2(zs.x - spawn.x, zs.y - spawn.z)
+	var view := Vector2(-sin(yaw), -cos(yaw))
+	var ang := rad_to_deg(view.angle_to(to_town))
+	rw.free()
+	r.check(absf(ang) < view_angle_deg and to_town.length() < view_dist_m,
+		"the opening view faces Zijlmonde's skyline (yaw %.3f, %.1f deg off, town %.0f m north)" % [yaw, ang, to_town.length()])
+
+
+## The water surface at a world point from a terrain, or NO_WATER if dry.
+func _water_at(t: TerrainWorld, x: float, z: float) -> float:
+	var w1 := PackedFloat32Array([0.0])
+	var h1 := PackedFloat32Array([0.0])
+	var g1 := PackedByteArray([0])
+	(t.source as RegionGround).fill(roundi(x), roundi(z), 1, h1, g1, w1)
+	return w1[0]
 
 
 ## The buildings and works the ground makes room for.

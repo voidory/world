@@ -422,3 +422,32 @@ water; the weigh house; a hofje; fluyts moored off the front.
 Still bare: a band of open ground between the waterfront row and the
 ends of the canal ring. In Amsterdam another street ran there,
 parallel to the front.
+
+### The opening view at spawn
+
+The player starts on the Amel's east dike, on the dike crest about a
+kilometre south of Zijlmonde (`RegionWorld.start_point`). The position
+was already right (dry, raised, in the start zone), but nothing aimed
+the camera: a fresh spawn used the player's default yaw (0, due north),
+so the opening shot could face empty polder.
+
+Now `RegionWorld.start_yaw` turns the fresh spawn to face Zijlmonde's
+skyline up the river. Zijlmonde's church towers carry no draw range
+(like all towers, churches and mills), so they stand on the horizon
+from the dike. From the chosen spawn the town sits about 1.1 km north
+and only a few degrees off due north, so the yaw is small (about 0.17
+rad). Spawn and view, for a render: position (7836, 2756), yaw 0.169
+rad, facing Zijlmonde's towers to the north.
+
+My own knowledge (not checked against a particular source): coming up a
+river dike toward a walled Holland town, what a traveller of the period
+saw first were the church towers rising over the flat polder, so that
+is what the opening view faces. A saved game still restores its own
+camera yaw; only a fresh start is aimed.
+
+Game values (no historical figure to source): the test in
+`tests/region_tests.gd` treats "dry raised ground" as ground at least
+0.5 m above its water and above +0.3 m, and requires the landmark to
+lie within 5 degrees of the view direction and within 2000 m. The 5
+degree bound is deliberately tight so the old default yaw (about 10
+degrees off the town) fails and only the aimed yaw passes.
