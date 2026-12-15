@@ -387,8 +387,12 @@ func _make_segments() -> void:
 	# bridges nothing).
 	for ts: Dictionary in layout.town_streets:
 		_add_line(ts["points"], F_STREET, ts["hw"], 0.0, 0.0, 0.0, 1.0, float(ts["hw"]) + 1.0)
-	# The market in the middle of the rings.
+	# The market in the middle of the rings. River-parallel towns (empty
+	# rings) have no central market square here; their market is placed by
+	# RegionSites off the river, paved with the church/town-hall squares below.
 	for pl: Dictionary in layout.town_plans:
+		if (pl["rings"] as Array).is_empty():
+			continue
 		var r: Vector2 = (pl["r0"] as Vector2) + (pl["step"] as Vector2) * float((pl["rings"] as Array).min())
 		var sq := minf(minf(r.x, r.y) - 20.0, 70.0)
 		_add(pl["c"], (pl["c"] as Vector2) + Vector2(0.01, 0), F_STREET, sq, 0.0, 1.0, 0.0, 1.0, sq + 1.0)

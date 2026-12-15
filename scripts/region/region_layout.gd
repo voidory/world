@@ -578,14 +578,20 @@ func _towns() -> void:
 	_town_plan(zplan, zpoly)
 	_town_core(zplan, zpoly)
 	_town_front("zijlmonde", zpoly)
-	# Spaarnhem: an older round town, rings of streets round the market
-	# and church, lanes out to the walls.
-	var srad: Array = []
-	for i in 8:
-		srad.append((i + 0.5) * TAU / 8.0)
-	_town_plan({"town": "spaarnhem", "c": sc, "r0": Vector2(120, 105), "step": Vector2(95, 82),
-		"a0": 0.0, "a1": TAU, "rings": [0.0, 1.0, 2.0, 3.0, 4.0], "canals": [],
-		"radials": srad, "k_in": 0.0, "k_out": 5.0}, spoly)
+	# Spaarnhem: not rings round a centre but a town that ran long along its
+	# river, as (my own reading, unverified here) Haarlem grew out either
+	# side of the Spaarne. So it is laid out like Zijlmonde's old core -
+	# lines parallel to the river, the blocks between built solid - and gets
+	# no concentric ring streets. The plan is still registered (town_plans)
+	# so RegionSites can look it up, but with empty rings and radials it
+	# emits no ring/cross streets; _town_core lays the river-parallel lines.
+	# A minimal ring geometry centred on sc keeps plan_k/plan_spacing well
+	# defined for the generic consumers; r0/step are game values large
+	# enough to span the town but otherwise unused.
+	var splan := {"town": "spaarnhem", "c": sc, "r0": Vector2(120, 105), "step": Vector2(95, 82),
+		"a0": 0.0, "a1": TAU, "rings": [], "canals": [], "radials": [], "k_in": 0.0, "k_out": 5.0}
+	_town_plan(splan, spoly)
+	_town_core(splan, spoly)
 
 
 ## Whether a river runs between quays here: inside a built town, well in
@@ -622,28 +628,94 @@ static func plan_k(pl: Dictionary, p: Vector2) -> float:
 ## from the river, east +), hw} in town_streets or (canals) town_canals.
 const CORE_LINES := [[60.0, "street", 3.0], [100.0, "canal", 8.0], [150.0, "canal", 8.0], [200.0, "street", 3.0]]
 
+# My own reading (unverified here, no source to hand): Haarlem, Spaarnhem's
+# model, did not grow in concentric rings but ran long along the river
+# Spaarne, the town stretched out either side of the water; its Grote Markt
+# and the Grote Kerk (St-Bavo) stood set back from the river, not on the
+# quay. So Spaarnhem is laid out like Zijlmonde's old core - lines parallel
+# to the river - rather than as rings round a centre. Zijlmonde's own core
+# (the Amel, behind its dam) is unchanged below; the river-parallel path is
+# shared, with the town-specific bits (which river, where the core sits)
+# parameterised.
 func _town_core(pl: Dictionary, poly: PackedVector2Array) -> void:
 	var id: String = pl["town"]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value + 77
+	# A distinct, deterministic seed per town so the cross-street RNG of one
+	# does not collide with the other's (Zijlmonde keeps seed_value + 77).
+	rng.seed = seed_value + (77 if id == "zijlmonde" else 91)
 	var dam: Vector2 = pl["c"]
-	var ok := func(p: Vector2, margin: float) -> bool:
-		if not Geometry2D.is_point_in_polygon(p, poly) or p.y < dam.y + 55.0 or is_water(p):
-			return false
-		var kq := plan_k(pl, p)
-		return kq * plan_spacing(pl, atan2((p - dam).y, -(p - dam).x)) < -margin
-	# The river's line through the core, smoothed, south from the dam.
+	var river_id := "amel" if id == "zijlmonde" else "spaar"
+	var ok: Callable
+	if id == "zijlmonde":
+		ok = func(p: Vector2, margin: float) -> bool:
+			if not Geometry2D.is_point_in_polygon(p, poly) or p.y < dam.y + 55.0 or is_water(p):
+				return false
+			var kq := plan_k(pl, p)
+			return kq * plan_spacing(pl, atan2((p - dam).y, -(p - dam).x)) < -margin
+	else:
+		# River-parallel towns (Spaarnhem): no ring plan to sit inside, so
+		# accept any dry point well inside the walls. The margin keeps the
+		# core lines and their alleys clear of the rampart; 24 m from the
+		# walls is a game value (it matches _town_plan's own wall set-back).
+		ok = func(p: Vector2, _margin: float) -> bool:
+			if not Geometry2D.is_point_in_polygon(p, poly) or is_water(p):
+				return false
+			return _edge_dist(p, poly) > 24.0
+	# The river's line through the core, smoothed. For Zijlmonde: south from
+	# the dam, inside the old moat. For Spaarnhem: the Spaar's reach that
+	# runs through the town polygon, ordered along the river.
 	var axis := PackedVector2Array()
 	for wt in waters:
-		if wt["id"] == "amel":
-			for p: Vector2 in wt["points"]:
+		if wt["id"] != river_id:
+			continue
+		for p: Vector2 in wt["points"]:
+			if id == "zijlmonde":
 				if p.y >= dam.y and plan_k(pl, p) < 0.3:
 					axis.append(p)
-	axis.reverse()  # north to south
+			else:
+				# Keep the river's points inside (or just outside) the town,
+				# in river order; a 60 m margin outside the wall so the core
+				# lines reach the edge. The 60 m is a game value.
+				if _edge_dist(p, poly) < 60.0 or Geometry2D.is_point_in_polygon(p, poly):
+					axis.append(p)
+	if id == "zijlmonde":
+		axis.reverse()  # north to south
 	var sm := axis.duplicate()
 	for i in range(2, axis.size() - 2):
 		sm[i] = (axis[i - 2] + axis[i - 1] + axis[i] + axis[i + 1] + axis[i + 2]) / 5.0
 	axis = sm
+	if id != "zijlmonde":
+		# The Spaar bends sharply where it enters the town; core lines run
+		# true only where the river is locally straight. Keep the central,
+		# gently-turning reach nearest the market, dropping points once the
+		# river's tangent turns more than ~35 deg from the market's (so the
+		# parallel canals never converge and cross-street bridges don't
+		# overshoot into the water). 35 deg and the market anchor are game
+		# values.
+		var sc0: Vector2 = pl["c"]
+		var anchor := 0
+		var abest := INF
+		for i in axis.size():
+			var da := axis[i].distance_to(sc0)
+			if da < abest:
+				abest = da
+				anchor = i
+		# Tangents over a long baseline (+/-5 points) so the river's fine
+		# meander does not count as a turn; only the overall bend does.
+		var span_t := PackedVector2Array()
+		for i in axis.size():
+			var a := axis[maxi(i - 5, 0)]
+			var b := axis[mini(i + 5, axis.size() - 1)]
+			span_t.append((b - a).normalized())
+		var ref_t := span_t[anchor]
+		var lo := anchor
+		var hi := anchor
+		var limit := cos(deg_to_rad(35.0))
+		while lo > 0 and ref_t.dot(span_t[lo - 1]) >= limit:
+			lo -= 1
+		while hi < axis.size() - 1 and ref_t.dot(span_t[hi + 1]) >= limit:
+			hi += 1
+		axis = axis.slice(lo, hi + 1)
 	var mean_t := (axis[axis.size() - 1] - axis[0]).normalized()
 	for side: float in [-1.0, 1.0]:
 		var out := Vector2(-mean_t.y, mean_t.x) * side

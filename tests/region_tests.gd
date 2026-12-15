@@ -406,6 +406,49 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 		print("    %s: %d footprints cut into another's" % [id, cut])
 		r.check(hs.size() > 300 and terraced > hs.size() * 0.85 and overlaps == 0,
 			"%s's houses stand in terraces (%d of %d with a neighbour wall to wall), none overlapping" % [id, terraced, hs.size()])
+		if id == "spaarnhem":
+			# Spaarnhem is laid out along the Spaar, not in concentric rings
+			# round its centre (as, my own reading, Haarlem ran long along the
+			# Spaarne). These checks would all fail under the old ring plan.
+			# (a) Its plan now lays core lines (streets/canals along the
+			# river); the old concentric plan laid none.
+			var core_lines := 0
+			for ts: Dictionary in L.town_streets:
+				if ts.get("town", "") == id and ts.has("core"):
+					core_lines += 1
+			for tc: Dictionary in L.town_canals:
+				if tc.get("town", "") == id and tc.has("core"):
+					core_lines += 1
+			r.check(core_lines >= 4, "spaarnhem is built along the Spaar: %d core lines parallel to the river" % core_lines)
+			var spaar: PackedVector2Array
+			for wt: Dictionary in L.waters:
+				if wt["id"] == "spaar":
+					spaar = wt["points"]
+			var near_river := func(p: Vector2) -> float:
+				var best := INF
+				for i in spaar.size() - 1:
+					best = minf(best, Geometry2D.get_closest_point_to_segment(p, spaar[i], spaar[i + 1]).distance_to(p))
+				return best
+			# (b) The houses lie in a band along the Spaar, not in a disc of
+			# rings round the centre. Every house stands on one of the core
+			# lines, so (nearly) all of them sit within the core band of the
+			# river (its lines reach ~200 m out, plus a house's depth; 230 m
+			# is a game value). The old concentric plan filled a disc ~500 m
+			# across round the centre, so a large share of its houses would
+			# have stood well beyond this band: the check would fail.
+			var in_band := 0
+			for h: Dictionary in hs:
+				if near_river.call(h["pos"] as Vector2) <= 230.0:
+					in_band += 1
+			r.check(in_band > hs.size() * 0.9, "spaarnhem runs along the Spaar, not in rings (%d of %d houses within the river's core band)" % [in_band, hs.size()])
+			# (c) The great church and its market sit off the Spaar (the
+			# Grote Markt pattern), not on the quay.
+			var churches: Array = by.get("church", []).filter(func(x): return x.get("town", "") == id)
+			var halls: Array = by.get("townhall", []).filter(func(x): return x.get("town", "") == id)
+			r.check(churches.size() >= 1 and halls.size() >= 1, "spaarnhem has a great church and a town hall by its market (%d, %d)" % [churches.size(), halls.size()])
+			var ch_d: float = near_river.call(churches[0]["pos"] as Vector2)
+			var th_d: float = near_river.call(halls[0]["pos"] as Vector2)
+			r.check(ch_d > 60.0 and th_d > 60.0, "spaarnhem's church (%.0f m) and town hall (%.0f m) stand off the Spaar, not on the quay" % [ch_d, th_d])
 	var walls: int = by.get("garden_wall", []).size()
 	var limes: int = by.get("avenue_tree", []).size()
 	var quays: int = by.get("quay_wall", []).size()

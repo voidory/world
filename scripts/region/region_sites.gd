@@ -152,6 +152,25 @@ func _towns() -> void:
 			spots = [[Vector2(_river_x(oy) + 76.0, oy), Vector2.UP, true],
 				[RegionLayout.plan_point(pl0, 1.5, 0.55), Vector2.LEFT, true],
 				[Vector2(_river_x(ny) - 76.0, ny), Vector2.UP, false]]
+		elif id == "spaarnhem":
+			# My own reading (unverified here, no source to hand): Haarlem's
+			# Grote Markt and its Grote Kerk (St-Bavo) stood set back from
+			# the river Spaarne, not on the quay. So Spaarnhem's great church
+			# faces an open market square set off the Spaar. SETBACK is a
+			# game value: 120 m from the river's middle, out past the core's
+			# river-parallel canals (the outer lines reach ~200 m, but the
+			# church then stands a block in from the water, not on the quay).
+			var setback := 120.0
+			var ax := _river_near(c)  # [point on the Spaar, its tangent]
+			var rp: Vector2 = ax[0]
+			var tg: Vector2 = ax[1]
+			# Off the river on the side the town centre lies.
+			var off := tg.orthogonal()
+			if off.dot(c - rp) < 0.0:
+				off = -off
+			var market := rp + off * setback
+			# The church fronts the square, its tower to the market side.
+			spots = [[market, -off, true]]
 		for sp: Array in spots:
 			var q2: Vector2 = sp[0] if id == "zijlmonde" else _clear_spot(sp[0], 30.0)
 			var cd: Vector2 = sp[1]
@@ -174,6 +193,19 @@ func _towns() -> void:
 			var wg := _site("waag", Vector2(_river_x(wy) + amel_hw + 6.0 + 7.0, wy), Vector2.LEFT, Vector3.ZERO, true)
 			wg["town"] = id
 			_harbour(id, poly)
+		# Spaarnhem's town hall beside the market square, across it from the
+		# great church, both off the Spaar (the Grote Markt pattern). No
+		# weigh house here: a town hall and an open square is the lower-risk
+		# choice and keeps Zijlmonde's single waag the only one.
+		if id == "spaarnhem":
+			var chs: Array = list.filter(func(x): return x.get("town", "") == id and x["kind"] == "church")
+			if not chs.is_empty():
+				var cpos: Vector2 = chs[0]["pos"]
+				var cdir: Vector2 = chs[0]["dir"]
+				# The square opens in front of the church (the way it faces);
+				# the town hall stands across it. 44 m square is a game value.
+				var th := _site("townhall", _clear_spot(cpos + cdir * 44.0, 44.0), -cdir, Vector3.ZERO, true)
+				th["town"] = id
 		var keep_clear: Array[Vector2] = []
 		for st2 in list:
 			if st2["kind"] == "tower" or st2["kind"] == "church" or st2["kind"] == "gate":
@@ -447,6 +479,33 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				break
 			u += 2.0
 		_garden(back, n, gd[2], gd[3], g)
+	# Spaarnhem's almshouse courts. It has no outer ring streets to tuck
+	# them along as Zijlmonde does, and its core blocks are built solid; so
+	# its hofjes sit off the far ends of the cross alleys, on dry inner land
+	# clear of the houses. 24 m square and 140 m apart are game values.
+	if id == "spaarnhem":
+		var hofs: Array[Vector2] = []
+		for cs: Dictionary in across:
+			if hofs.size() >= 3:
+				break
+			var cpts: PackedVector2Array = cs["points"]
+			# The alley's far end, back from the river.
+			var e0: Vector2 = cpts[0]
+			var e1: Vector2 = cpts[cpts.size() - 1]
+			var endp: Vector2 = e0 if e0.distance_to(c) > e1.distance_to(c) else e1
+			if not Geometry2D.is_point_in_polygon(endp, poly) or not _dry(endp, 14.0):
+				continue
+			if not hofs.all(func(o): return o.distance_to(endp) > 140.0):
+				continue
+			var cn := (endp - c).normalized()
+			var hf := endp
+			if not _town_spot(hf, cn, 24.0, 24.0, poly, keep_clear, [], taken, false):
+				continue
+			var hj := _site("hofje", hf + cn * 12.0, -cn, Vector3.ZERO, true)
+			hj["town"] = id
+			house += 1
+			_take(taken, hf, cn, 24.0, house, 24.0)
+			hofs.append(endp)
 
 
 ## The harbour before a port town's waterfront: a palisade of piles out
@@ -702,6 +761,26 @@ func _by_river(p: Vector2, r: float) -> bool:
 				if Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1]).distance_to(p) < r:
 					return true
 	return false
+
+
+## The Spaar's point nearest p and its tangent there: [point, unit tangent].
+## Used to set Spaarnhem's market and church off the river.
+func _river_near(p: Vector2) -> Array:
+	var best := p
+	var tg := Vector2.RIGHT
+	var bd := INF
+	for wt: Dictionary in layout.waters:
+		if wt["id"] != "spaar":
+			continue
+		var pts: PackedVector2Array = wt["points"]
+		for i in pts.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])
+			var d := q.distance_to(p)
+			if d < bd:
+				bd = d
+				best = q
+				tg = (pts[i + 1] - pts[i]).normalized()
+	return [best, tg]
 
 
 ## The Amel's middle (x) at a given y, where it runs north to the dam.
