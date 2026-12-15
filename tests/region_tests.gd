@@ -411,24 +411,56 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	r.check(gardens > n * n * 0.2 and paved > n * n * 0.04, "in Zijlmonde, gardens (%d%%) and paved streets and quays (%d%%)" % [100 * gardens / (n * n), 100 * paved / (n * n)])
 	# The band behind the waterfront, between the sea dike and the ends of
 	# the canal ring, filled by the street modelled on Amsterdam's
-	# Haarlemmerdijk line (RegionLayout._town_front). Sample a patch west of
-	# the Amel's mouth that lands in that band: world x [6900, 7040],
-	# z [1180, 1320], 140 x 140 at 1 m per sample.
-	var bn := 140
-	var bx0 := 6900
-	var bz0 := 1180
-	var bh := PackedFloat32Array(); bh.resize(bn * bn)
-	var bg := PackedByteArray(); bg.resize(bn * bn)
-	var bw := PackedFloat32Array(); bw.resize(bn * bn)
-	g.fill(bx0, bz0, bn, bh, bg, bw)
-	var bcounts := {}
-	for k in bn * bn:
-		bcounts[bg[k]] = bcounts.get(bg[k], 0) + 1
-	var covered: int = bcounts.get(RegionGround.GARDEN, 0) + bcounts.get(RegionLayout.Cover.TOWN, 0) + bcounts.get(RegionGround.QUAY, 0)
-	# 0.6 is a game value: the band holds houses, their gardens and the
-	# street; the uncovered rest is the bare dike crest (paved later) and
-	# the odd edge of grass. No source fixes a coverage figure.
-	r.check(covered > bn * bn * 0.6, "the waterfront band behind Zijlmonde is filled by buildings and gardens (%d%% covered)" % [100 * covered / (bn * bn)])
+	# Haarlemmerdijk line (RegionLayout._town_front). The feature's real,
+	# measurable effect is built frontage: houses added in that band. Raw
+	# ground coverage does not capture it, because the canal-ring houses'
+	# walled gardens already fill the bare grass; the street only swaps some
+	# garden cells for pavement, leaving total cover unchanged. So count the
+	# houses and warehouses that fall in the band instead.
+	#
+	# The band mirrors how _town_front draws its line: the sea front is the
+	# dike crest at shore_y(x) + 45, the street runs FRONT_INLAND (48 m)
+	# further in, and houses sit on both of its sides. Take the band as
+	# shore_y(x) + 45 < y < shore_y(x) + 140 (front of the dike to just past
+	# the street's inland houses) within |x - 7650| < 900 of the Amel's
+	# mouth, the stretch _town_front's straightened front covers.
+	var zband := 0
+	var zband_total := 0
+	for h2: Dictionary in (by["house"] + by.get("warehouse", [])):
+		if h2.get("town", "") != "zijlmonde":
+			continue
+		zband_total += 1
+		var hp: Vector2 = h2["pos"]
+		var sy := L.shore_y(hp.x)
+		if sy > 0.0 and hp.y > sy + 45.0 and hp.y < sy + 140.0 and absf(hp.x - 7650.0) < 900.0:
+			zband += 1
+	# 450 is a game value: no source fixes a count. The pre-street layout
+	# held 289 houses/warehouses in this band (the canal-ring row's ends);
+	# the front street lifts it to 612. 450 sits clear of both, so this
+	# check fails if _town_front's line is removed.
+	r.check(zband > 450, "the waterfront band behind Zijlmonde is built up: %d houses and warehouses between the sea front and the canal ring (of %d in the town)" % [zband, zband_total])
+	# A coverage flavour too, straight over the street's own line. Sample a
+	# strip centred on the band street west of the mouth: world x from 6960,
+	# z centred on shore_y(x) + 45 + FRONT_INLAND, 120 x 120 at 1 m. Without
+	# the street this strip is garden and grass; the street lays a paved
+	# TOWN crown down its middle, so paved cells appear here only once
+	# _town_front has run.
+	var sx0 := 6960
+	var ssy := L.shore_y(float(sx0) + 60.0)
+	var sz0 := int(ssy + 45.0 + RegionLayout.FRONT_INLAND) - 8
+	var sn := 120
+	var sh := PackedFloat32Array(); sh.resize(sn * sn)
+	var sg := PackedByteArray(); sg.resize(sn * sn)
+	var sw := PackedFloat32Array(); sw.resize(sn * sn)
+	g.fill(sx0, sz0, sn, sh, sg, sw)
+	var spaved := 0
+	for k in sn * sn:
+		if sg[k] == RegionLayout.Cover.TOWN:
+			spaved += 1
+	# 0.01 is a game value: the strip is mostly gardens and houses; the
+	# street's paved crown is a thin ribbon through it. Any paved TOWN here
+	# means the street is laid. No source fixes a figure.
+	r.check(spaved > sn * sn * 0.01, "the band street is paved behind Zijlmonde's waterfront (%d%% of the strip over its line)" % [100 * spaved / (sn * sn)])
 	# The port: warehouses on the waterfront, by the Dam and on the outer
 	# canal, the weigh house on the Dam, almshouse courts in both towns, the
 	# palisade and ships in the harbour.
