@@ -50,6 +50,32 @@ func run() -> void:
 	for q in L.border:
 		bok = bok and q.y > L.breede_y(q.x) + 1500.0
 	r.check(bok, "the 1648 border runs south of the great river")
+	# The Breede meanders: its course swings well clear of a straight line.
+	# Threshold is a game value (great lowland rivers bend in broad meanders,
+	# my own knowledge; no source gives a figure for this fictional river). The
+	# old near-straight line swung only ~470 m peak-to-trough, so 1000 m proves
+	# a real meander and fails the old form.
+	var meander_swing_min := 1000.0  # game value
+	var by_lo := INF
+	var by_hi := -INF
+	var bx := 0.0
+	var band_in := true
+	var clear := true
+	while bx <= L.size.x:
+		var by := L.breede_y(bx)
+		by_lo = minf(by_lo, by)
+		by_hi = maxf(by_hi, by)
+		# The whole river band (centre +/- half, dikes at +/- 580) stays in-map.
+		band_in = band_in and (by - L.breede_half(bx) - 580.0) > 0.0 and (by + L.breede_half(bx) + 580.0) < L.size.y
+		# The course never runs through a town polygon.
+		for tw in L.settlements:
+			var poly: PackedVector2Array = tw.get("poly", PackedVector2Array())
+			if poly.size() >= 3 and Geometry2D.is_point_in_polygon(Vector2(bx, by), poly):
+				clear = false
+		bx += 64.0
+	var swing := by_hi - by_lo
+	r.check(swing >= meander_swing_min and band_in and clear,
+		"the Breede meanders (%.0f m swing >= %.0f m), its band in-map and clear of the towns" % [swing, meander_swing_min])
 	var tv: PackedVector2Array = _water(L, "trekvaart")["points"]
 	r.check(tv[0].distance_to(s["pos"]) < 400.0 and Geometry2D.is_point_in_polygon(tv[-1], z["poly"]), "the trekvaart joins Spaarnhem and Zijlmonde")
 	# Field patterns follow the sources.

@@ -451,3 +451,46 @@ Game values (no historical figure to source): the test in
 lie within 5 degrees of the view direction and within 2000 m. The 5
 degree bound is deliberately tight so the old default yaw (about 10
 degrees off the town) fails and only the aimed yaw passes.
+
+### The great river's meander
+
+The Breede ran almost dead straight: `_breede_line()` in
+`scripts/region/region_layout.gd` set the centre line to
+`9450 + 300*noise + 150*sin(x/760)`, a combined wander of only about
+470 m peak-to-trough over the 16 km width, so it read as a ruled line
+rather than a river.
+
+My own knowledge (not checked against a particular source): great
+lowland rivers in a delta wander in broad meanders across their valley,
+not in a straight cut. No source gives a figure for this fictional
+river, so the shape is chosen openly as game values. The new centre
+line layers a long primary bend (amplitude 820 m, wavelength about
+16 km, one big sweep across the map), a shorter sine (amplitude 240 m,
+wavelength about 7 km) and a low-frequency noise term (amplitude 220 m)
+so the course is a meander rather than a repeating sine. The mean stays
+at y ~9450, and the measured peak-to-trough swing is about 1720 m
+(centre range y ~8386 to ~10109).
+
+That keeps the whole river band inside the 16 km x 16 km map (centre
++/- `breede_half` + the 580 m dikes stays within 0..16000) and well
+clear of every town: the northern towns sit at y under ~3630 and Werpen
+in the south at y over ~12600, so the river never comes near a town
+polygon. The ripple checks still hold: the Lecht still branches within
+700 m of the Breede at its start (now about 544 m, since the Lecht's
+first row is tied to `breede_y` there and both move together), and the
+1648 border still runs south of `breede_y + 1500`.
+
+Game value (no historical figure to source): the meander test in
+`tests/region_tests.gd` samples `breede_y(x)` across the width and
+requires the peak-to-trough swing to be at least 1000 m, a threshold
+set well above the old ~470 m so the near-straight form fails and the
+meander passes; it also checks the band stays in-map and the course
+enters no town polygon.
+
+For a render: a top-down view of the whole map (centre about
+(8000, 8000), looking straight down) shows the full sweep of the bend
+across the middle. For an oblique shot of the meander, place the camera
+near (5000, 7000) looking south-east toward the river centre around
+(4350, 10100) where the course bows farthest south, or near
+(11000, 7300) looking south toward the up-stream bend at about
+(11010, 8390) where the course rises farthest north.

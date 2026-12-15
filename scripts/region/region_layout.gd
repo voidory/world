@@ -197,7 +197,16 @@ func _breede_line() -> void:
 	_breede_y.resize(w)
 	for c in w:
 		var x := (c + 0.5) * cell
-		_breede_y[c] = 9450.0 + 300.0 * _n1(8, x, 3200.0) + 150.0 * sin(x / 760.0 + 0.4)
+		# Great lowland rivers meander in broad bends, not a near-straight line
+		# (my own knowledge of the lower Rhine/Meuse delta; no source gives a
+		# figure for this fictional river, so the amplitudes and wavelengths
+		# below are chosen openly as game values). A long primary bend sets the
+		# main wander; a shorter sine and a low-frequency noise term break the
+		# pure-sine regularity so the course reads as a natural meander.
+		_breede_y[c] = 9450.0 \
+			+ 820.0 * sin(x / 2550.0 + 0.3) \
+			+ 240.0 * sin(x / 1150.0 + 1.7) \
+			+ 220.0 * _n1(8, x, 4200.0)
 
 
 func breede_y(x: float) -> float:
