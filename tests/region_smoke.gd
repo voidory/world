@@ -260,7 +260,7 @@ func _run() -> void:
 		board.out()
 	await process_frame
 	var back := Vector2(player.global_position.x - door.x, player.global_position.z - door.y).length()
-	expect(not th.is_empty() and went == "Into the town hall" and open_ok and main.board == null and back < 3.0,
+	expect(not th.is_empty() and th.get("town", "") == "zijlmonde" and went == "Into the town hall" and open_ok and main.board == null and back < 3.0,
 		"Zijlmonde's town hall opens the board over the region, and you come back out at its door (%.1f m off)" % back)
 	# A save there puts you back at the door too.
 	player.teleport(spot + Vector3.UP)
