@@ -409,6 +409,26 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	var gardens: int = counts.get(RegionGround.GARDEN, 0)
 	var paved: int = counts.get(RegionLayout.Cover.TOWN, 0) + counts.get(RegionGround.QUAY, 0)
 	r.check(gardens > n * n * 0.2 and paved > n * n * 0.04, "in Zijlmonde, gardens (%d%%) and paved streets and quays (%d%%)" % [100 * gardens / (n * n), 100 * paved / (n * n)])
+	# The band behind the waterfront, between the sea dike and the ends of
+	# the canal ring, filled by the street modelled on Amsterdam's
+	# Haarlemmerdijk line (RegionLayout._town_front). Sample a patch west of
+	# the Amel's mouth that lands in that band: world x [6900, 7040],
+	# z [1180, 1320], 140 x 140 at 1 m per sample.
+	var bn := 140
+	var bx0 := 6900
+	var bz0 := 1180
+	var bh := PackedFloat32Array(); bh.resize(bn * bn)
+	var bg := PackedByteArray(); bg.resize(bn * bn)
+	var bw := PackedFloat32Array(); bw.resize(bn * bn)
+	g.fill(bx0, bz0, bn, bh, bg, bw)
+	var bcounts := {}
+	for k in bn * bn:
+		bcounts[bg[k]] = bcounts.get(bg[k], 0) + 1
+	var covered: int = bcounts.get(RegionGround.GARDEN, 0) + bcounts.get(RegionLayout.Cover.TOWN, 0) + bcounts.get(RegionGround.QUAY, 0)
+	# 0.6 is a game value: the band holds houses, their gardens and the
+	# street; the uncovered rest is the bare dike crest (paved later) and
+	# the odd edge of grass. No source fixes a coverage figure.
+	r.check(covered > bn * bn * 0.6, "the waterfront band behind Zijlmonde is filled by buildings and gardens (%d%% covered)" % [100 * covered / (bn * bn)])
 	# The port: warehouses on the waterfront, by the Dam and on the outer
 	# canal, the weigh house on the Dam, almshouse courts in both towns, the
 	# palisade and ships in the harbour.
