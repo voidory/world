@@ -494,3 +494,49 @@ near (5000, 7000) looking south-east toward the river centre around
 (4350, 10100) where the course bows farthest south, or near
 (11000, 7300) looking south toward the up-stream bend at about
 (11010, 8390) where the course rises farthest north.
+
+### Middelwijde's street plan
+
+Middelwijde (data id `wijdemeer`) is the village "laid out at the
+crossroads in the middle of the drained lake" (its note in
+`data/region_holland.json`). It sits at the centroid of the drained
+Wijde polder, at about (9702, 3651).
+
+`RegionSites._villages()` lines village houses gable-end along any road
+that crosses the village polygon and only falls back to a scatter grid
+when no road passes through. The drained-lake builder (`_drained_grid`)
+already lays grid roads through the polder, and the pair that runs
+through the polder centre happened to pass through Middelwijde's blob,
+so the houses did line a crossroads rather than scattering. But that
+crossroads was an incidental by-product of the farm-plot grid (those
+roads are clipped to the polder interior and serve the plots, not the
+village), not a street the village was given on purpose.
+
+`RegionLayout._villages()` now lays Middelwijde its own crossroads: two
+straight streets (`kind "road"`) meeting at the green in the middle,
+aligned to the same 9 degree polder-grid axes (`u` and its orthogonal
+`v`) the drained plots run on, so the village street continues the grid
+rather than cutting across it. Each arm spans the blob radius plus a
+little (210 + 30 m), so houses line most of its length. With the two
+streets the village holds about 146 houses, all within 19 m of a
+street, the arms reaching about 210 m each side of the green.
+
+My own knowledge (not checked against a particular source): a polder
+crossroads village fronts its two through roads, the houses standing
+gable-end to the street with the church on the green at the meeting of
+the two streets; that is the form the streets give here.
+
+Game values (no historical figure to source): the check in
+`tests/region_tests.gd` treats a house as "lining" a street if it
+stands within 19 m of it (the 13 m road edge plus a few metres), and
+requires at least 70% of the houses to line a street and each street
+arm to carry houses at least 120 m from the green. Those bounds are set
+so the old scatter fallback fails them: that fallback fills a two-row
+block only about +/-12 m across and +/-96 m along a single axis, with
+no second street arm, so it reaches neither the 120 m on both arms nor
+the 70% lining the check requires.
+
+For a render: a top-down view centred on (9702, 3651) looking straight
+down, about 600 m across, shows the crossroads with the church on the
+green and the houses lining both streets out to the polder plots. The
+polder's corn mill stands just north-east at about (9962, 3591).

@@ -307,6 +307,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 		"farms of each landscape's type are placed (%d long-house, %d stolp, %d hall-house)" % [by["langhuis"].size(), by["stolp"].size(), by["hallehuis"].size()])
 	r.check(by.get("mill", []).size() == L.mills.size(), "a mill on every mill site (%d)" % L.mills.size())
 	r.check(by.get("church", []).size() >= 9, "a church in each village and town (%d)" % by["church"].size())
+	_village_streets(L, by)
 	# A farm stands on a flat yard above the field round it.
 	var f: Dictionary = by["langhuis"][0]
 	var fp: Vector2 = f["pos"]
@@ -431,6 +432,54 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	_zones_and_routes(L, g)
 	_gardens(L, g)
 	_kit()
+
+
+## Middelwijde (data id "wijdemeer") is the village laid out at the crossroads
+## in the middle of the drained Wijde. A polder crossroads village fronts its
+## two through streets (my own knowledge); RegionLayout._villages() now lays a
+## crossroads of two streets (aligned to the 9 degree polder grid) through the
+## village, and RegionSites._villages() lines the houses gable-end along them.
+## This check proves the houses line that crossroads rather than scattering,
+## and it fails for the old scatter fallback (which fills a short two-row block
+## only +/-12 m across and +/-96 m along one axis, with no second street arm).
+func _village_streets(L: RegionLayout, by: Dictionary) -> void:
+	var wj := L.settlement("wijdemeer")
+	var pos: Vector2 = wj["pos"]
+	var poly: PackedVector2Array = wj["poly"]
+	# The crossroads axes: the polder grid runs 9 degrees off east (u), the
+	# cross street at a right angle (v). These are the street directions.
+	var u := Vector2(cos(deg_to_rad(9.0)), sin(deg_to_rad(9.0)))
+	var v := u.orthogonal()
+	var houses: Array = by.get("house", []).filter(func(x: Dictionary) -> bool:
+		return Geometry2D.is_point_in_polygon(x["pos"], poly))
+	# Game values. tol: a house "lines" a street if it stands within edge + a
+	# few metres of it (road edge is 13 m); reach: each street arm must carry
+	# houses well past +/-120 m from the green, which the +/-96 m scatter block
+	# never reaches on its long axis and never reaches at all on its short one.
+	var tol := 19.0       # game value (road edge 13 m + 6 m)
+	var reach := 120.0    # game value
+	var frac_min := 0.7   # game value
+	var along := 0
+	var u_reach := -INF
+	var v_reach := -INF
+	for hh: Dictionary in houses:
+		var h: Vector2 = hh["pos"]
+		var du := (h - pos).dot(u)  # along the u street
+		var dv := (h - pos).dot(v)  # along the v street
+		# Nearer street: the one whose perpendicular offset is smaller.
+		if absf(dv) <= absf(du):
+			if absf(dv) <= tol:
+				along += 1
+			u_reach = maxf(u_reach, absf(du))
+		else:
+			if absf(du) <= tol:
+				along += 1
+			v_reach = maxf(v_reach, absf(dv))
+	var n: int = houses.size()
+	var frac := float(along) / maxi(n, 1)
+	r.check(n >= 30 and frac >= frac_min and u_reach >= reach and v_reach >= reach,
+		"Middelwijde's houses line a crossroads of two streets (%d houses, %.0f%% within %.0f m of a street, arms reach %.0f m and %.0f m from the green)"
+		% [n, frac * 100.0, tol, u_reach, v_reach])
 
 
 ## The towns are built in blocks: terraces of houses shoulder to shoulder

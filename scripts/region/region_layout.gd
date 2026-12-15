@@ -1083,6 +1083,21 @@ func _villages() -> void:
 			_fill_poly(es, Cover.ES, [Cover.HEATH, Cover.WOOD])
 		if kind == "polder":
 			mills.append({"pos": pos + Vector2(260, -60), "kind": "corn mill"})
+			# A crossroads village: two straight streets meeting at the green
+			# in the middle of the drained polder, aligned to the polder grid
+			# (the same 9 degree u/v axes the drained-grid farms run on), so the
+			# village street continues the grid rather than cutting across it.
+			# RegionSites._villages() lines the houses gable-end along any road
+			# that crosses the village polygon, so these give Middelwijde its
+			# streets instead of the scatter fallback. A polder crossroads
+			# village fronts its two through roads (my own knowledge). The
+			# street length (blob radius + 30 m, a game value) lets houses line
+			# most of each arm out to the edge of the village.
+			var vang := deg_to_rad(9.0)
+			var vu := Vector2(cos(vang), sin(vang))
+			var reach := r + 30.0  # game value: span the blob and a little past
+			for axis: Vector2 in [vu, vu.orthogonal()]:
+				roads.append({"kind": "road", "points": _densify(PackedVector2Array([pos - axis * reach, pos + axis * reach]), 40.0)})
 
 
 func settlement(id: String) -> Dictionary:
