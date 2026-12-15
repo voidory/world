@@ -443,6 +443,15 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 ## This check proves the houses line that crossroads rather than scattering,
 ## and it fails for the old scatter fallback (which fills a short two-row block
 ## only +/-12 m across and +/-96 m along one axis, with no second street arm).
+##
+## It must also fail if only the deliberate crossroads is removed, leaving the
+## village to the drained-lake farm-grid roads that already cross its blob.
+## Those grid roads run on the same 9 degree axes, so the fraction-lining-a-
+## street and arm-reach measures stay satisfied without the new streets; what
+## they cannot reproduce is the house density the crossroads brings. Measured:
+## 76 houses line the bare grid roads, 150 line the full crossroads. So the
+## count threshold below (120, a game value chosen between the two levels)
+## isolates the new streets: removing them drops the count under 120 and fails.
 func _village_streets(L: RegionLayout, by: Dictionary) -> void:
 	var wj := L.settlement("wijdemeer")
 	var pos: Vector2 = wj["pos"]
@@ -460,6 +469,11 @@ func _village_streets(L: RegionLayout, by: Dictionary) -> void:
 	var tol := 19.0       # game value (road edge 13 m + 6 m)
 	var reach := 120.0    # game value
 	var frac_min := 0.7   # game value
+	# count_min: the deliberate crossroads carries far more houses than the
+	# bare farm-grid roads do on their own (150 vs 76, measured), so a house
+	# count above this level can only come from the added streets. 120 (a game
+	# value) sits clearly between the two so the check fails without them.
+	var count_min := 120  # game value
 	var along := 0
 	var u_reach := -INF
 	var v_reach := -INF
@@ -478,9 +492,9 @@ func _village_streets(L: RegionLayout, by: Dictionary) -> void:
 			v_reach = maxf(v_reach, absf(dv))
 	var n: int = houses.size()
 	var frac := float(along) / maxi(n, 1)
-	r.check(n >= 30 and frac >= frac_min and u_reach >= reach and v_reach >= reach,
-		"Middelwijde's houses line a crossroads of two streets (%d houses, %.0f%% within %.0f m of a street, arms reach %.0f m and %.0f m from the green)"
-		% [n, frac * 100.0, tol, u_reach, v_reach])
+	r.check(n >= count_min and frac >= frac_min and u_reach >= reach and v_reach >= reach,
+		"Middelwijde's houses line a crossroads of two streets (%d houses, needs >= %d, %.0f%% within %.0f m of a street, arms reach %.0f m and %.0f m from the green)"
+		% [n, count_min, frac * 100.0, tol, u_reach, v_reach])
 
 
 ## Lechtsluis (data id "lechtsluis") and Lechtveen (data id "lechtveen") are
