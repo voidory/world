@@ -578,18 +578,35 @@ func _towns() -> void:
 	_town_plan(zplan, zpoly)
 	_town_core(zplan, zpoly)
 	_town_front("zijlmonde", zpoly)
-	# Spaarnhem: not rings round a centre but a town that ran long along its
-	# river, as (my own reading, unverified here) Haarlem grew out either
-	# side of the Spaarne. So it is laid out like Zijlmonde's old core -
-	# lines parallel to the river, the blocks between built solid - and gets
-	# no concentric ring streets. The plan is still registered (town_plans)
-	# so RegionSites can look it up, but with empty rings and radials it
-	# emits no ring/cross streets; _town_core lays the river-parallel lines.
-	# A minimal ring geometry centred on sc keeps plan_k/plan_spacing well
-	# defined for the generic consumers; r0/step are game values large
-	# enough to span the town but otherwise unused.
-	var splan := {"town": "spaarnhem", "c": sc, "r0": Vector2(120, 105), "step": Vector2(95, 82),
-		"a0": 0.0, "a1": TAU, "rings": [], "canals": [], "radials": [], "k_in": 0.0, "k_out": 5.0}
+	# Spaarnhem ran long along its river, as (my own reading, unverified
+	# here) Haarlem grew out either side of the Spaarne, its Grote Markt and
+	# Grote Kerk set back from the water. So the town takes two layers, as
+	# Zijlmonde does. _town_core lays the river-parallel lines (the oldest
+	# part, along the Spaar). _town_plan + RegionSites._town_blocks fill the
+	# land away from the river with a street plan, so the whole walled
+	# polygon reads as a built-up town rather than a thin ribbon on the quay
+	# with empty grass behind it.
+	#
+	# Haarlem did not grow in true concentric rings (that is Zijlmonde's
+	# planned 17th-century extension), but RegionSites drives block depth
+	# off a ring plan, so the back land is laid out on a set of streets
+	# running round the town centred on sc; against the river-parallel core
+	# this reads as the irregular built-up land behind the quays, not as a
+	# ringed centre. The ellipse is centred in the walled polygon (spoly is
+	# about 1120 m x by 960 m z, i.e. +/-560 x, +/-480 z round sc), so the
+	# streets span from clear of the river's core band out to near the
+	# walls. All of the following are chosen game values, not sourced
+	# figures: r0 (250 x, 220 z) puts the innermost street beyond the ~230 m
+	# core band so the two layers do not fight; step (80 x, 70 z) over the
+	# rings [0,1,2,2.5,3,3.5] reaches to about 530 x, 465 z, short of the
+	# walls (_town_plan drops any point within 24 m of the rampart or the
+	# water); the eight radial angles divide the blocks with cross streets.
+	var srad: Array = []
+	for i in 8:
+		srad.append(TAU * i / 8.0)
+	var splan := {"town": "spaarnhem", "c": sc, "r0": Vector2(250, 220), "step": Vector2(80, 70),
+		"a0": 0.0, "a1": TAU, "rings": [0.0, 1.0, 2.0, 2.5, 3.0, 3.5], "canals": [],
+		"radials": srad, "k_in": 0.0, "k_out": 4.0}
 	_town_plan(splan, spoly)
 	_town_core(splan, spoly)
 

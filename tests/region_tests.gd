@@ -429,18 +429,24 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 				for i in spaar.size() - 1:
 					best = minf(best, Geometry2D.get_closest_point_to_segment(p, spaar[i], spaar[i + 1]).distance_to(p))
 				return best
-			# (b) The houses lie in a band along the Spaar, not in a disc of
-			# rings round the centre. Every house stands on one of the core
-			# lines, so (nearly) all of them sit within the core band of the
-			# river (its lines reach ~200 m out, plus a house's depth; 230 m
-			# is a game value). The old concentric plan filled a disc ~500 m
-			# across round the centre, so a large share of its houses would
-			# have stood well beyond this band: the check would fail.
+			# (b) The town is built up across its whole walled polygon, not
+			# just in a thin ribbon along the river. It keeps its
+			# river-parallel core (a healthy share of houses sit in the ~230 m
+			# band along the Spaar, 230 m a game value) AND fills the land
+			# behind it (a healthy share stand beyond that band, out toward
+			# the walls). The old thin-band plan put nearly every house within
+			# the band and left the back land empty grass; this check would
+			# fail under it. The river-parallel form itself is proved by (a)
+			# the core lines and (c) the church and market set off the river.
 			var in_band := 0
+			var behind := 0
 			for h: Dictionary in hs:
 				if near_river.call(h["pos"] as Vector2) <= 230.0:
 					in_band += 1
-			r.check(in_band > hs.size() * 0.9, "spaarnhem runs along the Spaar, not in rings (%d of %d houses within the river's core band)" % [in_band, hs.size()])
+				else:
+					behind += 1
+			r.check(in_band > hs.size() * 0.2 and behind > hs.size() * 0.2,
+				"spaarnhem is built across its polygon: %d of %d houses in the Spaar's core band, %d behind it toward the walls" % [in_band, hs.size(), behind])
 			# (c) The great church and its market sit off the Spaar (the
 			# Grote Markt pattern), not on the quay.
 			var churches: Array = by.get("church", []).filter(func(x): return x.get("town", "") == id)
