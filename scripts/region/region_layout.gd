@@ -723,6 +723,12 @@ const FRONT_INLAND := 48.0
 ## The back canal's half-width (m), a game value matched to the ring
 ## canals (which use hw 10.0); no source fixes it.
 const FRONT_CANAL_HW := 10.0
+## How near a run's end must come to a ring end (m) for it to bend in and
+## join it. A game value, no source fixes it: picked wide enough to catch
+## the real gap (measured at ~63 m on the live layout) while staying short
+## of the ~546 m to the far ring end, so only the end that sits by a ring
+## end bends and the mouth-side ends are left open.
+const FRONT_BEND_REACH := 160.0
 
 func _town_front(pl: Dictionary, poly: PackedVector2Array) -> void:
 	var id: String = pl["town"]
@@ -765,11 +771,11 @@ func _town_front(pl: Dictionary, poly: PackedVector2Array) -> void:
 		var head_end := left_end if head.distance_to(left_end) <= head.distance_to(right_end) else right_end
 		var tail_end := left_end if tail.distance_to(left_end) <= tail.distance_to(right_end) else right_end
 		var out := PackedVector2Array()
-		if head.distance_to(head_end) < 160.0:
+		if head.distance_to(head_end) < FRONT_BEND_REACH:
 			for s: float in [1.0, 0.75, 0.5, 0.25]:
 				out.append(head_end.lerp(head, 1.0 - s))
 		out.append_array(ln)
-		if tail.distance_to(tail_end) < 160.0 and tail_end != head_end:
+		if tail.distance_to(tail_end) < FRONT_BEND_REACH and tail_end != head_end:
 			for s: float in [0.75, 0.5, 0.25, 0.0]:
 				out.append(tail.lerp(tail_end, 1.0 - s))
 		lines[li] = out

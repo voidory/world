@@ -245,6 +245,11 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 	# (pakhuizen). So this is a canal with quay walls and limes like the
 	# ring canals, its frontage mostly warehouses, carrying its own inward
 	# normal so one side faces the sea and one the town.
+	# Order is load-bearing: these lines feed one shared RNG (_rng) in the
+	# order they are appended, so this front-canal block sits ahead of the
+	# harbour and ring-canal blocks below on purpose. Reordering it shifts
+	# every downstream building's draws and footprints (HANDOFF: "changing
+	# the layout ripples"), so do not move it casually.
 	for tc: Dictionary in layout.town_canals:
 		if tc["town"] == id and tc.get("front_canal", false):
 			lines.append({"pts": tc["points"], "k": NAN, "front": float(tc["hw"]) + 5.0, "canal": true, "water": float(tc["hw"]), "front_canal": true, "out": tc["out"]})
@@ -320,7 +325,7 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 			elif not river and side > 0.0 and i < rings.size() - 1:
 				kn = rings[i + 1]
 			var half := absf(kn - k) * 0.5
-			# The waterfront street's block is not a ring: give each side a
+			# The back canal's block is not a ring: give each side a
 			# fixed half-depth (a game value, ~30 m like the non-core else
 			# branch) so houses and gardens run to the middle of the block.
 			var front_room := 30.0
