@@ -59,8 +59,12 @@ func _ready() -> void:
 	far.build(ground)
 	timings["far"] = Time.get_ticks_msec() - t
 	t = Time.get_ticks_msec()
+	# The board lives at Zijlmonde's town hall, the open start town. Match on
+	# the town, not just the kind: Spaarnhem has a town hall too, and it is
+	# appended after Zijlmonde's, so an unscoped "last townhall wins" would
+	# move the board to a town that starts closed.
 	for s: Dictionary in ground.sites.list:
-		if s["kind"] == "townhall":
+		if s["kind"] == "townhall" and s.get("town", "") == "zijlmonde":
 			town_hall = s
 	# Back where you left off (at the town hall, after the board), or at
 	# the start.

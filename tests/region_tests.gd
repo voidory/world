@@ -541,6 +541,22 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	r.check(waag.size() == 1 and (waag[0]["pos"] as Vector2).distance_to(L.town_plan("zijlmonde")["c"]) < 80.0
 		and not L.is_water(waag[0]["pos"]) and (waag[0]["pos"] as Vector2).distance_to(th[0]["pos"]) > 40.0,
 		"the weigh house on the Dam, on dry ground, apart from the town hall")
+	# The town board lives at Zijlmonde's town hall (the open start town).
+	# RegionWorld resolves it by scanning sites.list for a townhall tagged
+	# zijlmonde. Pin that here so a second town hall (Spaarnhem's) can't
+	# silently move the board to a town that starts closed: replicate the
+	# resolution and assert it lands on Zijlmonde's hall, and prove the
+	# scoping matters by showing Spaarnhem's hall comes later in the list
+	# (so an unscoped "last townhall wins" would pick the wrong one).
+	var board_hall := {}
+	for s: Dictionary in g.sites.list:
+		if s["kind"] == "townhall" and s.get("town", "") == "zijlmonde":
+			board_hall = s
+	var zhall := th.filter(func(x): return x.get("town", "") == "zijlmonde")
+	var shall := th.filter(func(x): return x.get("town", "") == "spaarnhem")
+	r.check(not board_hall.is_empty() and zhall.size() == 1 and board_hall["pos"] == zhall[0]["pos"]
+		and shall.size() >= 1 and th[th.size() - 1].get("town", "") != "zijlmonde",
+		"the town board resolves to Zijlmonde's town hall, not Spaarnhem's (which comes later in the list)")
 	var ships: Array = by.get("ship", [])
 	var piles: Array = by.get("palisade", [])
 	var dry := ships.filter(func(x): return not L.is_water(x["pos"])).size() + piles.filter(func(x): return not L.is_water(x["pos"])).size()
