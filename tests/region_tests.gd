@@ -427,57 +427,95 @@ func _town_blocks(L: RegionLayout, g: RegionGround, by: Dictionary) -> void:
 	var paved: int = counts.get(RegionLayout.Cover.TOWN, 0) + counts.get(RegionGround.QUAY, 0)
 	r.check(gardens > n * n * 0.2 and paved > n * n * 0.04, "in Zijlmonde, gardens (%d%%) and paved streets and quays (%d%%)" % [100 * gardens / (n * n), 100 * paved / (n * n)])
 	# The band behind the waterfront, between the sea dike and the ends of
-	# the canal ring, filled by the street modelled on Amsterdam's
-	# Haarlemmerdijk line (RegionLayout._town_front). The feature's real,
-	# measurable effect is built frontage: houses added in that band. Raw
-	# ground coverage does not capture it, because the canal-ring houses'
-	# walled gardens already fill the bare grass; the street only swaps some
-	# garden cells for pavement, leaving total cover unchanged. So count the
-	# houses and warehouses that fall in the band instead.
+	# the canal ring, filled by a canal that closes the ring on the sea side
+	# by joining the ends of the ring canals (RegionLayout._town_front).
+	# My reading (my own knowledge, unverified, no source to hand):
+	# Amsterdam's canals were closed off behind the waterfront where goods
+	# came in by water, that back row lined mostly with warehouses
+	# (pakhuizen). This proves the new thing: real carved canal water behind
+	# the front, frontage mostly warehouses, buildings on both sides, and a
+	# count that falls to nothing if the back canal is not built.
 	#
-	# The band mirrors how _town_front draws its line: the sea front is the
-	# dike crest at shore_y(x) + 45, the street runs FRONT_INLAND (48 m)
-	# further in, and houses sit on both of its sides. Take the band as
-	# shore_y(x) + 45 < y < shore_y(x) + 140 (front of the dike to just past
-	# the street's inland houses) within |x - 7650| < 900 of the Amel's
-	# mouth, the stretch _town_front's straightened front covers.
-	var zband := 0
-	var zband_total := 0
+	# Read the back canal's own line from the layout (two runs, split by the
+	# Amel's mouth). Its ends sit on the outer ring canal's seaward ends at
+	# y = dam.y, x = c.x +/- 610.
+	var back: Array = []
+	for tc: Dictionary in L.town_canals:
+		if tc.get("town", "") == "zijlmonde" and tc.get("front_canal", false):
+			back.append(tc["points"] as PackedVector2Array)
+	r.check(back.size() >= 1, "Zijlmonde has a canal behind its waterfront (%d runs)" % back.size())
+	if back.is_empty():
+		# Without the back canal the rest cannot be measured; the check above
+		# has already failed, which is the point (removing it breaks the band).
+		back.append(PackedVector2Array([Vector2(7650, 0), Vector2(7651, 0)]))
+	# The nearest point on any back-canal run to p, and its distance.
+	var near_canal := func(p: Vector2) -> float:
+		var best := INF
+		for ln: PackedVector2Array in back:
+			for i in ln.size() - 1:
+				var a2 := ln[i]
+				var b2 := ln[i + 1]
+				var t := clampf((p - a2).dot(b2 - a2) / maxf((b2 - a2).length_squared(), 1e-6), 0.0, 1.0)
+				best = minf(best, p.distance_to(a2 + (b2 - a2) * t))
+		return best
+	# (a) Real carved water behind the waterfront. Sample a tile over the
+	# middle of one back-canal run; RegionGround carves every town_canals
+	# entry as F_QUAY water, so BED (water) and QUAY cells appear along it.
+	var bn := 160
+	var bh := PackedFloat32Array(); bh.resize(bn * bn)
+	var bg := PackedByteArray(); bg.resize(bn * bn)
+	var bw := PackedFloat32Array(); bw.resize(bn * bn)
+	var mid: Vector2 = (back[0] as PackedVector2Array)[(back[0] as PackedVector2Array).size() / 2]
+	g.fill(int(mid.x) - bn / 2, int(mid.y) - bn / 2, bn, bh, bg, bw)
+	var bed := 0
+	var bquay := 0
+	for k in bn * bn:
+		if bg[k] == RegionGround.BED:
+			bed += 1
+		elif bg[k] == RegionGround.QUAY:
+			bquay += 1
+	# Game values: a carved canal 20 m wide with its quays leaves hundreds
+	# of each kind of cell in a 160 m tile over it. 400/400 clears that with
+	# room, and is zero without the canal (no water is carved there). No
+	# source fixes a figure.
+	r.check(bed > 400 and bquay > 400, "carved canal water behind Zijlmonde's waterfront (%d water cells, %d quay cells over its line)" % [bed, bquay])
+	# (b)/(c) Frontage mostly warehouses, on both sides of the canal. Count
+	# the houses and warehouses within 60 m of the back-canal line, in the
+	# waterfront band (dike front to just past the inland row), split by
+	# which side of the canal's own line they stand on.
+	var zwh := 0
+	var zho := 0
+	var sea_side := 0
+	var town_side := 0
 	for h2: Dictionary in (by["house"] + by.get("warehouse", [])):
 		if h2.get("town", "") != "zijlmonde":
 			continue
-		zband_total += 1
 		var hp: Vector2 = h2["pos"]
 		var sy := L.shore_y(hp.x)
-		if sy > 0.0 and hp.y > sy + 45.0 and hp.y < sy + 140.0 and absf(hp.x - 7650.0) < 900.0:
-			zband += 1
-	# 450 is a game value: no source fixes a count. The pre-street layout
-	# held 289 houses/warehouses in this band (the canal-ring row's ends);
-	# the front street lifts it to 612. 450 sits clear of both, so this
-	# check fails if _town_front's line is removed.
-	r.check(zband > 450, "the waterfront band behind Zijlmonde is built up: %d houses and warehouses between the sea front and the canal ring (of %d in the town)" % [zband, zband_total])
-	# A coverage flavour too, straight over the street's own line. Sample a
-	# strip centred on the band street west of the mouth: world x from 6960,
-	# z centred on shore_y(x) + 45 + FRONT_INLAND, 120 x 120 at 1 m. Without
-	# the street this strip is garden and grass; the street lays a paved
-	# TOWN crown down its middle, so paved cells appear here only once
-	# _town_front has run.
-	var sx0 := 6960
-	var ssy := L.shore_y(float(sx0) + 60.0)
-	var sz0 := int(ssy + 45.0 + RegionLayout.FRONT_INLAND) - 8
-	var sn := 120
-	var sh := PackedFloat32Array(); sh.resize(sn * sn)
-	var sg := PackedByteArray(); sg.resize(sn * sn)
-	var sw := PackedFloat32Array(); sw.resize(sn * sn)
-	g.fill(sx0, sz0, sn, sh, sg, sw)
-	var spaved := 0
-	for k in sn * sn:
-		if sg[k] == RegionLayout.Cover.TOWN:
-			spaved += 1
-	# 0.01 is a game value: the strip is mostly gardens and houses; the
-	# street's paved crown is a thin ribbon through it. Any paved TOWN here
-	# means the street is laid. No source fixes a figure.
-	r.check(spaved > sn * sn * 0.01, "the band street is paved behind Zijlmonde's waterfront (%d%% of the strip over its line)" % [100 * spaved / (sn * sn)])
+		if sy <= 0.0 or hp.y <= sy + 45.0 or hp.y >= sy + 140.0 or absf(hp.x - 7650.0) >= 900.0:
+			continue
+		if near_canal.call(hp) >= 60.0:
+			continue
+		if h2["kind"] == "warehouse":
+			zwh += 1
+		else:
+			zho += 1
+		if hp.y < sy + 45.0 + RegionLayout.FRONT_INLAND:
+			sea_side += 1
+		else:
+			town_side += 1
+	var zband := zwh + zho
+	# A count threshold that fails to nothing if the back canal is removed
+	# (no canal line to stand along): 90 is a game value, well below the
+	# ~137 built here and far above the 0 with the canal gone. No source
+	# fixes a count.
+	r.check(zband > 90, "the waterfront back canal is built up: %d houses and warehouses along it (of which %d warehouses)" % [zband, zwh])
+	# Mostly warehouses: the share of warehouses is high (set by the 0.7
+	# game value in RegionSites). 0.5 is the floor for "mostly", a game
+	# value; the share comes out around 0.6.
+	r.check(zwh > zho and float(zwh) / maxf(zband, 1) > 0.5, "the back canal's frontage is mostly warehouses (%d of %d, %d%%)" % [zwh, zband, 100 * zwh / maxi(zband, 1)])
+	# Buildings on both sides of the canal (the sea side and the town side).
+	r.check(sea_side > 10 and town_side > 10, "the back canal is built up on both sides (%d on the sea side, %d on the town side)" % [sea_side, town_side])
 	# The port: warehouses on the waterfront, by the Dam and on the outer
 	# canal, the weigh house on the Dam, almshouse courts in both towns, the
 	# palisade and ships in the harbour.

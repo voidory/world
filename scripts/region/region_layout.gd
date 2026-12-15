@@ -577,7 +577,7 @@ func _towns() -> void:
 	# beyond the canals, cross streets on straight lines out from the dam.
 	_town_plan(zplan, zpoly)
 	_town_core(zplan, zpoly)
-	_town_front("zijlmonde", zpoly)
+	_town_front(zplan, zpoly)
 	# Spaarnhem: an older round town, rings of streets round the market
 	# and church, lanes out to the walls.
 	var srad: Array = []
@@ -701,31 +701,44 @@ func _town_core(pl: Dictionary, poly: PackedVector2Array) -> void:
 		along += span
 
 
-## A street behind the waterfront, parallel to the sea front, inland of
-## the Binnenzee dike. Amsterdam had such a street the length of its
-## waterfront, the Haarlemmerdijk/Haarlemmerstraat line running behind the
-## front row (see https://nl.wikipedia.org/wiki/Haarlemmerdijk ); a street
-## along the back of the waterfront row is the pattern this follows.
+## A canal behind the waterfront, parallel to the sea front, inland of
+## the Binnenzee dike, that closes the canal ring on the sea side by
+## joining the seaward ends of the three ring canals. My reading (my own
+## knowledge, no source to hand, so unverified): Amsterdam's canal ring
+## was closed off behind the waterfront, its outer canals meeting the
+## front where goods came in, and the waterfront and its back canals were
+## lined with warehouses (pakhuizen) for the storing of those goods. This
+## follows that pattern: a back canal running behind the front row, its
+## two ends bending in to meet the ring canals' seaward ends, lined mostly
+## with warehouses (set in RegionSites).
 ## The pipeline builds _towns() before _roads(), so the "Binnenzee dike"
 ## road is not there yet: take the front from the shore. The dike crest
 ## sits at shore_y(x) + 45 (see _roads), and FRONT_INLAND m further inland
-## (toward the town centre, +y) runs this street. FRONT_INLAND and the
-## half width below are game values, picked so the street clears the depth
-## of the waterfront's own row (its inland houses run ~30 m back off a 6 m
-## front): no source fixes either number.
+## (toward the town centre, +y) runs this canal's main line. FRONT_INLAND
+## and the canal half-width below are game values, picked so the canal
+## clears the depth of the waterfront's own row (its inland houses run
+## ~30 m back off a 6 m front) and matches the ring canals' own width
+## (hw 10.0): no source fixes either number.
 const FRONT_INLAND := 48.0
+## The back canal's half-width (m), a game value matched to the ring
+## canals (which use hw 10.0); no source fixes it.
+const FRONT_CANAL_HW := 10.0
 
-func _town_front(id: String, poly: PackedVector2Array) -> void:
-	var minx := INF
-	var maxx := -INF
-	for p: Vector2 in poly:
-		minx = minf(minx, p.x)
-		maxx = maxf(maxx, p.x)
-	var mouth := zijlmonde_site().x  # the Amel's mouth; keep the street off the river
+func _town_front(pl: Dictionary, poly: PackedVector2Array) -> void:
+	var id: String = pl["town"]
+	# The seaward ends of the ring canals sit on the line y = dam.y at
+	# x = c.x +/- r.x (plan_point(pl, k, 0) and plan_point(pl, k, PI)); the
+	# outermost ring (k = 2) reaches widest. The back canal spans between
+	# those outermost ends and bends in to meet them, closing the ring.
+	var left_end := plan_point(pl, 2.0, 0.0)   # x = c.x - r.x, y = dam.y (pl["c"])
+	var right_end := plan_point(pl, 2.0, PI)   # x = c.x + r.x, y = dam.y
+	var mouth := zijlmonde_site().x  # the Amel's mouth; keep the canal off the river
+	# The main line, at the FRONT_INLAND offset behind the front, between
+	# the ring ends.
 	var run := PackedVector2Array()
 	var lines: Array = []
-	var x := minx
-	while x <= maxx:
+	var x := left_end.x
+	while x <= right_end.x:
 		var q := Vector2(x, shore_y(x) + 45.0 + FRONT_INLAND)
 		# Inside the town, on land, and clear of the river's mouth (mirrors
 		# the waterfront guard in RegionSites: absf(p.x - river) > 60).
@@ -740,10 +753,30 @@ func _town_front(id: String, poly: PackedVector2Array) -> void:
 		x += 8.0
 	if run.size() > 1:
 		lines.append(run)
+	# Bend each kept run's ends back to the ring ends they are near, so the
+	# back canal joins the ring (closes it on the sea side). The ring ends
+	# sit on y = dam.y at the outer ring's seaward ends; a short curved run
+	# of points carries the line from the FRONT_INLAND offset up to them.
+	for li in lines.size():
+		var ln: PackedVector2Array = lines[li]
+		# The head (index 0) bends to whichever ring end it is nearest.
+		var head: Vector2 = ln[0]
+		var tail: Vector2 = ln[ln.size() - 1]
+		var head_end := left_end if head.distance_to(left_end) <= head.distance_to(right_end) else right_end
+		var tail_end := left_end if tail.distance_to(left_end) <= tail.distance_to(right_end) else right_end
+		var out := PackedVector2Array()
+		if head.distance_to(head_end) < 160.0:
+			for s: float in [1.0, 0.75, 0.5, 0.25]:
+				out.append(head_end.lerp(head, 1.0 - s))
+		out.append_array(ln)
+		if tail.distance_to(tail_end) < 160.0 and tail_end != head_end:
+			for s: float in [0.75, 0.5, 0.25, 0.0]:
+				out.append(tail.lerp(tail_end, 1.0 - s))
+		lines[li] = out
 	# The inward normal points from the sea toward the town centre (+y).
 	for ln: PackedVector2Array in lines:
-		var out := Vector2(0, 1)
-		town_streets.append({"town": id, "points": ln, "hw": 3.0, "front_street": true, "out": out})
+		town_canals.append({"town": id, "points": ln, "k": NAN, "hw": FRONT_CANAL_HW,
+			"out": Vector2(0, 1), "front_canal": true, "name": ""})
 
 
 ## A point of a town plan: ring k, angle a.

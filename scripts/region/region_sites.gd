@@ -237,13 +237,17 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 		if ts["town"] == id and ts.has("core"):
 			core.append({"pts": ts["points"], "k": NAN, "front": float(ts["hw"]) + 0.5, "canal": false, "water": 0.0, "core": ts["core"], "out": ts["out"]})
 	lines.append_array(core)
-	# The street behind the waterfront (RegionLayout._town_front, the
-	# Haarlemmerdijk line): houses on both sides with walled gardens to the
-	# middle of the block, like an ordinary street but with its own carried
-	# inward normal so the gardens face the town, not the sea.
-	for ts: Dictionary in layout.town_streets:
-		if ts["town"] == id and ts.get("front_street", false):
-			lines.append({"pts": ts["points"], "k": NAN, "front": float(ts["hw"]) + 1.5, "canal": false, "water": 0.0, "front_street": true, "out": ts["out"]})
+	# The canal behind the waterfront (RegionLayout._town_front): a canal
+	# closing the ring on the sea side, joining the ends of the ring canals.
+	# My reading (my own knowledge, unverified, no source to hand):
+	# Amsterdam's canals were closed off behind the waterfront where goods
+	# came in by water, and that back row was lined mostly with warehouses
+	# (pakhuizen). So this is a canal with quay walls and limes like the
+	# ring canals, its frontage mostly warehouses, carrying its own inward
+	# normal so one side faces the sea and one the town.
+	for tc: Dictionary in layout.town_canals:
+		if tc["town"] == id and tc.get("front_canal", false):
+			lines.append({"pts": tc["points"], "k": NAN, "front": float(tc["hw"]) + 5.0, "canal": true, "water": float(tc["hw"]), "front_canal": true, "out": tc["out"]})
 	# The waterfront along the sea dike (as Amsterdam's Zeedijk and
 	# Nieuwendijk): houses and warehouses facing the dike's street, those
 	# on the sea side backing onto the harbour; not over the river's mouth.
@@ -261,7 +265,7 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 		if run.size() > 1:
 			lines.append({"pts": run, "k": NAN, "front": 6.0, "canal": false, "water": 0.0, "harbour": true})
 	for tc: Dictionary in layout.town_canals:
-		if tc["town"] == id and not tc.has("core"):
+		if tc["town"] == id and not tc.has("core") and not tc.get("front_canal", false):
 			lines.append({"pts": tc["points"], "k": float(tc["k"]), "front": CANAL_FRONT, "canal": true, "water": 10.0})
 	var radials: Array = []
 	var across: Array = []
@@ -302,8 +306,8 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 		var pts: PackedVector2Array = ln["pts"]
 		var k: float = ln["k"]
 		var harbour: bool = ln.get("harbour", false)
-		var front_street: bool = ln.get("front_street", false)
-		var river := is_nan(k) and not ln.has("core") and not harbour and not front_street
+		var front_canal: bool = ln.get("front_canal", false)
+		var river := is_nan(k) and not ln.has("core") and not harbour and not front_canal
 		var in_core := ln.has("core")
 		var front: float = ln["front"]
 		var canal: bool = ln["canal"]
@@ -327,7 +331,7 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 				var span := a2.distance_to(b2)
 				var t := (b2 - a2) / span
 				var n := t.orthogonal()
-				if front_street:
+				if front_canal:
 					# Base normal inward (toward the town centre, the carried
 					# 'out'); side -1 faces the sea, +1 faces the town.
 					var inw: Vector2 = ln["out"]
@@ -356,7 +360,15 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 					# along the river by the Dam, in the old core and on the
 					# outermost canal.
 					var wh := 0.0
-					if harbour:
+					if front_canal:
+						# The back canal closing the ring on the sea side is
+						# mostly warehouses (pakhuizen), where goods came in by
+						# water. 0.7 is a game value, chosen openly above the
+						# waterfront's 0.55 so the row is clearly warehouse-led;
+						# no source fixes it. The minority keep gardens to the
+						# middle of the block.
+						wh = 0.7
+					elif harbour:
 						wh = 0.55
 					elif river:
 						wh = 0.45 if p0.distance_to(c) < 450.0 else 0.15
@@ -381,10 +393,11 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 						# Built solid: back to back with the next line's houses.
 						room = _core_room(absf(float(ln.get("core", 0.0))), n.dot(ln.get("out", n)) > 0.0 if in_core else true)
 						depth = room - 0.3
-					elif front_street:
-						# A house with its garden to the middle of the block.
+					elif front_canal:
+						# A warehouse or a house with its garden to the middle
+						# of the block (warehouses run deeper than houses).
 						room = front_room
-						depth = minf(_rng.randf_range(11.0, 16.0), room - 3.0)
+						depth = minf(_rng.randf_range(15.0, 21.0) if store else _rng.randf_range(11.0, 16.0), room - 3.0)
 					else:
 						room = 34.0 if river else half * RegionLayout.plan_spacing(pl, _plan_angle(pl, p, k)) - front
 						depth = minf((_rng.randf_range(16.0, 22.0) if store else _rng.randf_range(15.0, 21.0)) if canal else _rng.randf_range(11.0, 16.0), room - 3.0)
