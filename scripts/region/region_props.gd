@@ -17,17 +17,17 @@ const CELL := 128.0
 const BLOCK := 512.0
 ## Within this distance of a block, kit buildings are drawn; past it, their
 ## stand-ins.
-const KIT_RANGE := 600.0
+const KIT_RANGE := 300.0
 ## The bridges' deck rises this much at mid-span (tools/region_kit/water.py).
 const BRIDGE_HUMP := 1.4
 ## Trees are many: their kit models are drawn nearer, the stand-ins beyond.
-const KIT_RANGE_OF := {"tree": 350.0, "fir": 350.0, "willow": 350.0}
+const KIT_RANGE_OF := {"tree": 200.0, "fir": 200.0, "willow": 200.0}
 
 ## How far each kind is drawn (0: always).
-const RANGE := {"willow": 1800.0, "tree": 3000.0, "lone_tree": 2500.0, "lone_fir": 2500.0,
-	"house": 6000.0, "cottage": 5000.0, "bridge": 2500.0, "sluice": 3000.0,
-	"garden_wall": 700.0, "quay_wall": 900.0, "fruit_tree": 900.0, "avenue_tree": 1500.0,
-	"warehouse": 6000.0, "hofje": 3000.0, "palisade": 1500.0}
+const RANGE := {"willow": 1000.0, "tree": 2000.0, "lone_tree": 1500.0, "lone_fir": 1500.0,
+	"house": 3500.0, "cottage": 3000.0, "bridge": 1200.0, "sluice": 1500.0,
+	"garden_wall": 500.0, "quay_wall": 700.0, "fruit_tree": 600.0, "avenue_tree": 1000.0,
+	"warehouse": 3500.0, "hofje": 2000.0, "palisade": 1000.0}
 ## A sluice's gates and drawbridge take this long to open or shut; its
 ## chamber's water rises or falls this fast (m/s).
 const LOCK_TIME := 3.0

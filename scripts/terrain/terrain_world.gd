@@ -65,6 +65,8 @@ var _auto_source := false
 @export var material: Material
 @export var water_material: Material
 @export var build_visuals := true
+## Whether the ground chunks cast sun shadows (they always receive them).
+@export var ground_shadows := true
 
 @export_group("Streaming")
 ## When set, only chunks within view_distance of this node are built, and

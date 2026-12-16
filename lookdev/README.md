@@ -732,3 +732,24 @@ Checked by `_molensloten` in `tests/region_tests.gd`:
 The same mouth check now covers the Wijde gang's race into the
 ringvaart. It starts past the ring dike's road, which crosses on a
 culvert.
+
+### Cheaper settings for the lag (before above, after below)
+
+`perf_settings.jpg`: the opening view toward Zijlmonde and a garden at
+about 650 m from the town's houses, with the old settings above and the
+new below. Measured on the spawn view and a 20 s run (performance
+monitors, so independent of the GPU): draw calls 674 → 340, triangles
+4.1 M → 2.0 M, loaded terrain chunks 344 → 172, nodes 10.5 k → 8.6 k.
+
+- Near 1 m terrain reaches 200 m (was 300); the far view's hole follows it
+  (`view_distance - 20`). The ditch pattern beyond 180 m is the far view's.
+- One chunk built per frame (was 2): a chunk costs about 28 ms of main
+  thread (13 ms mesh and collision, 10 ms vegetation), so this halves the
+  worst hitch while walking but doesn't remove it. Building chunks on worker
+  threads is the real fix and is still to do.
+- Ground chunks cast no sun shadows (`TerrainWorld.ground_shadows`); they
+  still receive them. Dikes lose their own shadow on the field below.
+- Kit buildings hand over to their stand-ins at 300 m (was 600), kit trees at
+  200 m (was 350); stand-ins and other props draw over shorter ranges (houses
+  3.5 km, was 6 km). In Zijlmonde about 7 M triangles of kit houses lay
+  within the old 600 m, before frustum culling.

@@ -59,8 +59,9 @@ script = ExtResource("2")
 material = SubResource("terrain_mat")
 water_material = SubResource("water_mat")
 stream_target = NodePath("../Player")
-view_distance = 300.0
-builds_per_frame = 2
+view_distance = 200.0
+builds_per_frame = 1
+ground_shadows = false
 
 [node name="Far" type="Node3D" parent="." node_paths=PackedStringArray("focus")]
 script = ExtResource("4")

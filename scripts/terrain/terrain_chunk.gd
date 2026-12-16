@@ -28,6 +28,8 @@ func setup(p_world: TerrainWorld, p_coord: Vector2i) -> void:
 
 	_mesh_instance = MeshInstance3D.new()
 	_mesh_instance.material_override = world.material
+	if not world.ground_shadows:
+		_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh_instance)
 
 	_body = StaticBody3D.new()

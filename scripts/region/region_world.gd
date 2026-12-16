@@ -56,6 +56,8 @@ func _ready() -> void:
 	var lk := OS.get_environment("LOOK")
 	RegionLook.apply(($WorldEnvironment as WorldEnvironment).environment, $Sun, lk if lk != "" else look)
 	var t := Time.get_ticks_msec()
+	# The far view's hole sits a little inside the near terrain's reach.
+	far.hole_radius = $Terrain.view_distance - 20.0
 	far.build(ground)
 	timings["far"] = Time.get_ticks_msec() - t
 	t = Time.get_ticks_msec()
