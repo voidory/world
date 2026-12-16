@@ -188,6 +188,7 @@ func _ground(L: RegionLayout) -> void:
 			lv_ok = lv_ok and q.y < RegionGround.BOEZEM
 		low = wet
 	r.check(dips >= 10 and lv_ok, "ditches cross the peat meadows, their water below the boezem (%d in 1.2 km)" % dips)
+	_peat_below_boezem(L, at)
 	# The drained lake lies deep, inside a dike.
 	var wijde := L.settlement("wijdemeer")
 	var wp: Vector3 = at.call((wijde["pos"] as Vector2).x + 300, (wijde["pos"] as Vector2).y + 200)
@@ -1274,3 +1275,81 @@ func _mill_density(L: RegionLayout) -> void:
 		total += float(m["polder_ha"])
 	r.check(peat.size() >= 8 and bad.is_empty() and inland <= 2,
 		"the peat (%.0f ha) is drained by %d polder mills, %.0f ha a mill, each on its own polder's peat clear of villages (%d stand back from the water)%s" % [total, peat.size(), total / maxf(peat.size(), 1), inland, "" if bad.is_empty() else ": " + ", ".join(bad)])
+
+
+
+## The peat polders lie below their boezem, and every river, canal,
+## wetering and mere through the peat is held off them by a kade: walking
+## out from the water, the land rises above the boezem before it falls to
+## the fields, and no boezem water stands over land below it.
+func _peat_below_boezem(L: RegionLayout, at: Callable) -> void:
+	var lines: Array = []
+	for wt: Dictionary in L.waters:
+		var p: Array = RegionGround.CHANNELS.get(wt["id"], RegionGround.CHANNELS.get(wt["kind"], []))
+		if p.is_empty() or float(p[1]) != RegionGround.BOEZEM:
+			continue
+		lines.append([wt["id"], wt["points"], float(p[0])])
+	for lk: Dictionary in L.lakes:
+		if not lk.get("drained", false):
+			var lp: PackedVector2Array = (lk["poly"] as PackedVector2Array).duplicate()
+			lp.append(lp[0])
+			lines.append([lk["id"], lp, 0.0])
+	var walks := 0
+	var bad := []
+	var fields := PackedFloat32Array()
+	for ln in lines:
+		var pts: PackedVector2Array = ln[1]
+		var hw: float = ln[2]
+		var along := 0.0
+		for i in range(1, pts.size()):
+			along += pts[i].distance_to(pts[i - 1])
+			if along < 250.0:
+				continue
+			along = 0.0
+			var c := (pts[i] + pts[i - 1]) * 0.5
+			var nrm := (pts[i] - pts[i - 1]).normalized().orthogonal()
+			for side in [-1.0, 1.0]:
+				var out: Vector2 = nrm * side
+				# Only where peat lies beyond the bank, clear of anything else.
+				var ok := true
+				for dd in [hw + 40.0, hw + 70.0]:
+					if L.cover_at(c + out * dd) != RegionLayout.Cover.PEAT:
+						ok = false
+				if not ok:
+					continue
+				walks += 1
+				var crest := -INF
+				var flooded := false
+				var dry_run := 0
+				for dd in range(int(hw) - 2, int(hw) + 70):
+					var q: Vector3 = at.call(c.x + out.x * dd, c.y + out.y * dd)
+					var wet: bool = q.y != WorldData.NO_WATER and q.y > q.x
+					# Past the water's edge once 4 m in a row are dry (a reed
+					# bar in the shallows is not the bank).
+					if dry_run < 4:
+						dry_run = 0 if wet else dry_run + 1
+						if dry_run < 4:
+							continue
+					crest = maxf(crest, q.x)
+					# Boezem water on the polder side of the kade, standing on
+					# land (a bay of the same mere beyond a spit is not).
+					# (the plan's water cells are 16 m; a channel's own water
+					# may reach a few metres past them).
+					var land := true
+					for o in [Vector2.ZERO, Vector2(16, 0), Vector2(-16, 0), Vector2(0, 16), Vector2(0, -16)]:
+						if L.cover_at(c + out * dd + o) in RegionLayout.WATER_COVERS:
+							land = false
+					if wet and land and q.y > RegionGround.BOEZEM - 0.1 and dd > hw + 6:
+						flooded = true
+				var field: Vector3 = at.call(c.x + out.x * (hw + 70.0), c.y + out.y * (hw + 70.0))
+				fields.append(field.x)
+				if crest < RegionGround.BOEZEM + 0.2 or flooded:
+					bad.append("%s at %.0f,%.0f (crest %.2f%s)" % [ln[0], c.x, c.y, crest, ", flooded" if flooded else ""])
+	var mean := 0.0
+	for f in fields:
+		mean += f
+	mean /= maxf(fields.size(), 1)
+	r.check(fields.size() > 30 and mean < RegionGround.BOEZEM - 0.25,
+		"the peat polders lie below their boezem (fields %.2f m on average beside %d walks, boezem %.1f)" % [mean, fields.size(), RegionGround.BOEZEM])
+	r.check(walks > 30 and bad.is_empty(),
+		"every boezem water through the peat is held off the polder by a kade (%d walks)%s" % [walks, "" if bad.is_empty() else ": " + ", ".join(bad.slice(0, 8)) + (" and %d more" % (bad.size() - 8) if bad.size() > 8 else "")])

@@ -32,7 +32,7 @@ const DITCH_DROP := 0.45
 ## Where digging reaches ground water (see water_table).
 const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM, F_STREET }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM, F_STREET, F_SHORE }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -41,9 +41,11 @@ const CHANNELS := {
 	"spaar": [18.0, BOEZEM, 2.2, 26.0, 3.0],
 	"lecht": [21.0, 0.4, 2.6, 205.0, 3.0],
 	"canal": [11.0, BOEZEM, 2.0, 18.0, 2.0],
-	"ringvaart": [13.0, BOEZEM, 2.0, 0.0, 2.0],
-	"stream": [6.0, BOEZEM, 1.4, 0.0, 1.5],
-	"moat": [14.0, BOEZEM, 2.0, 0.0, 1.0],
+	# Boezem waters through the sunken peat: the bank is the kade's crown,
+	# which the polder ditches stop at (RegionLayout._peat_kades).
+	"ringvaart": [13.0, BOEZEM, 2.0, 20.0, 2.0],
+	"stream": [6.0, BOEZEM, 1.4, 12.0, 1.5],
+	"moat": [14.0, BOEZEM, 2.0, 20.0, 1.0],
 }
 
 const BUCKET := 64.0
@@ -387,6 +389,15 @@ func _make_segments() -> void:
 		if kind == "moat":
 			for sg in range(first, _ax.size()):
 				_moat[sg] = true
+	# The meren's kades: the land round a mere (not the water) is kept up to
+	# the kade's crown, so the boezem in the mere stands behind a bank, not
+	# above the sunken peat (RegionLayout._peat_kades).
+	for lk: Dictionary in layout.lakes:
+		if lk.get("drained", false):
+			continue
+		var shore: PackedVector2Array = (lk["poly"] as PackedVector2Array).duplicate()
+		shore.append(shore[0])
+		_add_line(shore, F_SHORE, 0.0, BOEZEM, 0.0, 20.0, 1.0, 22.0)
 	for tc: Dictionary in layout.town_canals:
 		var chw: float = tc.get("hw", 10.0)
 		_add_line(tc["points"], F_QUAY, chw, BOEZEM, 2.0, 0.0, 0.3, chw + 6.0)
@@ -414,11 +425,15 @@ func _make_segments() -> void:
 	for pc: Dictionary in layout.parcels:
 		var poly: PackedVector2Array = pc["poly"]
 		var r := 1.3 + 1.2 * 1.6 + 1.0
-		_add(poly[0], poly[3], F_DITCH, 1.3, 0.0, 0.7, 0.0, 1.2, r)
-		_add(poly[1], poly[2], F_DITCH, 1.3, 0.0, 0.7, 0.0, 1.2, r)
-		_add(poly[2], poly[3], F_DITCH, 1.3, 0.0, 0.7, 0.0, 1.2, r)
+		# The level slot caps the ditch water: in the sunken peat (the cope
+		# strips) it is the polder's water, also where a ditch runs up onto
+		# a kade's flank; elsewhere it just follows the field.
+		var cap := RegionLayout.PEAT_LEVEL + 0.12 - DITCH_DROP if pc["kind"] == "cope" else INF
+		_add(poly[0], poly[3], F_DITCH, 1.3, cap, 0.7, 0.0, 1.2, r)
+		_add(poly[1], poly[2], F_DITCH, 1.3, cap, 0.7, 0.0, 1.2, r)
+		_add(poly[2], poly[3], F_DITCH, 1.3, cap, 0.7, 0.0, 1.2, r)
 		if pc["kind"] == "cope":
-			_add((poly[0] + poly[1]) * 0.5, (poly[2] + poly[3]) * 0.5, F_DITCH, 1.0, 0.0, 0.6, 0.0, 1.2, r)
+			_add((poly[0] + poly[1]) * 0.5, (poly[2] + poly[3]) * 0.5, F_DITCH, 1.0, cap, 0.6, 0.0, 1.2, r)
 	for rd: Dictionary in layout.roads:
 		var pts: PackedVector2Array = rd["points"]
 		match String(rd["kind"]):
@@ -486,7 +501,15 @@ func _make_segments() -> void:
 		if pad.z <= 0.0:
 			continue
 		var seg := RegionSites.pad_segment(st)
-		_add(seg[0], seg[1], F_PAD, seg[2], pad.z, 0.0, 0.0, 2.0, seg[2] + pad.z * 2.0 + 2.0)
+		# One level for the whole yard: the mean land under it, so a yard on
+		# a slope (a kade's flank) is flat too. Carried in the depth slot.
+		var a: Vector2 = seg[0]
+		var b: Vector2 = seg[1]
+		var nrm := (b - a).normalized().orthogonal() if a != b else Vector2.UP
+		var base := 0.0
+		for q in [a, b, (a + b) * 0.5, (a + b) * 0.5 + nrm * float(seg[2]), (a + b) * 0.5 - nrm * float(seg[2])]:
+			base += land_at(q.x, q.y)
+		_add(a, b, F_PAD, seg[2], pad.z, base / 5.0, 0.0, 2.0, seg[2] + pad.z * 2.0 + 2.0)
 
 
 ## Where roads cross channels: a bridge, the channel carved on under it;
@@ -883,8 +906,11 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					carve_big[k] = minf(carve_big[k], gp)
 					if d <= ghw + 2.0 and not open:
 						water[k] = maxf(water[k], glv)
+				F_SHORE:
+					if d < bnk and not open:
+						bank[k] = maxf(bank[k], level + 0.35)
 				F_DITCH:
-					var lv := ref[k] - DITCH_DROP
+					var lv := minf(ref[k] - DITCH_DROP, level)
 					var dp := lv - depth + maxf(0.0, d - (hw - slope * depth)) / slope
 					dmin[k] = minf(dmin[k], dp)
 					if d <= hw + 0.5 and not open:
@@ -951,9 +977,10 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					if d < hw:
 						road_g[k] = ROAD
 				F_PAD:
-					raise[k] = maxf(raise[k], ref[k] + level - maxf(0.0, d - hw) / slope)
+					# depth holds the yard's base: the mean land under it.
+					raise[k] = maxf(raise[k], depth + level - maxf(0.0, d - hw) / slope)
 					if d < hw:
-						dmin[k] = minf(dmin[k], ref[k] + level)  # flat: dune bumps cut down too
+						dmin[k] = minf(dmin[k], depth + level)  # flat: dune bumps cut down too
 					if d < hw + 0.5:
 						on_road[k] |= 1
 					if d < hw - 2.0 and road_g[k] == 0:

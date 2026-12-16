@@ -132,6 +132,7 @@ func generate() -> void:
 	_farms()
 	_peat_mills()
 	_heights()
+	_peat_kades()
 	_zones()
 
 
@@ -1660,9 +1661,16 @@ func _heights() -> void:
 						e = 2.0 + 1.5 * ridge
 				Cover.GEEST:
 					e = 1.2 + 1.4 * sin(p.x / 180.0 + _n2(1, p, 800.0)) * 0.5 + 0.6
-				Cover.PEAT, Cover.MARSH:
-					# Just above the boezem (the drained-into waters, -0.6 m),
-					# as the peat polders were before they sank further.
+				Cover.PEAT:
+					# Below the boezem (the drained-into waters, -0.6 m): by
+					# the 17th century the drained peat had shrunk and sunk
+					# below its outlet water, which is why the polders needed
+					# mills (reviewer's own knowledge, unverified). 0.4 m
+					# below it is a game value; kades hold the boezem off
+					# (_peat_kades).
+					e = PEAT_LEVEL + 0.12 * _n2(2, p, 400.0)
+				Cover.MARSH:
+					# Unembanked, just above the boezem.
 					e = -0.3 + 0.12 * _n2(2, p, 400.0)
 				Cover.LAKE:
 					e = -3.2
@@ -1686,6 +1694,38 @@ func _heights() -> void:
 				Cover.CLAY:
 					e = -0.4 + 0.3 * _n2(2, p, 500.0)
 			height[k] = e
+
+
+## The peat polders' field level (m).
+const PEAT_LEVEL := -1.0
+## A boezem kade's crown (m): the boezem (-0.6) plus a little freeboard.
+const KADE_LEVEL := -0.2
+
+
+## Low kades along the boezem: peat beside a river, canal, wetering or
+## mere is held up to KADE_LEVEL and falls to the polder over the next
+## cell, so the boezem water stands behind a bank, not above the fields.
+## The 1 m ground then cuts the channel through it.
+func _peat_kades() -> void:
+	var boezem := [Cover.RIVER, Cover.CANAL, Cover.LAKE]
+	for cy in h:
+		for cx in w:
+			var k := idx(cx, cy)
+			if cover[k] != Cover.PEAT:
+				continue
+			var near := 9
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var nx := cx + dx
+					var ny := cy + dy
+					if nx < 0 or ny < 0 or nx >= w or ny >= h:
+						continue
+					if cover[idx(nx, ny)] in boezem:
+						near = mini(near, maxi(absi(dx), absi(dy)))
+			if near == 1:
+				height[k] = maxf(height[k], KADE_LEVEL)
+			elif near == 2:
+				height[k] = maxf(height[k], lerpf(KADE_LEVEL, PEAT_LEVEL, 0.55))
 
 
 # -- zones --------------------------------------------------------------------------------

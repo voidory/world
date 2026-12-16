@@ -122,14 +122,12 @@ Each item says where to work and what test proves it.
 
 1. **Mills: finish the drainage picture.** The density is done (see "Done
    recently", with sources). Still open:
-   - The peat ground (`Cover.PEAT`, -0.3 m) lies *above* its boezem
-     (-0.6 m), so the new mills lift water downhill. By 1650 the peat
-     polders had sunk below the boezem (reviewer's own knowledge,
-     unverified). Lower the peat to about -1.0 to -1.2 and give the rivers
-     through it low kades. Expect ripples in ditch, dike and height tests.
    - The basins between a gang's stages, and the tocht from the one
      inland peat mill to the boezem, are not drawn.
    - Mills in the river-clay basins (`Cover.BASIN`): no figure found yet.
+     The clay (-0.4 m) is not lowered either: find its level first.
+   - A thin strip between two waters shows the plan's 16 m cells as a
+     stepped edge.
 2. **Liveliness.** This needs no Blender. Every kit model has a stand-in
    built in code in `RegionModels` (`_person` around line 700, `_ship`
    around line 344). New figures can be written the same way and tested
@@ -201,6 +199,11 @@ Each item says where to work and what test proves it.
     (1633-35). They stood in gangs of 5 lower, 5 middle and 6 upper
     mills, plus 14 section mills, one to each section. No area is given
     there; other pages say about 4,770 ha (unverified).
+- The peat lies below its boezem (-1.0 against -0.6 m), held off by
+  kades along every river, canal, wetering and mere through it. Polder
+  ditches stop at the kades. Test: `_peat_below_boezem`. See
+  `lookdev/README.md`. Sinking as the reason for mills is the reviewer's
+  own knowledge, unverified.
 - The countryside (PR #6): the spawn looks north to Zijlmonde; the
   Breede meanders; Middelwijde is a crossroads village; Lechtsluis is a
   compact sluice cluster and Lechtveen a ribbon along the river.

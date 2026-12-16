@@ -640,3 +640,34 @@ ground is drawn the mills lift water downhill. By 1650 the peat polders
 had sunk below their boezem, which is why they needed mills. That is my
 own knowledge, unverified here. Lowering the peat touches ditches, dikes
 and every height test, so it is left for its own change.
+
+### The peat below its boezem, behind kades
+
+![A wetering between kades over the sunken peat; the Grootmeer's kade with the polder ditches stopping at it](peat_kades.jpg)
+
+The peat fields now lie at **-1.0 m** (`RegionLayout.PEAT_LEVEL`). That
+is 0.4 m below the boezem at -0.6 m, so the polder mills lift the water
+up into it. By the 17th century the drained peat had shrunk and sunk
+below its outlet water, which is why the polders needed mills. That is
+my own knowledge, unverified here, and both heights are game values.
+
+- **Kades:** every river, canal, wetering and mere through the peat is
+  held off it by a low kade with its crown at -0.2 m
+  (`RegionLayout._peat_kades`, at the plan's 16 m cells). The 1 m ground
+  adds a crown along each channel (the `bank` in
+  `RegionGround.CHANNELS`) and along each mere's shore (`F_SHORE`).
+- **Ditches:** a polder ditch stops at the kade. Its water is the
+  polder's (about -1.3 m), not set by the ground it is cut into.
+- **Yards:** each yard is levelled at the mean of the land under it, so
+  a yard on a kade's flank is flat too.
+- **Unchanged:** the marsh (unembanked, -0.3 m) and the clay (-0.4 m).
+
+Checked by `_peat_below_boezem` in `tests/region_tests.gd`. Over 265
+walks out from boezem water across the peat, the land must rise at least
+0.2 m above the boezem before it falls to the fields. No boezem water may
+stand on land beyond the bank. The fields must average at least 0.25 m
+below the boezem (they come out at -1.01 m). With the kades switched
+off, this check fails, and so do the Amel dike and dry-spawn checks.
+
+Known flaw: a thin strip of land between two waters shows the plan's
+16 m grid as a stepped edge.
