@@ -103,56 +103,59 @@ value openly as a game value.
   out of the barge's lane (`RegionLayout.BARGE_OFF`). Tests check that no
   stop is inside a building and that nothing blocks a route.
 
+## Landing work
+
+- Branch from the current `origin/main`, not a stale local copy.
+- Before merging, rebase onto (or merge in) the latest main and rerun the
+  unit tests and the region smoke on that state. Branches cut from the
+  same base can each pass and still break together. #4's sea-dike test
+  broke once #5's canal landed, and git showed no conflict.
+- Prefer one open region PR at a time. `region_layout.gd`,
+  `region_sites.gd` and `region_tests.gd` are touched by almost every
+  task.
+- Render the merged result, not only the branch, when the change is
+  visible.
+
 ## Next, in order
 
 Each item says where to work and what test proves it.
 
-1. **Fill the open band behind Zijlmonde's waterfront.** There's bare
-   grass between the row along the sea dike and the ends of the canal
-   ring. In Amsterdam a street ran there, parallel to the front (the
-   Haarlemmerdijk line).
-   - **Code:** in `RegionLayout._towns` / `_town_core`, add a town street
-     offset inland from the "Binnenzee dike" inside the Zijlmonde
-     polygon. Pass it to `RegionSites._town_blocks` as a line (like the
-     core streets), with houses on both sides and gardens to the middle
-     of the block.
-   - **Test:** most of a ground sample in that band is covered by
-     buildings or gardens, with no new overlaps.
-2. **Pave the sea dike inside the town.** The Zeedijk was a street.
-   - **Code:** in `RegionGround`, inside a town polygon, give F_DIKE the
-     paved ground (TOWN) instead of grass.
-   - **Test:** a sample on the dike's crest in Zijlmonde is paved.
-3. **Drainage mills at a sourced density.** Polder mills come from
-   `RegionLayout` (`mills.append`, around line 432: Wijde ring only) and
+1. **Drainage mills at a sourced density.** Polder mills come from
+   `RegionLayout` (`mills.append`, around line 454: Wijde ring only) and
    are placed by `RegionSites._mills`.
    - **Research first.** No reliable count of mills per area has been
      found yet. A popular claim of over 1000 mills in Holland is
-     unverified. Try the Dutch mill database (De Hollandsche Molen,
-     molendatabase.nl) and the literature on polder drainage.
+     unverified. The sites tried from a sandboxed agent (molendatabase.nl,
+     Wikipedia) answered 403. Research from a machine with web access, or
+     ask the owner for a figure.
    - **If there's a sourced figure,** e.g. the area one mill could drain,
      place mills per polder or peat district along its outlet water,
      with the source in a comment. If not, pick a game value and say so
      in `lookdev/README.md`.
    - **Test:** mill counts per district, each mill on a dike or ditch
      outlet, none in a town.
-4. **Spaarnhem's plan.** It's a stylised ring town. Haarlem, its
-   model, ran long along the Spaarne, with the Grote Markt and its
-   church off the river. Do the same as Zijlmonde's old core (lines
-   parallel to the river, `_town_core`).
-5. **Liveliness**, after accuracy:
-   - people on streets and quays (a "person" model exists:
-     `RegionModels`, `region_world.gd`);
+2. **Liveliness.** This needs no Blender. Every kit model has a stand-in
+   built in code in `RegionModels` (`_person` around line 700, `_ship`
+   around line 344). New figures can be written the same way and tested
+   headless. A Blender kit version can follow later, built by a CI job if
+   the local machine has no Blender.
+   - people on streets and quays (`person` is already used in
+     `region_world.gd`);
    - boats on the canals;
    - cattle in the meadows;
-   - ships riding at their moorings.
+   - ships riding at their moorings (now static `ship` sites from
+     `RegionSites._harbour`).
 
    Keep it within the performance budget: the region smoke prints build
-   times, and the walkable chunks stream in.
-6. **The countryside, from the earlier review:**
-   - an empty opening view at spawn;
-   - the great river (the Breede) runs dead straight;
-   - Middelwijde's houses are scattered with no street plan;
-   - Lechtveen and Lechtsluis share one layout and look cloned.
+   times, and the walkable chunks stream in. Use MultiMeshes for crowds
+   and herds, as `RegionProps` does.
+3. **Small follow-ups from review:**
+   - The Middelwijde test's floor of 120 houses is tuned to today's seed.
+     A check that houses line the crossroads' arms would survive
+     unrelated layout changes better.
+   - The crossroads plan fits a drained-lake village (Middenbeemster sits
+     where the Beemster's main roads cross). That is unsourced reviewer
+     knowledge: add a source or a "my own reading" note in the code.
 
 ## Done recently, for context
 
@@ -161,5 +164,14 @@ Each item says where to work and what test proves it.
   burgwallen and churches.
 - The port: warehouses, the weigh house, hofjes, a palisade and fluyts,
   and the straightened front.
+- A canal behind Zijlmonde's waterfront, lined with warehouses, joining
+  the canal ring's ends (PRs #1, #5).
+- The sea dike inside the town is paved as a street up to the house
+  fronts (PRs #2, #4).
+- Spaarnhem runs long along the Spaar, with church and market off the
+  river (PR #3).
+- The countryside (PR #6): the spawn looks north to Zijlmonde; the
+  Breede meanders; Middelwijde is a crossroads village; Lechtsluis is a
+  compact sluice cluster and Lechtveen a ribbon along the river.
 
 The lookdev README has each step's renders and sources.
