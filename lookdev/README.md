@@ -595,3 +595,48 @@ down, about 700 m across each:
   across the river, the church on its green.
 - Lechtveen: centred on **(12116, 4783)** — a long ribbon of houses
   lining a single street up the Lecht.
+
+### Drainage mills at a sourced density
+
+![The Wijde's gang of three, and a peat polder's mill on its boezem](mills.jpg)
+
+Top: the Wijde (a drained lake, about 322 ha) is kept dry by **one gang of
+three mills** at its corner nearest the Amel: the lower mill on the polder
+floor, the middle at the dike's foot, the upper on the dike by the
+ringvaart. Bottom: a peat polder's mill at its outlet on a river.
+
+Sources, read in full (quotes and links in `docs/HANDOFF.md`):
+- Beemster, 7,100 ha: 43 mills in three stages in 1612, about 165 ha a
+  mill (Renes, *Tijdschrift voor Historische Geografie* 1998, citing
+  Bouman 1853).
+- Starnmeer, about 575 ha: four mills standing together in its deepest
+  corner, about 144 ha a mill (Thurkow, *TvHG* 1988).
+- Delfland peat polders: the Veenpolder, 795 ha, had one mill, found too
+  few, and got a second in 1654; the Binkhorstpolder, 220 ha, had one
+  (*Historisch Voorburg* 2021).
+
+Game values drawn from them:
+- **The Wijde: 3 mills, about 107 ha a mill.** That is a bit denser than
+  the Beemster and Starnmeer ratios. The Wijde lies as deep as they do,
+  and a gang needs a mill for each stage whatever the area.
+- **The peat: cut into polders of about 300 ha** (`PEAT_HA_PER_MILL`),
+  each with one mill 22 m back from its river, canal, wetering or mere.
+  That gives 14 mills, about 290 ha a mill. One polder has no boezem
+  water of its own; its mill stands at the polder's edge nearest one.
+- **No mills in the river-clay basins:** no figure was found.
+
+Checked by `_mill_density` in `tests/region_tests.gd`. The Wijde must
+have 100-200 ha a mill, with its mills within 100 m of each other. Each
+peat polder must be 150-450 ha, its mill on its own peat, clear of
+villages and at least 200 m from any other mill.
+
+Not drawn yet:
+- the small basins between a gang's stages;
+- the ditch (tocht) that carries water to the one mill standing back
+  from the water.
+
+The peat stands at -0.3 m, just above the boezem (-0.6 m), so as the
+ground is drawn the mills lift water downhill. By 1650 the peat polders
+had sunk below their boezem, which is why they needed mills. That is my
+own knowledge, unverified here. Lowering the peat touches ditches, dikes
+and every height test, so it is left for its own change.

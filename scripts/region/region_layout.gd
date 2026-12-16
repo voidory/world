@@ -130,6 +130,7 @@ func generate() -> void:
 	_villages()
 	_roads()
 	_farms()
+	_peat_mills()
 	_heights()
 	_zones()
 
@@ -448,10 +449,188 @@ func _rivers() -> void:
 	ring.append(ring[0])
 	waters.append({"id": "wijde_ringvaart", "name": "Ringvaart", "kind": "ringvaart", "points": ring, "width": 26.0})
 	_stamp_line(ring, 26.0, Cover.CANAL, [Cover.INLAND_SEA, Cover.RIVER])
-	# Mills on the ring dike, pumping the polder dry.
-	for i in 6:
-		var k := int(float(i) / 6 * _wijde_poly.size())
-		mills.append({"pos": _wijde_poly[k].lerp(ring[k], 0.5), "kind": "polder mill"})
+	_wijde_gang(ring)
+
+
+## The Wijde's mills: one gang (molengang) of three, standing in a line
+## from the polder floor out to the ring dike on the side nearest the
+## Amel, each lifting the water a stage higher into the ringvaart.
+## Sources (see docs/HANDOFF.md): the Beemster, 7,100 ha, had 43 mills in
+## three stages in 1612, about 165 ha a mill (Renes 1998, citing Bouman
+## 1853); the Starnmeer, about 575 ha, had 4 mills standing together in
+## its deepest corner, about 144 ha a mill (Thurkow 1988). The Wijde is
+## about 320 ha: three mills, about 107 ha a mill, is a game value drawn
+## from those cases. The intermediate basins between stages are not
+## drawn.
+func _wijde_gang(ring: PackedVector2Array) -> void:
+	var best := 0
+	var best_d := INF
+	for i in _wijde_poly.size():
+		var d := _wijde_poly[i].distance_to(_nearest_on(_amel, _wijde_poly[i]))
+		if d < best_d:
+			best_d = d
+			best = i
+	var edge := _wijde_poly[best]
+	var out := (ring[best] - edge).normalized()
+	# Lower mill on the polder floor, middle at the dike's foot, upper on
+	# the crest, about 38 m apart: room for 25 m sails to turn.
+	for off in [-40.0, -2.0, 35.0]:
+		mills.append({"pos": edge + out * off, "kind": "polder mill", "polder": "wijde"})
+
+
+## Peat polders, each kept dry by its own mill at its outlet on the boezem
+## (a river or canal). Sources (see docs/HANDOFF.md): in Delfland the
+## Veenpolder, 795 ha, had one mill, too few, and got a second in 1654;
+## the Binkhorstpolder, 220 ha, had one (Historisch Voorburg 2021). That
+## mills drained most peat polders in Holland by 1650 is unverified own
+## knowledge. PEAT_HA_PER_MILL is a game value inside that range.
+const PEAT_HA_PER_MILL := 300.0
+
+
+func _peat_mills() -> void:
+	# Sample the peat on a 64 m grid, leaving out towns and villages.
+	var pts := PackedVector2Array()
+	var step := 4
+	for cy in range(0, h, step):
+		for cx in range(0, w, step):
+			if cover[idx(cx, cy)] == Cover.PEAT:
+				pts.append(centre_of(cx, cy))
+	var ha := pts.size() * pow(cell * step, 2) / 10000.0
+	var n := int(round(ha / PEAT_HA_PER_MILL))
+	if n < 1:
+		return
+	# Cut the peat into n polders: farthest-point seeds, then a few rounds
+	# of Lloyd's relaxation, so polders come out of similar size.
+	var seeds := PackedVector2Array([pts[0]])
+	var dmin := PackedFloat32Array()
+	dmin.resize(pts.size())
+	dmin.fill(INF)
+	while seeds.size() < n:
+		var far := 0
+		for i in pts.size():
+			dmin[i] = minf(dmin[i], pts[i].distance_squared_to(seeds[seeds.size() - 1]))
+			if dmin[i] > dmin[far]:
+				far = i
+		seeds.append(pts[far])
+	var owner := PackedInt32Array()
+	owner.resize(pts.size())
+	for round_i in 8:
+		var sum := PackedVector2Array()
+		sum.resize(n)
+		var cnt := PackedInt32Array()
+		cnt.resize(n)
+		for i in pts.size():
+			var b := 0
+			var bd := INF
+			for j in n:
+				var d := pts[i].distance_squared_to(seeds[j])
+				if d < bd:
+					bd = d
+					b = j
+			owner[i] = b
+			sum[b] += pts[i]
+			cnt[b] += 1
+		for j in n:
+			if cnt[j] > 0:
+				seeds[j] = sum[j] / cnt[j]
+	# Each polder's mill: on its own peat, at the edge of a river or canal,
+	# as near the polder's middle as the water allows, clear of farms,
+	# roads and settlements. Spots stand 22 m back from the bank of a
+	# river, canal, wetering or mere (the boezem).
+	var lines: Array = []
+	for wt in waters:
+		if wt["kind"] in ["river", "canal", "ringvaart", "stream"]:
+			lines.append([wt["points"], float(wt["width"]) * 0.5])
+	# The meren were boezem water too.
+	for lk in lakes:
+		if not lk.get("drained", false):
+			var lp: PackedVector2Array = (lk["poly"] as PackedVector2Array).duplicate()
+			lp.append(lp[0])
+			lines.append([lp, 0.0])
+	var spots: Array = []
+	for ln in lines:
+		var line := _densify(ln[0], 24.0)
+		for i in range(1, line.size()):
+			var nrm := (line[i] - line[i - 1]).normalized().orthogonal()
+			for side in [-1.0, 1.0]:
+				# Step out from the bank to the first peat with peat behind it,
+				# then 22 m further inland.
+				var off: float = ln[1] + 4.0
+				var at := Vector2.INF
+				while off < ln[1] + 70.0:
+					var q: Vector2 = line[i] + nrm * off * side
+					if cover_at(q) == Cover.PEAT:
+						at = q + nrm * 22.0 * side
+						break
+					off += 6.0
+				if at == Vector2.INF or cover_at(at) != Cover.PEAT or cover_at(at + nrm * 12.0 * side) != Cover.PEAT:
+					continue
+				var b := 0
+				var bd := INF
+				for k in n:
+					var d := at.distance_squared_to(seeds[k])
+					if d < bd:
+						bd = d
+						b = k
+				spots.append([at, b])
+	for j in n:
+		var ha_j := _cnt_of(owner, j) * pow(cell * step, 2) / 10000.0
+		# Spacing to the nearest mill: strict first, then looser for a
+		# polder hemmed in by its neighbours' mills.
+		for spacing in [400.0, 200.0]:
+			var best := Vector2.INF
+			var best_d := INF
+			for sp in spots:
+				if sp[1] != j:
+					continue
+				var d: float = (sp[0] as Vector2).distance_to(seeds[j])
+				if d < best_d and _mill_clear(sp[0], spacing):
+					best_d = d
+					best = sp[0]
+			if best != Vector2.INF:
+				mills.append({"pos": best, "kind": "polder mill", "polder": "peat %d" % j, "polder_ha": ha_j})
+				break
+		if mills[mills.size() - 1].get("polder", "") == "peat %d" % j:
+			continue
+		# No boezem water on this polder: the mill stands at its edge nearest
+		# the boezem, where a ditch (tocht) would carry the water on.
+		var best2 := Vector2.INF
+		var best2_d := INF
+		for i in pts.size():
+			if owner[i] != j or not _mill_clear(pts[i], 200.0):
+				continue
+			for sp in spots:
+				var d: float = pts[i].distance_squared_to(sp[0])
+				if d < best2_d:
+					best2_d = d
+					best2 = pts[i]
+		if best2 != Vector2.INF:
+			mills.append({"pos": best2, "kind": "polder mill", "polder": "peat %d" % j, "polder_ha": ha_j, "inland": true})
+
+
+static func _cnt_of(owner: PackedInt32Array, j: int) -> int:
+	var c := 0
+	for o in owner:
+		if o == j:
+			c += 1
+	return c
+
+
+func _mill_clear(p: Vector2, spacing: float) -> bool:
+	if _near_settlement(p, 150.0):
+		return false
+	for f in farms:
+		if (f["pos"] as Vector2).distance_to(p) < 60.0:
+			return false
+	for r in roads:
+		var pts: PackedVector2Array = r["points"]
+		for i in range(1, pts.size()):
+			if Geometry2D.get_closest_point_to_segment(p, pts[i - 1], pts[i]).distance_to(p) < 14.0:
+				return false
+	for m in mills:
+		if (m["pos"] as Vector2).distance_to(p) < spacing:
+			return false
+	return true
 
 
 func _poly_point_towards(poly: PackedVector2Array, target: Vector2) -> Vector2:

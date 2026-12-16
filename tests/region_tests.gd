@@ -344,6 +344,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	r.check(by.get("langhuis", []).size() > 20 and by.get("stolp", []).size() > 3 and by.get("hallehuis", []).size() > 10,
 		"farms of each landscape's type are placed (%d long-house, %d stolp, %d hall-house)" % [by["langhuis"].size(), by["stolp"].size(), by["hallehuis"].size()])
 	r.check(by.get("mill", []).size() == L.mills.size(), "a mill on every mill site (%d)" % L.mills.size())
+	_mill_density(L)
 	r.check(by.get("church", []).size() >= 9, "a church in each village and town (%d)" % by["church"].size())
 	_village_streets(L, by)
 	# A farm stands on a flat yard above the field round it.
@@ -1232,3 +1233,44 @@ func _kit_landmarks() -> void:
 	var tw := RegionModels.mesh("tower").get_aabb()
 	r.check(RegionModels.has_kit("tower") and tw.end.y > 44.0 and tw.end.y < 50.0 and tw.size.x < 10.0,
 		"the town's great tower from the kit rises to %.1f m" % tw.end.y)
+
+
+## Drainage mills at the density the sources give (docs/HANDOFF.md): a
+## drained lake about 145-165 ha a mill in one gang at one corner
+## (Beemster, Starnmeer); a peat polder about 200-400 ha a mill at its
+## outlet on the boezem (Delfland).
+func _mill_density(L: RegionLayout) -> void:
+	var wijde: Array = L.mills.filter(func(m): return m.get("polder", "") == "wijde")
+	var wp := L._wijde_poly
+	var area := 0.0
+	for i in wp.size():
+		var a := wp[i]
+		var b := wp[(i + 1) % wp.size()]
+		area += a.x * b.y - b.x * a.y
+	var wha := absf(area) * 0.5 / 10000.0
+	var spread := 0.0
+	for m in wijde:
+		for o in wijde:
+			spread = maxf(spread, (m["pos"] as Vector2).distance_to(o["pos"]))
+	var per := wha / maxf(wijde.size(), 1)
+	r.check(wijde.size() >= 2 and per >= 100.0 and per <= 200.0 and spread < 100.0,
+		"the Wijde (%.0f ha) is kept dry by one gang: %d mills, %.0f ha a mill, within %.0f m" % [wha, wijde.size(), per, spread])
+	var peat: Array = L.mills.filter(func(m): return str(m.get("polder", "")).begins_with("peat"))
+	var bad := []
+	var inland := 0
+	for m in peat:
+		var p: Vector2 = m["pos"]
+		var ha: float = m["polder_ha"]
+		if m.get("inland", false):
+			inland += 1
+		var near := INF
+		for o in L.mills:
+			if o != m:
+				near = minf(near, p.distance_to(o["pos"]))
+		if ha < 150.0 or ha > 450.0 or L.cover_at(p) != RegionLayout.Cover.PEAT or L._near_settlement(p, 100.0) or near < 200.0:
+			bad.append("%s %.0f ha at %.0f,%.0f, %.0f m to the next mill" % [m["polder"], ha, p.x, p.y, near])
+	var total := 0.0
+	for m in peat:
+		total += float(m["polder_ha"])
+	r.check(peat.size() >= 8 and bad.is_empty() and inland <= 2,
+		"the peat (%.0f ha) is drained by %d polder mills, %.0f ha a mill, each on its own polder's peat clear of villages (%d stand back from the water)%s" % [total, peat.size(), total / maxf(peat.size(), 1), inland, "" if bad.is_empty() else ": " + ", ".join(bad)])
