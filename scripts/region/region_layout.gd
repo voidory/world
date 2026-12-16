@@ -118,6 +118,7 @@ func generate() -> void:
 	town_streets.clear()
 	mills.clear()
 	gang_waters.clear()
+	mill_waters.clear()
 	_breede_line()
 	_lecht_line()
 	_base_cover()
@@ -479,6 +480,8 @@ const GANG_MILLS := [-105.0, -55.0, -10.0]
 const GANG_WATERS := [[-175.0, -111.0, 3.0, "tocht"], [-99.0, -61.0, 5.0, "basin"], [-49.0, -16.0, 5.0, "basin"], [-4.0, 60.0, 3.0, "race"]]
 ## {kind, points, level, hw} for the ground to cut.
 var gang_waters: Array = []
+## The same for the molensloten of mills standing back from the boezem.
+var mill_waters: Array = []
 
 
 func _wijde_gang(ring: PackedVector2Array) -> void:
@@ -627,6 +630,38 @@ func _peat_mills() -> void:
 					best2 = pts[i]
 		if best2 != Vector2.INF:
 			mills.append({"pos": best2, "kind": "polder mill", "polder": "peat %d" % j, "polder_ha": ha_j, "inland": true})
+			_molensloot(best2, lines)
+
+
+## The molensloot of a mill standing back from the boezem: a ditch at the
+## boezem's level, on kades, carrying the lifted water from the mill to the
+## nearest boezem water. Source (see docs/HANDOFF.md): Delfland's
+## Binnenmolen, built mid-polder in 1621, "loosde via een molensloot op de
+## Broeksloot"; the Nieuwe Veenmolen of 1654 was "via een haaks op de
+## Schenk gelegen molensloot verbonden met een vaart" (Historisch
+## Voorburg 2021). Drawn straight, as a dug ditch; its width is a game
+## value.
+const MOLENSLOOT_HW := 2.5
+
+
+func _molensloot(mill: Vector2, lines: Array) -> void:
+	var best := Vector2.INF
+	var best_hw := 0.0
+	for ln in lines:
+		var pts: PackedVector2Array = ln[0]
+		for i in range(1, pts.size()):
+			var q := Geometry2D.get_closest_point_to_segment(mill, pts[i - 1], pts[i])
+			if q.distance_to(mill) < best.distance_to(mill):
+				best = q
+				best_hw = ln[1]
+	if best == Vector2.INF:
+		return
+	var dir := (best - mill).normalized()
+	# From the mill's dam to 20 m past the boezem water's edge, so its
+	# mouth ends in open water (a mere's edge in the plan is coarse).
+	var a := mill + dir * 6.0
+	var b := best - dir * best_hw + dir * 20.0
+	mill_waters.append({"kind": "molensloot", "points": _densify(PackedVector2Array([a, b]), 8.0), "level": RegionGround.BOEZEM, "hw": MOLENSLOOT_HW})
 
 
 static func _cnt_of(owner: PackedInt32Array, j: int) -> int:

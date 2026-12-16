@@ -391,7 +391,8 @@ func _make_segments() -> void:
 				_moat[sg] = true
 	# The Wijde's gang: the tocht, the basins between the stages on their
 	# kades, and the race through the ring dike (RegionLayout._wijde_gang).
-	for gw: Dictionary in layout.gang_waters:
+	# Also the molensloten carrying a mill's water to the boezem.
+	for gw: Dictionary in layout.gang_waters + layout.mill_waters:
 		var ghw: float = gw["hw"]
 		_add_line(gw["points"], F_BASIN, ghw, gw["level"], 1.2, ghw + 3.0, 1.5, ghw + 3.0 + 2.0 * 4.0 + 2.0)
 	# The meren's kades: the land round a mere (not the water) is kept up to
@@ -914,7 +915,10 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 				F_BASIN:
 					# A gang's water on its own level, on kades with sloping
 					# flanks (1:2) where it stands above the land round it.
-					bank[k] = maxf(bank[k], level + 0.35 - maxf(0.0, d - bnk) * 0.5)
+					# No kade out in open water: a molensloot's mouth opens into
+					# its mere.
+					if not open:
+						bank[k] = maxf(bank[k], level + 0.35 - maxf(0.0, d - bnk) * 0.5)
 					var bp := level - depth + maxf(0.0, d - (hw - slope * depth)) / slope
 					carve_small[k] = minf(carve_small[k], bp)
 					if d <= hw + 0.5:

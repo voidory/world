@@ -701,3 +701,34 @@ Checked by `_wijde_gang_waters` in `tests/region_tests.gd`:
 - its kades stand above its water on both sides;
 - a mill stands between each pair of waters;
 - the upper basin stands more than 1.5 m above the polder floor.
+
+### The inland mill's molensloot
+
+![The molensloot on its kades running from the inland mill; its mouth on the Grootmeer](molensloot.jpg)
+
+One peat polder has no boezem water of its own, so its mill stands at
+its edge nearest the boezem. It now lets its water out by a
+**molensloot** (`RegionLayout._molensloot`, `mill_waters`): a ditch at
+the boezem's level (-0.6 m), on kades over the sunken peat, about 750 m
+straight to the Grootmeer. The handoff had called this a "tocht". A
+tocht carries polder water *to* a mill; what is needed here carries the
+lifted water *away*, at boezem level.
+
+Source: Delfland's Binnenmolen, built mid-polder in 1621, "loosde via
+een molensloot op de Broeksloot", and the Nieuwe Veenmolen of 1654 was
+"via een haaks op de Schenk gelegen molensloot verbonden met een vaart"
+(*Historisch Voorburg* 2021). Drawn straight, as a dug ditch; its width
+(5 m) is a game value.
+
+Its kades stop at open water, so the mouth opens into the mere. The
+first version had them run on as a spit that shut the mouth.
+
+Checked by `_molensloten` in `tests/region_tests.gd`:
+- along the sloot, water stands at the boezem level, with kades above it
+  on both sides;
+- metre by metre from 60 m up the sloot into the mere, the water is
+  unbroken. The shut-mouth version fails this.
+
+The same mouth check now covers the Wijde gang's race into the
+ringvaart. It starts past the ring dike's road, which crosses on a
+culvert.

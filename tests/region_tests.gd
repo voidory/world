@@ -190,6 +190,7 @@ func _ground(L: RegionLayout) -> void:
 	r.check(dips >= 10 and lv_ok, "ditches cross the peat meadows, their water below the boezem (%d in 1.2 km)" % dips)
 	_peat_below_boezem(L, at)
 	_wijde_gang_waters(L, at)
+	_molensloten(L, at)
 	# The drained lake lies deep, inside a dike.
 	var wijde := L.settlement("wijdemeer")
 	var wp: Vector3 = at.call((wijde["pos"] as Vector2).x + 300, (wijde["pos"] as Vector2).y + 200)
@@ -1393,6 +1394,12 @@ func _wijde_gang_waters(L: RegionLayout, at: Callable) -> void:
 					has = true
 			if not has:
 				bad.append("no mill between %s %d and the next" % [w["kind"], i])
+	# The race's mouth is open into the ringvaart.
+	var race: PackedVector2Array = gw[gw.size() - 1]["points"]
+	# (from 40 m up: the ring dike's road crosses it on a culvert at 64 m)
+	var rgap := _open_mouth(L, at, race[0], race[race.size() - 1], 40)
+	if rgap != "":
+		bad.append("the race " + rgap)
 	# The second basin stands above the polder floor beside it.
 	var b2: PackedVector2Array = gw[2]["points"]
 	var bn := (b2[b2.size() - 1] - b2[0]).normalized().orthogonal()
@@ -1400,3 +1407,61 @@ func _wijde_gang_waters(L: RegionLayout, at: Callable) -> void:
 	r.check(gw.size() == 4 and mills.size() == 3 and bad.is_empty() and floor_q.x < float(gw[2]["level"]) - 1.5,
 		"the Wijde's gang lifts the water in stages (%s), each basin on its kades, a mill between each pair; the upper basin stands %.1f m above the polder floor%s" % [
 			", ".join(gw.map(func(w): return "%s %.2f" % [w["kind"], w["level"]])), float(gw[2]["level"]) - floor_q.x, "" if bad.is_empty() else ": " + ", ".join(bad)])
+
+
+## A mill standing back from the boezem lets its water out by a molensloot
+## at the boezem's level, on kades over the sunken peat, that reaches the
+## boezem water.
+func _molensloten(L: RegionLayout, at: Callable) -> void:
+	var inland: Array = L.mills.filter(func(m): return m.get("inland", false))
+	var bad := []
+	var total := 0.0
+	for m in inland:
+		var mp: Vector2 = m["pos"]
+		var mine: Dictionary = {}
+		for mw: Dictionary in L.mill_waters:
+			if (mw["points"] as PackedVector2Array)[0].distance_to(mp) < 10.0:
+				mine = mw
+		if mine.is_empty():
+			bad.append("no molensloot from the mill at %.0f,%.0f" % [mp.x, mp.y])
+			continue
+		var pts: PackedVector2Array = mine["points"]
+		var a := pts[0]
+		var b := pts[pts.size() - 1]
+		total += a.distance_to(b)
+		var nrm := (b - a).normalized().orthogonal()
+		var hw: float = mine["hw"]
+		var n := int(a.distance_to(b) / 40.0)
+		for i in range(1, n):
+			var c := a.lerp(b, float(i) / n)
+			var q: Vector3 = at.call(c.x, c.y)
+			if not is_equal_approx(q.y, RegionGround.BOEZEM) or q.y <= q.x:
+				bad.append("dry or off the boezem at %.0f,%.0f (%.2f over %.2f)" % [c.x, c.y, q.y, q.x])
+			for side in [-1.0, 1.0]:
+				var k: Vector3 = at.call(c.x + nrm.x * (hw + 2.0) * side, c.y + nrm.y * (hw + 2.0) * side)
+				if k.x < RegionGround.BOEZEM + 0.2:
+					bad.append("kade low at %.0f,%.0f (%.2f)" % [c.x, c.y, k.x])
+		# Its mouth is open: water all the way, metre by metre, from 60 m
+		# up the sloot into the boezem water.
+		var gap := _open_mouth(L, at, a, b)
+		if gap != "":
+			bad.append("the molensloot from %.0f,%.0f %s" % [mp.x, mp.y, gap])
+	r.check(bad.is_empty(),
+		"each mill standing back from the boezem lets out by a molensloot on kades (%d, %.0f m)%s" % [inland.size(), total, "" if bad.is_empty() else ": " + ", ".join(bad.slice(0, 6))])
+
+
+## Walks from `back` m up a channel (a to b) through its end and on, metre by
+## metre, until it is out in mapped water: "" if the water is unbroken,
+## else where it is cut off.
+func _open_mouth(L: RegionLayout, at: Callable, a: Vector2, b: Vector2, back := 60) -> String:
+	var dir := (b - a).normalized()
+	for dd in range(-back, 60):
+		var p := b + dir * dd
+		if dd > 0 and L.cover_at(p) in [RegionLayout.Cover.RIVER, RegionLayout.Cover.CANAL, RegionLayout.Cover.LAKE]:
+			var q0: Vector3 = at.call(p.x, p.y)
+			if q0.y != WorldData.NO_WATER and q0.y > q0.x:
+				return ""
+		var q: Vector3 = at.call(p.x, p.y)
+		if q.y == WorldData.NO_WATER or q.y <= q.x:
+			return "is shut at its mouth, %d m from its end (ground %.2f)" % [dd, q.x]
+	return "never reaches the boezem water"
