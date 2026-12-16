@@ -32,7 +32,7 @@ const DITCH_DROP := 0.45
 ## Where digging reaches ground water (see water_table).
 const WET_COVERS := [Cover.PEAT, Cover.CLAY, Cover.DRAINED, Cover.BASIN, Cover.FLOODPLAIN, Cover.MARSH, Cover.LEVEE, Cover.VILLAGE]
 
-enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM, F_STREET, F_SHORE }
+enum { F_CHANNEL, F_GREAT, F_DITCH, F_DIKE, F_ROAD, F_QUAY, F_PAD, F_BRIDGE, F_WALL, F_RAMP, F_POOL, F_DAM, F_STREET, F_SHORE, F_BASIN }
 
 ## Channel shapes by water id or kind: half width, level, depth, bank (out
 ## to where the land is kept above the water), slope (run per metre of rise).
@@ -389,6 +389,11 @@ func _make_segments() -> void:
 		if kind == "moat":
 			for sg in range(first, _ax.size()):
 				_moat[sg] = true
+	# The Wijde's gang: the tocht, the basins between the stages on their
+	# kades, and the race through the ring dike (RegionLayout._wijde_gang).
+	for gw: Dictionary in layout.gang_waters:
+		var ghw: float = gw["hw"]
+		_add_line(gw["points"], F_BASIN, ghw, gw["level"], 1.2, ghw + 3.0, 1.5, ghw + 3.0 + 2.0 * 4.0 + 2.0)
 	# The meren's kades: the land round a mere (not the water) is kept up to
 	# the kade's crown, so the boezem in the mere stands behind a bank, not
 	# above the sunken peat (RegionLayout._peat_kades).
@@ -906,6 +911,14 @@ func _apply_segment(s: int, x0: int, z0: int, n: int, ref: PackedFloat32Array, b
 					carve_big[k] = minf(carve_big[k], gp)
 					if d <= ghw + 2.0 and not open:
 						water[k] = maxf(water[k], glv)
+				F_BASIN:
+					# A gang's water on its own level, on kades with sloping
+					# flanks (1:2) where it stands above the land round it.
+					bank[k] = maxf(bank[k], level + 0.35 - maxf(0.0, d - bnk) * 0.5)
+					var bp := level - depth + maxf(0.0, d - (hw - slope * depth)) / slope
+					carve_small[k] = minf(carve_small[k], bp)
+					if d <= hw + 0.5:
+						water[k] = maxf(water[k], level)
 				F_SHORE:
 					if d < bnk and not open:
 						bank[k] = maxf(bank[k], level + 0.35)

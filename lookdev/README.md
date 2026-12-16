@@ -671,3 +671,33 @@ off, this check fails, and so do the Amel dike and dry-spawn checks.
 
 Known flaw: a thin strip of land between two waters shows the plan's
 16 m grid as a stepped edge.
+
+### The Wijde's gang: tocht, basins and race
+
+![The gang from above, tocht to race; and from the polder floor, the basins raised on their kades](gang_basins.jpg)
+
+The three mills now spread across the band inside the ring dike. They
+stand 105, 55 and 10 m in from the dike's crest
+(`RegionLayout.GANG_MILLS`), and each lifts the water a stage
+(`GANG_LEVELS`, `gang_waters`, cut by `RegionGround`'s `F_BASIN`):
+
+- a **tocht** at the polder ditches' level (-4.65 m) brings the water
+  to the lower mill;
+- **basin 1** (-3.30 m) lies between the lower and middle mills, on
+  kades;
+- **basin 2** (-1.95 m) stands about 2.3 m above the polder floor, on
+  kades with 1:2 flanks;
+- a **race** at the boezem (-0.6 m) runs from the upper mill through
+  the ring dike, under its road in a culvert, into the ringvaart.
+
+Each stage lifts about 1.35 m, a third of the way from the polder ditches
+to the boezem. That figure is a game value. The one sourced fact behind
+it is from Renes 1998: the Beemster's gang needed a fourth stage once its
+ground had sunk by up to a metre, so one stage lifted well under a
+polder's depth.
+
+Checked by `_wijde_gang_waters` in `tests/region_tests.gd`:
+- each water stands at its level and above the one before;
+- its kades stand above its water on both sides;
+- a mill stands between each pair of waters;
+- the upper basin stands more than 1.5 m above the polder floor.

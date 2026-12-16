@@ -122,8 +122,8 @@ Each item says where to work and what test proves it.
 
 1. **Mills: finish the drainage picture.** The density is done (see "Done
    recently", with sources). Still open:
-   - The basins between a gang's stages, and the tocht from the one
-     inland peat mill to the boezem, are not drawn.
+   - The ditch (tocht) from the one inland peat mill to the boezem is not
+     drawn.
    - Mills in the river-clay basins (`Cover.BASIN`): no figure found yet.
      The clay (-0.4 m) is not lowered either: find its level first.
    - A thin strip between two waters shows the plan's 16 m cells as a
@@ -199,6 +199,10 @@ Each item says where to work and what test proves it.
     (1633-35). They stood in gangs of 5 lower, 5 middle and 6 upper
     mills, plus 14 section mills, one to each section. No area is given
     there; other pages say about 4,770 ha (unverified).
+- The Wijde's gang has its waters: a tocht to the lower mill, two
+  basins on kades between the stages (-3.30 and -1.95 m), and a race
+  through the ring dike into the ringvaart, about 1.35 m a stage
+  (`RegionLayout.gang_waters`, test `_wijde_gang_waters`).
 - The peat lies below its boezem (-1.0 against -0.6 m), held off by
   kades along every river, canal, wetering and mere through it. Polder
   ditches stop at the kades. Test: `_peat_below_boezem`. See

@@ -189,6 +189,7 @@ func _ground(L: RegionLayout) -> void:
 		low = wet
 	r.check(dips >= 10 and lv_ok, "ditches cross the peat meadows, their water below the boezem (%d in 1.2 km)" % dips)
 	_peat_below_boezem(L, at)
+	_wijde_gang_waters(L, at)
 	# The drained lake lies deep, inside a dike.
 	var wijde := L.settlement("wijdemeer")
 	var wp: Vector3 = at.call((wijde["pos"] as Vector2).x + 300, (wijde["pos"] as Vector2).y + 200)
@@ -1254,7 +1255,7 @@ func _mill_density(L: RegionLayout) -> void:
 		for o in wijde:
 			spread = maxf(spread, (m["pos"] as Vector2).distance_to(o["pos"]))
 	var per := wha / maxf(wijde.size(), 1)
-	r.check(wijde.size() >= 2 and per >= 100.0 and per <= 200.0 and spread < 100.0,
+	r.check(wijde.size() >= 2 and per >= 100.0 and per <= 200.0 and spread < 130.0,
 		"the Wijde (%.0f ha) is kept dry by one gang: %d mills, %.0f ha a mill, within %.0f m" % [wha, wijde.size(), per, spread])
 	var peat: Array = L.mills.filter(func(m): return str(m.get("polder", "")).begins_with("peat"))
 	var bad := []
@@ -1353,3 +1354,49 @@ func _peat_below_boezem(L: RegionLayout, at: Callable) -> void:
 		"the peat polders lie below their boezem (fields %.2f m on average beside %d walks, boezem %.1f)" % [mean, fields.size(), RegionGround.BOEZEM])
 	r.check(walks > 30 and bad.is_empty(),
 		"every boezem water through the peat is held off the polder by a kade (%d walks)%s" % [walks, "" if bad.is_empty() else ": " + ", ".join(bad.slice(0, 8)) + (" and %d more" % (bad.size() - 8) if bad.size() > 8 else "")])
+
+
+## The Wijde's gang steps the water up stage by stage: the tocht at the
+## polder ditches' level, then each basin higher, then the race at the
+## boezem. Each water stands where it is drawn, its kades hold it on both
+## sides, and a mill stands between each pair of waters.
+func _wijde_gang_waters(L: RegionLayout, at: Callable) -> void:
+	var gw: Array = L.gang_waters
+	var mills: Array = L.mills.filter(func(m): return m.get("polder", "") == "wijde")
+	var bad := []
+	var last := -INF
+	for i in gw.size():
+		var w: Dictionary = gw[i]
+		var pts: PackedVector2Array = w["points"]
+		var mid := pts[pts.size() / 2]
+		var lv: float = w["level"]
+		if lv <= last:
+			bad.append("%s %d not above the one before (%.2f)" % [w["kind"], i, lv])
+		last = lv
+		var q: Vector3 = at.call(mid.x, mid.y)
+		if not is_equal_approx(q.y, lv) or q.y - q.x < 0.8:
+			bad.append("%s %d: water %.2f over %.2f, not %.2f" % [w["kind"], i, q.y, q.x, lv])
+		var nrm := (pts[pts.size() - 1] - pts[0]).normalized().orthogonal()
+		for side in [-1.0, 1.0]:
+			var off: float = float(w["hw"]) + 2.0
+			var k: Vector3 = at.call(mid.x + nrm.x * off * side, mid.y + nrm.y * off * side)
+			if k.x < lv + 0.2:
+				bad.append("%s %d's kade at %.2f under its water %.2f" % [w["kind"], i, k.x, lv])
+		# A mill between this water's end and the next water's start.
+		if i + 1 < gw.size():
+			var a := pts[pts.size() - 1]
+			var b: Vector2 = (gw[i + 1]["points"] as PackedVector2Array)[0]
+			var has := false
+			for m in mills:
+				var mp: Vector2 = m["pos"]
+				if mp.distance_to(a) < 12.0 and mp.distance_to(b) < 12.0:
+					has = true
+			if not has:
+				bad.append("no mill between %s %d and the next" % [w["kind"], i])
+	# The second basin stands above the polder floor beside it.
+	var b2: PackedVector2Array = gw[2]["points"]
+	var bn := (b2[b2.size() - 1] - b2[0]).normalized().orthogonal()
+	var floor_q: Vector3 = at.call(b2[b2.size() / 2].x + bn.x * 30.0, b2[b2.size() / 2].y + bn.y * 30.0)
+	r.check(gw.size() == 4 and mills.size() == 3 and bad.is_empty() and floor_q.x < float(gw[2]["level"]) - 1.5,
+		"the Wijde's gang lifts the water in stages (%s), each basin on its kades, a mill between each pair; the upper basin stands %.1f m above the polder floor%s" % [
+			", ".join(gw.map(func(w): return "%s %.2f" % [w["kind"], w["level"]])), float(gw[2]["level"]) - floor_q.x, "" if bad.is_empty() else ": " + ", ".join(bad)])

@@ -117,6 +117,7 @@ func generate() -> void:
 	town_plans.clear()
 	town_streets.clear()
 	mills.clear()
+	gang_waters.clear()
 	_breede_line()
 	_lecht_line()
 	_base_cover()
@@ -461,8 +462,25 @@ func _rivers() -> void:
 ## 1853); the Starnmeer, about 575 ha, had 4 mills standing together in
 ## its deepest corner, about 144 ha a mill (Thurkow 1988). The Wijde is
 ## about 320 ha: three mills, about 107 ha a mill, is a game value drawn
-## from those cases. The intermediate basins between stages are not
-## drawn.
+## from those cases.
+##
+## The waters of the gang (gang_waters): a tocht brings the polder's
+## water to the lower mill; it lifts into a basin (tussenboezem) held up
+## by kades, the middle mill into a second, higher one, and the upper mill
+## through a race cut in the ring dike into the ringvaart. Each stage
+## lifts a third of the way from the polder ditches (-4.65 m) to the
+## boezem (-0.6 m), about 1.35 m. The Beemster's gang grew a fourth stage
+## when its ground sank by up to a metre (Renes 1998), so a stage lifted
+## well under the polder's depth; the exact lift here is a game value.
+const GANG_LEVELS := [-4.65, -3.3, -1.95, -0.6]
+## Offsets (m) along the gang's line from the ring dike's crest, inwards
+## negative: the mills, and each water's two ends.
+const GANG_MILLS := [-105.0, -55.0, -10.0]
+const GANG_WATERS := [[-175.0, -111.0, 3.0, "tocht"], [-99.0, -61.0, 5.0, "basin"], [-49.0, -16.0, 5.0, "basin"], [-4.0, 60.0, 3.0, "race"]]
+## {kind, points, level, hw} for the ground to cut.
+var gang_waters: Array = []
+
+
 func _wijde_gang(ring: PackedVector2Array) -> void:
 	var best := 0
 	var best_d := INF
@@ -473,10 +491,12 @@ func _wijde_gang(ring: PackedVector2Array) -> void:
 			best = i
 	var edge := _wijde_poly[best]
 	var out := (ring[best] - edge).normalized()
-	# Lower mill on the polder floor, middle at the dike's foot, upper on
-	# the crest, about 38 m apart: room for 25 m sails to turn.
-	for off in [-40.0, -2.0, 35.0]:
-		mills.append({"pos": edge + out * off, "kind": "polder mill", "polder": "wijde"})
+	# 45-60 m apart: room for 25 m sails, and a basin between each pair.
+	for i in GANG_MILLS.size():
+		mills.append({"pos": edge + out * float(GANG_MILLS[i]), "kind": "polder mill", "polder": "wijde", "stage": i})
+	for i in GANG_WATERS.size():
+		var gw: Array = GANG_WATERS[i]
+		gang_waters.append({"kind": gw[3], "points": _densify(PackedVector2Array([edge + out * float(gw[0]), edge + out * float(gw[1])]), 8.0), "level": GANG_LEVELS[i], "hw": gw[2]})
 
 
 ## Peat polders, each kept dry by its own mill at its outlet on the boezem
