@@ -114,6 +114,9 @@ func _ready() -> void:
 	player.teleport(spawn)
 	if at.size() == 4:
 		player.camera_pivot.rotation.y = float(at[3])
+	else:
+		# A fresh spawn: face north up the dike at Zijlmonde's towers.
+		player.camera_pivot.rotation.y = start_yaw(spawn)
 	var cam: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
 	cam.far = 30000.0
 
@@ -290,6 +293,23 @@ func start_point() -> Vector3:
 			hi = h
 			top = q
 	return Vector3(top.x, hi, top.y)
+
+
+## The opening view: the camera yaw for a fresh spawn, aimed north up the
+## Amel at Zijlmonde's skyline. The spawn sits on the river's east dike about
+## a kilometre south of the town; its church towers carry no draw range, so
+## they stand on the horizon from here. My own knowledge: coming up a river
+## dike toward a walled town, what a traveller of the period saw first were
+## the church towers rising over the flat polder, so that is what the opening
+## view faces. Yaw convention (docs/HANDOFF.md): yaw 0 is south of the point
+## looking north, yaw 180 north looking south; a Y rotation by yaw sends the
+## camera's forward (0,0,-1) to (-sin yaw, 0, -cos yaw), so the bearing to a
+## target at world delta (dx, dz) is atan2(-dx, -dz).
+func start_yaw(spawn: Vector3) -> float:
+	var zs := layout.zijlmonde_site()
+	var dx := zs.x - spawn.x
+	var dz := zs.y - spawn.z
+	return atan2(-dx, -dz)
 
 
 ## The zone and the nearest place, for the HUD.

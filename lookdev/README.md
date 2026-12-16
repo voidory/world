@@ -422,3 +422,176 @@ water; the weigh house; a hofje; fluyts moored off the front.
 Still bare: a band of open ground between the waterfront row and the
 ends of the canal ring. In Amsterdam another street ran there,
 parallel to the front.
+
+### The opening view at spawn
+
+The player starts on the Amel's east dike, on the dike crest about a
+kilometre south of Zijlmonde (`RegionWorld.start_point`). The position
+was already right (dry, raised, in the start zone), but nothing aimed
+the camera: a fresh spawn used the player's default yaw (0, due north),
+so the opening shot could face empty polder.
+
+Now `RegionWorld.start_yaw` turns the fresh spawn to face Zijlmonde's
+skyline up the river. Zijlmonde's church towers carry no draw range
+(like all towers, churches and mills), so they stand on the horizon
+from the dike. From the chosen spawn the town sits about 1.1 km north
+and only a few degrees off due north, so the yaw is small (about 0.17
+rad). Spawn and view, for a render: position (7836, 2756), yaw 0.169
+rad, facing Zijlmonde's towers to the north.
+
+My own knowledge (not checked against a particular source): coming up a
+river dike toward a walled Holland town, what a traveller of the period
+saw first were the church towers rising over the flat polder, so that
+is what the opening view faces. A saved game still restores its own
+camera yaw; only a fresh start is aimed.
+
+Game values (no historical figure to source): the test in
+`tests/region_tests.gd` treats "dry raised ground" as ground at least
+0.5 m above its water and above +0.3 m, and requires the landmark to
+lie within 5 degrees of the view direction and within 2000 m. The 5
+degree bound is deliberately tight so the old default yaw (about 10
+degrees off the town) fails and only the aimed yaw passes.
+
+### The great river's meander
+
+The Breede ran almost dead straight: `_breede_line()` in
+`scripts/region/region_layout.gd` set the centre line to
+`9450 + 300*noise + 150*sin(x/760)`, a combined wander of only about
+470 m peak-to-trough over the 16 km width, so it read as a ruled line
+rather than a river.
+
+My own knowledge (not checked against a particular source): great
+lowland rivers in a delta wander in broad meanders across their valley,
+not in a straight cut. No source gives a figure for this fictional
+river, so the shape is chosen openly as game values. The new centre
+line layers a long primary bend (amplitude 820 m, wavelength about
+16 km, one big sweep across the map), a shorter sine (amplitude 240 m,
+wavelength about 7 km) and a low-frequency noise term (amplitude 220 m)
+so the course is a meander rather than a repeating sine. The mean stays
+at y ~9450, and the measured peak-to-trough swing is about 1720 m
+(centre range y ~8386 to ~10109).
+
+That keeps the whole river band inside the 16 km x 16 km map (centre
++/- `breede_half` + the 580 m dikes stays within 0..16000) and well
+clear of every town: the northern towns sit at y under ~3630 and Werpen
+in the south at y over ~12600, so the river never comes near a town
+polygon. The ripple checks still hold: the Lecht still branches within
+700 m of the Breede at its start (now about 544 m, since the Lecht's
+first row is tied to `breede_y` there and both move together), and the
+1648 border still runs south of `breede_y + 1500`.
+
+Game value (no historical figure to source): the meander test in
+`tests/region_tests.gd` samples `breede_y(x)` across the width and
+requires the peak-to-trough swing to be at least 1000 m, a threshold
+set well above the old ~470 m so the near-straight form fails and the
+meander passes; it also checks the band stays in-map and the course
+enters no town polygon.
+
+For a render: a top-down view of the whole map (centre about
+(8000, 8000), looking straight down) shows the full sweep of the bend
+across the middle. For an oblique shot of the meander, place the camera
+near (5000, 7000) looking south-east toward the river centre around
+(4350, 10100) where the course bows farthest south, or near
+(11000, 7300) looking south toward the up-stream bend at about
+(11010, 8390) where the course rises farthest north.
+
+### Middelwijde's street plan
+
+Middelwijde (data id `wijdemeer`) is the village "laid out at the
+crossroads in the middle of the drained lake" (its note in
+`data/region_holland.json`). It sits at the centroid of the drained
+Wijde polder, at about (9702, 3651).
+
+`RegionSites._villages()` lines village houses gable-end along any road
+that crosses the village polygon and only falls back to a scatter grid
+when no road passes through. The drained-lake builder (`_drained_grid`)
+already lays grid roads through the polder, and the pair that runs
+through the polder centre happened to pass through Middelwijde's blob,
+so the houses did line a crossroads rather than scattering. But that
+crossroads was an incidental by-product of the farm-plot grid (those
+roads are clipped to the polder interior and serve the plots, not the
+village), not a street the village was given on purpose.
+
+`RegionLayout._villages()` now lays Middelwijde its own crossroads: two
+straight streets (`kind "road"`) meeting at the green in the middle,
+aligned to the same 9 degree polder-grid axes (`u` and its orthogonal
+`v`) the drained plots run on, so the village street continues the grid
+rather than cutting across it. Each arm spans the blob radius plus a
+little (210 + 30 m), so houses line most of its length. With the two
+streets the village holds about 146 houses, all within 19 m of a
+street, the arms reaching about 210 m each side of the green.
+
+My own knowledge (not checked against a particular source): a polder
+crossroads village fronts its two through roads, the houses standing
+gable-end to the street with the church on the green at the meeting of
+the two streets; that is the form the streets give here.
+
+Game values (no historical figure to source): the check in
+`tests/region_tests.gd` treats a house as "lining" a street if it
+stands within 19 m of it (the 13 m road edge plus a few metres), and
+requires at least 70% of the houses to line a street and each street
+arm to carry houses at least 120 m from the green. Those bounds are set
+so the old scatter fallback fails them: that fallback fills a two-row
+block only about +/-12 m across and +/-96 m along a single axis, with
+no second street arm, so it reaches neither the 120 m on both arms nor
+the 70% lining the check requires.
+
+For a render: a top-down view centred on (9702, 3651) looking straight
+down, about 600 m across, shows the crossroads with the church on the
+green and the houses lining both streets out to the polder plots. The
+polder's corn mill stands just north-east at about (9962, 3591).
+
+### Lechtsluis and Lechtveen: two Lecht villages, two forms
+
+Both villages sit on the Lecht (data ids `lechtsluis` and `lechtveen`,
+kind `river`, place `lecht`). They shared the same round `_blob` in
+`RegionLayout._villages()`, so they came out the same size and shape
+and read as clones. The Lecht dikes run past both, so `RegionSites`
+lined a few houses along the dikes of each the same way, which only
+reinforced the copied look.
+
+The source (`data/region_holland.json`) now tags each with a `form`,
+keeping the difference authoritative and per-village (it does not touch
+any other `river` village):
+
+- **Lechtsluis** (`form: "sluice"`), at about **(12224, 1883)** near the
+  mouth where the Lecht meets the Binnenzee (the shore here is at about
+  y 1140, so the village stands a few hundred metres up from the water
+  behind the sluice). It is "where the Lecht meets the Binnenzee: a
+  sluice, a lock and a fort." Form: a tight, compact cluster, about half
+  the area of the old round village, its long axis set **across** the
+  river (radii 95 m along the river, 185 m across, turned to the Lecht's
+  local tangent). No through street, so `RegionSites` falls back to its
+  scatter cluster, which is exactly the tight knot a sluice-and-fort
+  hamlet should read as. About 13 houses, drawn broad across the lock.
+
+- **Lechtveen** (`form: "ribbon"`), at about **(12116, 4783)** up the
+  Lecht between the country houses. It is "a river village between
+  country houses." Form: a long, narrow **ribbon drawn out along** the
+  river (radii 320 m along, 105 m across, turned to the Lecht's tangent),
+  with its own street laid down the middle on the same tangent (reach
+  320 + 30 m), so `RegionSites` lines its houses in a single row the way
+  a ribbon village reads. About 61 houses strung along the street.
+
+My own knowledge (no source for these fictional places, so every size,
+aspect and angle above is a labelled game value): a sluice-and-fort
+hamlet at a river mouth is a tight knot of houses hugging the lock and
+dam, set broad across the water; a ribbon river village strung between
+buitenplaatsen is a single line of houses drawn out along the bank.
+That is the contrast the two forms give here.
+
+How they now differ, measured: each blob's extent along the Lecht's
+local tangent versus across it gives an elongation ratio (along /
+across) of about **0.53 for Lechtsluis** (broad across, area ~56,000
+m²) and about **3.1 for Lechtveen** (long along, area ~102,000 m²). The
+check `_lecht_villages_differ` in `tests/region_tests.gd` requires the
+sluice ratio below 0.9, the ribbon above 1.6, and the two to differ by
+at least 1.0 (all game values). A round blob scores ~1.0 on both, so if
+either village reverts to the default `_blob` the check fails.
+
+For a render, compare the two with top-down views looking straight
+down, about 700 m across each:
+- Lechtsluis: centred on **(12224, 1883)** — a compact cluster broad
+  across the river, the church on its green.
+- Lechtveen: centred on **(12116, 4783)** — a long ribbon of houses
+  lining a single street up the Lecht.

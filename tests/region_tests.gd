@@ -50,8 +50,35 @@ func run() -> void:
 	for q in L.border:
 		bok = bok and q.y > L.breede_y(q.x) + 1500.0
 	r.check(bok, "the 1648 border runs south of the great river")
+	# The Breede meanders: its course swings well clear of a straight line.
+	# Threshold is a game value (great lowland rivers bend in broad meanders,
+	# my own knowledge; no source gives a figure for this fictional river). The
+	# old near-straight line swung only ~470 m peak-to-trough, so 1000 m proves
+	# a real meander and fails the old form.
+	var meander_swing_min := 1000.0  # game value
+	var by_lo := INF
+	var by_hi := -INF
+	var bx := 0.0
+	var band_in := true
+	var clear := true
+	while bx <= L.size.x:
+		var by := L.breede_y(bx)
+		by_lo = minf(by_lo, by)
+		by_hi = maxf(by_hi, by)
+		# The whole river band (centre +/- half, dikes at +/- 580) stays in-map.
+		band_in = band_in and (by - L.breede_half(bx) - 580.0) > 0.0 and (by + L.breede_half(bx) + 580.0) < L.size.y
+		# The course never runs through a town polygon.
+		for tw in L.settlements:
+			var poly: PackedVector2Array = tw.get("poly", PackedVector2Array())
+			if poly.size() >= 3 and Geometry2D.is_point_in_polygon(Vector2(bx, by), poly):
+				clear = false
+		bx += 64.0
+	var swing := by_hi - by_lo
+	r.check(swing >= meander_swing_min and band_in and clear,
+		"the Breede meanders (%.0f m swing >= %.0f m), its band in-map and clear of the towns" % [swing, meander_swing_min])
 	var tv: PackedVector2Array = _water(L, "trekvaart")["points"]
 	r.check(tv[0].distance_to(s["pos"]) < 400.0 and Geometry2D.is_point_in_polygon(tv[-1], z["poly"]), "the trekvaart joins Spaarnhem and Zijlmonde")
+	_lecht_villages_differ(L)
 	# Field patterns follow the sources.
 	var P: Dictionary = L.data["parcels"]
 	var ok_w := true
@@ -252,8 +279,58 @@ func _ground(L: RegionLayout) -> void:
 	r.check(t.cached_bases() < 20, "only the chunks asked for are made (%d)" % t.cached_bases())
 	t.apply_brush(TerrainWorld.Op.DIG, Vector3(p.x + 90, 0, p.y), 2.0, 0.3, 0.0)
 	r.check(t.export_edits().size() >= 1 and t.get_height(p.x + 90, p.y) < field.x, "digging in the region is saved by chunk")
+	_spawn_view(L, t)
 	t.free()
 	_sites(L, g, at)
+
+
+## The opening view: the fresh spawn stands dry on the Amel's east dike in
+## the start zone, facing a landmark (Zijlmonde's skyline) up the river. The
+## real RegionWorld.start_point()/start_yaw() are exercised here, so the test
+## fails if the orientation is reverted. Game values (no historical figure to
+## source): "dry raised ground" is ground at least 0.5 m above its water and
+## above +0.3 m; the landmark must lie within 25 degrees of the view and
+## within 2000 m (Zijlmonde sits about 1.1 km north and its towers carry no
+## draw range, so they stand on the horizon from the dike). The angle is
+## tight (5 deg) on purpose: the landmark must sit near the centre of the
+## opening view, so the default camera yaw (0, due north, about 10 deg off
+## the town from this spawn) fails and only the aimed yaw passes.
+func _spawn_view(L: RegionLayout, t: TerrainWorld) -> void:
+	var dry_above_water := 0.5
+	var dry_above_sea := 0.3
+	var view_angle_deg := 5.0
+	var view_dist_m := 2000.0
+	var rw: Object = load("res://scripts/region/region_world.gd").new()
+	rw.layout = L
+	rw.terrain = t
+	var spawn: Vector3 = rw.start_point()
+	var yaw: float = rw.start_yaw(spawn)
+	# Dry raised ground: height above its water and above the sea threshold.
+	var water: float = _water_at(t, spawn.x, spawn.z)
+	var dry := (water == WorldData.NO_WATER or spawn.y - water > dry_above_water) and spawn.y > dry_above_sea
+	# In the start zone (Zijlmonde's).
+	var c := L.cell_of(Vector2(spawn.x, spawn.z))
+	var in_start := L.zone[L.idx(c.x, c.y)] == L.zone_index("zijlmonde")
+	r.check(dry and in_start, "the fresh spawn stands dry on the Amel dike in the start zone (%.1f m at %.0f,%.0f)" % [spawn.y, spawn.x, spawn.z])
+	# The view faces Zijlmonde: a Y rotation by yaw sends forward (0,0,-1)
+	# to (-sin yaw, -cos yaw); the angle to the town must be small and the
+	# town near enough to see.
+	var zs := L.zijlmonde_site()
+	var to_town := Vector2(zs.x - spawn.x, zs.y - spawn.z)
+	var view := Vector2(-sin(yaw), -cos(yaw))
+	var ang := rad_to_deg(view.angle_to(to_town))
+	rw.free()
+	r.check(absf(ang) < view_angle_deg and to_town.length() < view_dist_m,
+		"the opening view faces Zijlmonde's skyline (yaw %.3f, %.1f deg off, town %.0f m north)" % [yaw, ang, to_town.length()])
+
+
+## The water surface at a world point from a terrain, or NO_WATER if dry.
+func _water_at(t: TerrainWorld, x: float, z: float) -> float:
+	var w1 := PackedFloat32Array([0.0])
+	var h1 := PackedFloat32Array([0.0])
+	var g1 := PackedByteArray([0])
+	(t.source as RegionGround).fill(roundi(x), roundi(z), 1, h1, g1, w1)
+	return w1[0]
 
 
 ## The buildings and works the ground makes room for.
@@ -268,6 +345,7 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 		"farms of each landscape's type are placed (%d long-house, %d stolp, %d hall-house)" % [by["langhuis"].size(), by["stolp"].size(), by["hallehuis"].size()])
 	r.check(by.get("mill", []).size() == L.mills.size(), "a mill on every mill site (%d)" % L.mills.size())
 	r.check(by.get("church", []).size() >= 9, "a church in each village and town (%d)" % by["church"].size())
+	_village_streets(L, by)
 	# A farm stands on a flat yard above the field round it.
 	var f: Dictionary = by["langhuis"][0]
 	var fp: Vector2 = f["pos"]
@@ -392,6 +470,122 @@ func _sites(L: RegionLayout, g: RegionGround, at: Callable) -> void:
 	_zones_and_routes(L, g)
 	_gardens(L, g)
 	_kit()
+
+
+## Middelwijde (data id "wijdemeer") is the village laid out at the crossroads
+## in the middle of the drained Wijde. A polder crossroads village fronts its
+## two through streets (my own knowledge); RegionLayout._villages() now lays a
+## crossroads of two streets (aligned to the 9 degree polder grid) through the
+## village, and RegionSites._villages() lines the houses gable-end along them.
+## This check proves the houses line that crossroads rather than scattering,
+## and it fails for the old scatter fallback (which fills a short two-row block
+## only +/-12 m across and +/-96 m along one axis, with no second street arm).
+##
+## It must also fail if only the deliberate crossroads is removed, leaving the
+## village to the drained-lake farm-grid roads that already cross its blob.
+## Those grid roads run on the same 9 degree axes, so the fraction-lining-a-
+## street and arm-reach measures stay satisfied without the new streets; what
+## they cannot reproduce is the house density the crossroads brings. Measured:
+## 76 houses line the bare grid roads, 150 line the full crossroads. So the
+## count threshold below (120, a game value chosen between the two levels)
+## isolates the new streets: removing them drops the count under 120 and fails.
+func _village_streets(L: RegionLayout, by: Dictionary) -> void:
+	var wj := L.settlement("wijdemeer")
+	var pos: Vector2 = wj["pos"]
+	var poly: PackedVector2Array = wj["poly"]
+	# The crossroads axes: the polder grid runs 9 degrees off east (u), the
+	# cross street at a right angle (v). These are the street directions.
+	var u := Vector2(cos(deg_to_rad(9.0)), sin(deg_to_rad(9.0)))
+	var v := u.orthogonal()
+	var houses: Array = by.get("house", []).filter(func(x: Dictionary) -> bool:
+		return Geometry2D.is_point_in_polygon(x["pos"], poly))
+	# Game values. tol: a house "lines" a street if it stands within edge + a
+	# few metres of it (road edge is 13 m); reach: each street arm must carry
+	# houses well past +/-120 m from the green, which the +/-96 m scatter block
+	# never reaches on its long axis and never reaches at all on its short one.
+	var tol := 19.0       # game value (road edge 13 m + 6 m)
+	var reach := 120.0    # game value
+	var frac_min := 0.7   # game value
+	# count_min: the deliberate crossroads carries far more houses than the
+	# bare farm-grid roads do on their own (150 vs 76, measured), so a house
+	# count above this level can only come from the added streets. 120 (a game
+	# value) sits clearly between the two so the check fails without them.
+	var count_min := 120  # game value
+	var along := 0
+	var u_reach := -INF
+	var v_reach := -INF
+	for hh: Dictionary in houses:
+		var h: Vector2 = hh["pos"]
+		var du := (h - pos).dot(u)  # along the u street
+		var dv := (h - pos).dot(v)  # along the v street
+		# Nearer street: the one whose perpendicular offset is smaller.
+		if absf(dv) <= absf(du):
+			if absf(dv) <= tol:
+				along += 1
+			u_reach = maxf(u_reach, absf(du))
+		else:
+			if absf(du) <= tol:
+				along += 1
+			v_reach = maxf(v_reach, absf(dv))
+	var n: int = houses.size()
+	var frac := float(along) / maxi(n, 1)
+	r.check(n >= count_min and frac >= frac_min and u_reach >= reach and v_reach >= reach,
+		"Middelwijde's houses line a crossroads of two streets (%d houses, needs >= %d, %.0f%% within %.0f m of a street, arms reach %.0f m and %.0f m from the green)"
+		% [n, count_min, frac * 100.0, tol, u_reach, v_reach])
+
+
+## Lechtsluis (data id "lechtsluis") and Lechtveen (data id "lechtveen") are
+## both Lecht river villages, so they used to share the same round blob and
+## read as clones. The source now tags each with a "form": a "sluice" hamlet
+## at the river mouth and a "ribbon" village strung up the bank. My own
+## knowledge (no source for these fictional places): a sluice-and-fort hamlet
+## is a tight knot of houses hugging the lock, set broad ACROSS the river,
+## while a ribbon river village is a single line of houses drawn out ALONG the
+## river. We measure each blob's extent along the Lecht's local tangent and
+## across it: the elongation ratio (along / across) is well below 1 for the
+## broad sluice cluster and well above 1 for the long ribbon. If both reverted
+## to the same round _blob the two ratios would both fall near 1 and their
+## difference would collapse below the margin, failing this check.
+func _lecht_villages_differ(L: RegionLayout) -> void:
+	var m := _lecht_form(L, "lechtsluis")
+	var v := _lecht_form(L, "lechtveen")
+	# Game values (no historical figure to source for these fictional places):
+	# the sluice cluster must read broad across the river (ratio < 0.9) and the
+	# ribbon must read long along it (ratio > 1.6); their ratios must differ by
+	# at least 1.0. A round blob scores ratio ~1.0, so reverting either village
+	# to the default blob fails both the per-form bound and the 1.0 margin.
+	var sluice_max := 0.9    # game value: sluice is wider across than along
+	var ribbon_min := 1.6    # game value: ribbon is far longer along than across
+	var gap_min := 1.0       # game value: the two forms differ by this much
+	r.check(m["ratio"] < sluice_max and v["ratio"] > ribbon_min and (v["ratio"] - m["ratio"]) >= gap_min,
+		"Lechtsluis and Lechtveen are no longer clones (sluice along/across %.2f < %.2f, ribbon %.2f > %.2f, gap %.2f >= %.2f)"
+		% [m["ratio"], sluice_max, v["ratio"], ribbon_min, v["ratio"] - m["ratio"], gap_min])
+
+
+## A village blob's extent along the Lecht's local tangent and across it, and
+## their ratio. The tangent is taken from lecht_x a little up and down the bank
+## (the river runs about 17 degrees off due north here), so "along" and
+## "across" follow the real river rather than the x/y axes.
+func _lecht_form(L: RegionLayout, id: String) -> Dictionary:
+	var s := L.settlement(id)
+	var pos: Vector2 = s["pos"]
+	var poly: PackedVector2Array = s["poly"]
+	var tang := Vector2(L.lecht_x(pos.y + 120.0) - L.lecht_x(pos.y - 120.0), 240.0).normalized()
+	var across := tang.orthogonal()
+	var along_lo := INF
+	var along_hi := -INF
+	var across_lo := INF
+	var across_hi := -INF
+	for p in poly:
+		var da := (p - pos).dot(tang)
+		var dc := (p - pos).dot(across)
+		along_lo = minf(along_lo, da)
+		along_hi = maxf(along_hi, da)
+		across_lo = minf(across_lo, dc)
+		across_hi = maxf(across_hi, dc)
+	var along := along_hi - along_lo
+	var acr := across_hi - across_lo
+	return {"along": along, "across": acr, "ratio": along / maxf(acr, 0.001)}
 
 
 ## The towns are built in blocks: terraces of houses shoulder to shoulder
