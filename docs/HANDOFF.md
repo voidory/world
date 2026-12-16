@@ -121,19 +121,70 @@ value openly as a game value.
 Each item says where to work and what test proves it.
 
 1. **Drainage mills at a sourced density.** Polder mills come from
-   `RegionLayout` (`mills.append`, around line 454: Wijde ring only) and
-   are placed by `RegionSites._mills`.
-   - **Research first.** No reliable count of mills per area has been
-     found yet. A popular claim of over 1000 mills in Holland is
-     unverified. The sites tried from a sandboxed agent (molendatabase.nl,
-     Wikipedia) answered 403. Research from a machine with web access, or
-     ask the owner for a figure.
-   - **If there's a sourced figure,** e.g. the area one mill could drain,
-     place mills per polder or peat district along its outlet water,
-     with the source in a comment. If not, pick a game value and say so
-     in `lookdev/README.md`.
-   - **Test:** mill counts per district, each mill on a dike or ditch
-     outlet, none in a town.
+   `RegionLayout` (`mills.append`, around line 454) and are placed by
+   `RegionSites._mills`. Today there are 6 mills spread evenly round the
+   Wijde (about 322 ha, so about 54 ha a mill) and **none in the peat
+   country** (`Cover.PEAT`, about 4,000 ha). The peat gap is the larger
+   error.
+
+   **Sources found (read in full, Dec 2026):**
+   - **Beemster, a drained lake:** 7,100 ha. Mills "steeg van 21 in 1608
+     naar 26 (in twee trappen) in 1609 en 30 in 1610, 41 in 1611 en 43 in
+     1612", with a third stage added in 1610/11 and a fourth in 1632 (49
+     mills). That is about 165 ha a mill in 1612. H. Renes, "Op het water
+     herwonnen: het droogmakerijenlandschap van de Beemster",
+     *Tijdschrift voor Historische Geografie* 1998-3, citing Bouman 1853,
+     p. 131, and Van de Ven 1993, p. 131.
+     https://journal-archive.aup.nl/tijdschrift-voor-historische-geografie/1998/Renes_H._-_Op_het_water_herwonnen._het_droogmakerijenlandschap_van_de_Beemster_-_jaargang_1998-3.pdf
+   - **Starnmeer, a drained lake near the Wijde's size:** "aangelegd van
+     1632 tot 1643 ... (oppervlakte circa 575 hectare)". At its making it
+     had "twee kapitale vijzelmolens, zij het in combinatie met twee
+     vertrouwde schepradmolens", so 4 mills, about 144 ha a mill. Its
+     pumping stands "in die hoek" where the polder is deepest. A.J.
+     Thurkow, *Tijdschrift voor Historische Geografie* 1988-1.
+     https://journal-archive.aup.nl/tijdschrift-voor-historische-geografie/1988/Thurkow_A.J._-_Droogmakerijen_-_jaargang_1988-1.pdf
+   - **Peat polders near The Hague (Delfland):** the Veenpolder, 795 ha,
+     had one mill. It "had niet voldoende capaciteit om de hele polder te
+     bemalen", so a second was added "in 1654 midden in de polder". The
+     Binkhorstpolder, 220 ha, had one mill from 1461, rebuilt mid-polder
+     in 1621 because the edge mill "kon deze de polder nauwelijks droog
+     houden". That is about 220 to 400 ha a mill around 1654. *Historisch
+     Voorburg* 27 (2021) no. 1, "Vierhonderd jaar Voorburgse
+     poldermolen", local history from the Delfland archive.
+     https://www.historischeverenigingvoorburg.nl/download/hv27-1-molen-de-vlieger.pdf/9ddf94002694c76ca8ce4d3c1cc9a894
+   - **Weaker, from Wikipedia (nl, "Schermer (droogmakerij)"), citing
+     Keunen 1981 and Schilstra 1971:** 52 mills drained the Schermer
+     (1633-35). They stood in gangs of 5 lower, 5 middle and 6 upper
+     mills, plus 14 section mills, one to each section. No area is given
+     there; other pages say about 4,770 ha (unverified).
+
+   **What this gives the game.** These are a few cases, not a survey. Say
+   so in the code.
+   - **Drained lakes:** about 145 to 165 ha a mill (Beemster, Starnmeer).
+     The count follows depth (stages) as much as area. For the Wijde (322
+     ha) that means 2 to 3 mills, standing together as one gang of 2 or
+     3 stages at its deepest corner and lifting into the ringvaart. Six
+     mills spread evenly round the dike is wrong.
+   - **Peat polders:** about 200 to 400 ha a mill, often one mill to a
+     polder at its outlet on the boezem. The game's ~4,000 ha of peat
+     needs roughly 10 to 20 mills. That they were mill-drained by 1650 is
+     sourced only for the Delfland case; that this was the norm is the
+     reviewer's own knowledge, likely right but unverified.
+   - **River-clay basins** (`Cover.BASIN`, Kinderdijk-like): no figure
+     found. Leave them, or pick a game value and say so.
+
+   **Code:** replace the 6 evenly spaced Wijde mills with one gang at the
+   polder's lowest point. Split the peat into polders (the drainage
+   ditches and kades may already suggest units). Give each polder a mill
+   at its outlet on a river, canal or boezem. Put the sources above in a
+   comment, and the chosen ha-per-mill in `lookdev/README.md` marked as a
+   game value drawn from them.
+
+   **Test:** ha a mill in the Wijde lies in 100-200, and the Wijde's mills
+   stand within one gang's reach of each other. Peat: ha a mill in
+   150-450. Every mill is on a dike or outlet water, none in a town. Run
+   the barge-route and footprint tests: new mills must not block a lane
+   or overlap a farm.
 2. **Liveliness.** This needs no Blender. Every kit model has a stand-in
    built in code in `RegionModels` (`_person` around line 700, `_ship`
    around line 344). New figures can be written the same way and tested
