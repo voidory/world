@@ -27,6 +27,16 @@ static func setup_viewport(vp: Viewport) -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 
 
+## Only the bounced light over the house, for a house standing in a scene
+## with its own sun and sky (the region).
+func build_gi(gi_box: AABB) -> void:
+	gi = VoxelGI.new()
+	gi.size = gi_box.size
+	gi.position = gi_box.get_center()
+	gi.subdiv = VoxelGI.SUBDIV_128
+	add_child(gi)
+
+
 ## sun_dir points from the sun into the scene.
 func build(sun_dir: Vector3, gi_box: AABB) -> void:
 	sun = DirectionalLight3D.new()

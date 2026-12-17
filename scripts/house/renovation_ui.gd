@@ -74,6 +74,8 @@ var judge_taste: Taste
 var judge_year := -1.0
 ## Offer a way back to the town board when a job ends.
 var to_town := false
+## What that way back says (in the region: out onto the street).
+var town_label := "Back to the town"
 
 
 func _init(s: RenovationState, who: Dictionary = {}) -> void:
@@ -569,7 +571,7 @@ func _town_button() -> void:
 		var row := HBoxContainer.new()
 		_visit_box.add_child(row)
 		_spacer(row)
-		button("Back to the town", row, true).pressed.connect(func() -> void: town_pressed.emit())
+		button(town_label, row, true).pressed.connect(func() -> void: town_pressed.emit())
 
 
 # -- the viewing (spec houses) -----------------------------------------------------------

@@ -108,6 +108,12 @@ value openly as a game value.
   write anything, and never change the layout or ground after generation.
   Something new built per chunk goes through `add_chunk_builder`.
   `region_tests` checks that a snapshot build equals a direct one.
+- **Houses at an address** (`RegionSites.ADDRESSES`) are drawn by
+  `RegionHouses` from the career's `house_at`, never by the kit
+  (`RegionProps` skips sites with an `address`). Build mode in the region
+  works in the house's own frame: anything new in it that reads the mouse
+  or places the camera must convert through the house's transform, as
+  `RenovationTools.floor_point` and `Placer.room_ray` do.
 - **Barges, carts and their stops.** Moored ships and the palisade keep
   out of the barge's lane (`RegionLayout.BARGE_OFF`). Tests check that no
   stop is inside a building and that nothing blocks a route.
@@ -126,6 +132,18 @@ value openly as a game value.
   visible.
 
 ## Next, in order
+
+0. **Building design in the world** (the user's direction; the merchant
+   Mol's house on the Oude Kade is the proof of concept, done: see lookdev
+   README, "The merchant's house on the Oude Kade"). Next steps, each its
+   own branch:
+   - **Walk inside and one look**: the house at full scale with doors,
+     stairs and collision, light indoors; interiors moved to the region's
+     painterly look (build mode included). Keep a commission's furniture
+     with its house data.
+   - **The street over the years**: house types and variants for the Oude
+     Kade, fronts put together from shared parts that follow the taste
+     curves as the years pass (`data/taste_1660.json`).
 
 Each item says where to work and what test proves it.
 

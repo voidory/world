@@ -269,6 +269,7 @@ func _run() -> void:
 	expect(back < 3.0, "the region's save keeps where you were (%.1f m off the door)" % back)
 	player.teleport(spot + Vector3.UP)
 	await _garden_job(main)
+	await _house_job(main)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	# Go 1.5 km east, into the Wijde: the ground there streams in.
@@ -366,3 +367,64 @@ func _garden_job(main: Node3D) -> void:
 
 func props_settle(props: RegionProps, lk: Dictionary) -> void:
 	props.set_lock(lk, {"a": 0.0, "b": 0.0, "deck": 0.0, "level": lk["levels"][1]})
+
+
+## The merchant Mol's house, at its own address on the Oude Kade: build mode
+## opens over the region at his door (no scene change), works in the house's
+## own frame, keeps the work when you step out, and the street shows the
+## house as you left it once it's handed over.
+func _house_job(main: Node3D) -> void:
+	var career: Career = main.career
+	var player: Player = main.player
+	var houses: RegionHouses = main.houses
+	var site: Dictionary = main.ground.sites.address("koopman_mol")
+	var sc: Vector3 = site.get("scale", Vector3.ZERO)
+	expect(not site.is_empty() and site.get("town", "") == "zijlmonde" and site.get("street", "") == "Oude Kade"
+		and is_equal_approx(sc.x * 6.0, 6.0) and is_equal_approx(sc.z * 9.0, 11.0),
+		"Mol's house stands on the Oude Kade in Zijlmonde, 6 by 11 m")
+	var door := houses.door("koopman_mol")
+	player.teleport(door + Vector3.UP)
+	for i in 5:
+		await physics_frame
+	var knocked: String = main.interact()
+	expect(main.house_open == null and knocked.contains("town board"), "without the job, his door only says where the work is (%s)" % knocked)
+	career.job = {}
+	career.take_commission("koopman_mol")
+	expect(career.job.get("address", "") == "koopman_mol", "taking his commission points at his house")
+	var prompt: String = main.door_prompt(player.global_position)
+	var went: String = main.interact()
+	for i in 10:
+		await process_frame
+	var r = main.house_open
+	var cam := root.get_viewport().get_camera_3d()
+	expect(r != null and not player.visible and cam != player.camera and r.is_ancestor_of(cam) and prompt.contains("E to go in"),
+		"at his door E opens build mode over the region (%s; %s)" % [prompt, went])
+	# Picking works in the house's frame: the middle of the screen lands on its floor.
+	var vp := root.get_viewport().get_visible_rect().size
+	var fp = r.tools.floor_point(vp * 0.5)
+	var house: HouseData = r.house
+	expect(fp != null and (fp as Vector3).x > -1.0 and (fp as Vector3).x < house.width + 1.0 and (fp as Vector3).z > -2.0 and (fp as Vector3).z < house.depth + 2.0,
+		"pointing at the house finds its floor in the house's own frame (%s)" % str(fp))
+	var said: String = r.state.set_facade("gable", "halsgevel")
+	r.back_to_town()
+	for i in 5:
+		await process_frame
+	var kept := career.house_at("koopman_mol")
+	expect(main.house_open == null and player.visible and kept != null and kept.facade.get("gable", "") == "halsgevel"
+		and float(career.job.get("works", 0.0)) > 0.0,
+		"stepping out keeps the work with the job (%s)" % said)
+	# Back in, hand it over: the street keeps the new gable.
+	player.teleport(door + Vector3.UP)
+	main.interact()
+	for i in 5:
+		await process_frame
+	r = main.house_open
+	expect(r != null and r.house.facade.get("gable", "") == "halsgevel", "going back in finds the work as left")
+	r.finish()
+	r.back_to_town()
+	for i in 5:
+		await process_frame
+	var hv := houses.view("koopman_mol")
+	expect("koopman_mol" in career.done and career.houses.has("koopman_mol") and hv != null and hv.house.facade.get("gable", "") == "halsgevel"
+		and main.house_open == null,
+		"handed over: paid, done, and his house stands on the Oude Kade with its new neck gable")

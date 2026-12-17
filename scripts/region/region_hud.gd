@@ -183,6 +183,9 @@ func _prompt_text() -> String:
 			if not work.can_take(cl["id"]):
 				return "%s, %s: wants %s  ·  needs reputation %d" % [who["name"], who["short"], String(def["what"]).to_lower(), int(def.get("reputation_needed", 0))]
 			return "%s, %s: wants %s  ·  E to talk" % [who["name"], who["short"], String(def["what"]).to_lower()]
+	var dp: String = world.call("door_prompt", player.global_position) if world.has_method("door_prompt") else ""
+	if dp != "":
+		return dp
 	if world.call("at_town_hall", player.global_position):
 		return "Zijlmonde's town hall: the town board, commissions and houses for sale  ·  E to go in"
 	var c := zones.contact_near(player.global_position)

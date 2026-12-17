@@ -327,7 +327,18 @@ func _plane_hit(o: Vector3, d: Vector3, y: float) -> Variant:
 	return o + d * t
 
 
-## The placed piece under a ray (by its box), or -1.
+## The pointer's ray in the room's frame: [origin, direction]. The room's
+## view may stand anywhere (a house turned to its street in the region).
+func room_ray(mp: Vector2) -> Array:
+	var o := cam.project_ray_origin(mp)
+	var d := cam.project_ray_normal(mp)
+	if view != null and view.is_inside_tree():
+		var inv := view.global_transform.affine_inverse()
+		return [inv * o, (inv.basis * d).normalized()]
+	return [o - origin, d]
+
+
+## The placed piece under a ray in the room's frame (by its box), or -1.
 func piece_at(o: Vector3, d: Vector3) -> int:
 	var best := -1
 	var best_t := INF
@@ -336,7 +347,7 @@ func piece_at(o: Vector3, d: Vector3) -> int:
 			continue
 		var n: Node3D = view.nodes[p["uid"]]
 		var s: Vector3 = room.item_of(p)["size_v"]
-		var inv := n.global_transform.affine_inverse()
+		var inv := (view.global_transform.affine_inverse() * n.global_transform).affine_inverse() if view.is_inside_tree() else n.transform.affine_inverse()
 		var lo := inv * o
 		var ld := (inv.basis * d)
 		var box := AABB(Vector3(-s.x * 0.5, 0.0, -s.z * 0.5), s)
@@ -365,7 +376,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				update_ghost(mp)
 				commit()
 			else:
-				var uid := piece_at(cam.project_ray_origin(mp) - origin, cam.project_ray_normal(mp))
+				var ray := room_ray(mp)
+				var uid := piece_at(ray[0], ray[1])
 				select(uid)
 				# In a house, a click on bare floor may be choosing another room.
 				if uid < 0 and pass_empty_clicks:
@@ -405,7 +417,8 @@ func _unhandled_input(e: InputEvent) -> void:
 func update_ghost(mp: Vector2) -> void:
 	if held_id == "" or _ghost == null:
 		return
-	target = target_for(held_id, cam.project_ray_origin(mp) - origin, cam.project_ray_normal(mp))
+	var ray := room_ray(mp)
+	target = target_for(held_id, ray[0], ray[1])
 	show_target()
 
 

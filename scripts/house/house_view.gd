@@ -23,6 +23,9 @@ var storey := 0
 var exterior := false
 ## Outer walls cut low because they face the camera.
 var low_walls: Array = []
+## The little street round the house (off where the house stands in the
+## region, which has its own).
+var street := true
 
 ## Per fixture model: the height it is built to, and what carries on above
 ## it to the ceiling [inset from each side, depth from the back, material].
@@ -65,7 +68,8 @@ func build() -> void:
 		_storey(s)
 	if exterior:
 		_roof()
-	_street()
+	if street:
+		_street()
 	_commit()
 
 

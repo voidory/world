@@ -42,7 +42,10 @@ func apply() -> void:
 	distance = clampf(distance, min_distance, max_distance)
 	target = target.clamp(bounds.position, bounds.end)
 	var off := Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)) * distance
-	look_at_from_position(target + off, target, Vector3.UP)
+	# In the parent's frame (the house's), so the house can stand anywhere
+	# in a bigger world, turned to its street.
+	var at := target + off
+	transform = Transform3D(Basis.looking_at(target - at, Vector3.UP), at)
 	if dof:
 		var a := attributes as CameraAttributesPractical
 		if a == null:

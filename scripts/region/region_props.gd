@@ -86,7 +86,9 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		var kind: String = s["kind"]
 		var tall: bool = kind in ["mill", "church", "tower", "gate", "townhall", "waag"]
 		var xf := site_transform(s, tall or kind == "bridge" or kind == "sluice")
-		_group(groups, s["pos"], _mesh_kind(s), kind, xf)
+		# A house at an address is drawn from its data (RegionHouses).
+		if not s.has("address"):
+			_group(groups, s["pos"], _mesh_kind(s), kind, xf)
 		counts[kind] = counts.get(kind, 0) + 1
 		if tall:
 			_add_collision(body, s, xf)
@@ -589,3 +591,36 @@ func loaded_cells() -> int:
 
 func sail_count() -> int:
 	return _sails.size()
+
+
+## Takes out of view the trees within tree_r of p and the buildings within
+## house_r (a house's neighbours), so build mode sees into the house; returns
+## what to put back with show_again(). Works on the multimeshes' instances.
+func hide_near(p: Vector3, tree_r: float, house_r: float) -> Array:
+	var out := []
+	var flat := Vector2(p.x, p.z)
+	for n in find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi := n as MultiMeshInstance3D
+		var nm := String(mmi.name)
+		var treeish := nm.contains("tree") or nm.contains("willow") or nm.contains("fir") or nm.contains("canopy")
+		var r := tree_r if treeish else house_r
+		if nm.contains("quay") or nm.contains("bridge") or nm.contains("wall"):
+			r = 0.0  # the quay stays
+		var mm := mmi.multimesh
+		if mm == null:
+			continue
+		var g := mmi.global_transform
+		for j in mm.instance_count:
+			var xf := mm.get_instance_transform(j)
+			var w := g * xf.origin
+			if Vector2(w.x, w.z).distance_to(flat) < r:
+				out.append([mmi, j, xf])
+				mm.set_instance_transform(j, Transform3D(Basis().scaled(Vector3.ZERO), xf.origin))
+	return out
+
+
+func show_again(hidden: Array) -> void:
+	for h: Array in hidden:
+		var mmi: MultiMeshInstance3D = h[0]
+		if is_instance_valid(mmi):
+			mmi.multimesh.set_instance_transform(h[1], h[2])

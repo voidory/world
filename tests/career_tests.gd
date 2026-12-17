@@ -118,6 +118,20 @@ func run_market() -> void:
 	c2.save("user://test_career.json")
 	var c3 := Career.load_saved("user://test_career.json")
 	r.check(c3.purse == 230.0 and c3.done == ["weduwe_corsten"] and c3.nudge("tuinen") == 1.0, "the career saves and loads")
+	# Mol's house has an address: the job points at it, the house in hand is
+	# the work kept with the job, and the house as left is kept after.
+	c3.take_commission("koopman_mol")
+	var mh := c3.house_at("koopman_mol")
+	r.check(c3.job.get("address", "") == "koopman_mol" and c3.client_at("koopman_mol") == "koopman_mol" and mh != null and mh.facade["gable"] == "trapgevel",
+		"Mol's commission is at his house's address; the house starts as his data has it")
+	mh.facade["gable"] = "halsgevel"
+	c3.job["house"] = mh.to_dict()
+	r.check(c3.house_at("koopman_mol").facade["gable"] == "halsgevel", "while working, the house is the work in hand")
+	c3.houses["koopman_mol"] = mh.to_dict()
+	c3.finish_commission(160.0, 10.0)
+	c3.save("user://test_career.json")
+	var c4 := Career.load_saved("user://test_career.json")
+	r.check(c4.house_at("koopman_mol").facade["gable"] == "halsgevel" and "koopman_mol" in c4.done, "after the job the house stays as you left it, through a save")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	Career.current = null
 

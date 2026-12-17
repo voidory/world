@@ -774,3 +774,31 @@ per frame (this container's CPU):
 
 Both loaded about 124 chunks, and no chunk within 64 m of the player was
 ever missing.
+
+### The merchant's house on the Oude Kade, worked on in place
+
+`house_in_place.jpg`: top left, the merchant Mol's house of c. 1600 on a
+canal of Zijlmonde's old core, drawn from its data (stepped gable,
+sandstone bands, cross windows) in the row of kit houses; top right, build
+mode opened over the region at his door; bottom left, its facade view;
+bottom right, back out on the quay with the door's prompt.
+
+- **The address** (`RegionSites.ADDRESSES`, `_addresses`): the core canal
+  house nearest the town hall whose plot is within 0.3 m of 6 m wide and at
+  least 11 m deep, made exactly 6 x 11 m with its front where it was. No
+  random draws, so nothing else moves. It is about 75 m from the town hall.
+- **The house on the street** (`RegionHouses`): drawn by the same
+  `HouseView` as build mode (exterior, no little street), as the career
+  holds it: the work in hand, else as left after the job, else as Mol's
+  data has it. The kit's stand-in takes over past 300 m.
+- **Build mode in place**: the renovation scene added under the region at
+  the house's frame, lit by the region's sun and sky (only the house's
+  VoxelGI is its own). Its camera and picking work in the house's frame.
+  The walker, the region's tools and HUD wait. The quay trees within 25 m
+  and the two neighbours step aside while it is open. Esc or "Out onto the
+  street" keeps the work with the job and puts you back at the door.
+- **Not yet**: the house is still drawn in the toy materials (its pale
+  brick and white bands stand out against the kit's darker brick), and
+  furniture placed in it isn't kept when you step out mid-job (a
+  commission's furnishing isn't part of its house data yet). Walking
+  inside at full scale is the next step.

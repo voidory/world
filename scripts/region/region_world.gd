@@ -30,6 +30,11 @@ var zones: RegionZones
 ## What you plant and lay out; the region's commissions.
 var garden: RegionGarden
 var work: RegionWork
+## The houses at an address, drawn from their data; and the build mode open
+## over the region at one of them, if any.
+var houses: RegionHouses
+var house_open: Node3D
+var _hidden_props: Array = []
 ## The region's save: owned land, the soil heap, the digging, the zones
 ## opened (the purse is saved with the career).
 var save_path := "user://region.save"
@@ -105,6 +110,10 @@ func _ready() -> void:
 	garden.message.connect(func(t2: String): message.emit(t2))
 	tools.placer = garden
 	_place_clients()
+	houses = RegionHouses.new()
+	houses.name = "Houses"
+	add_child(houses)
+	houses.setup(ground.sites, props, career)
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
 	if not saved.is_empty():
@@ -124,6 +133,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if house_open != null:
+		return
 	if event.is_action_pressed("buy_plot"):
 		var pl := plots.plot_at(player.global_position)
 		var why := plots.buy(pl)
@@ -145,6 +156,9 @@ func interact() -> String:
 	if at_town_hall(player.global_position):
 		open_board()
 		return "Into the town hall"
+	var addr := houses.door_near(player.global_position) if houses != null else ""
+	if addr != "":
+		return knock(addr)
 	var cl := work.client_near(player.global_position)
 	if not cl.is_empty():
 		var said := work.talk(cl)
@@ -202,6 +216,82 @@ func at_town_hall(p: Vector3) -> bool:
 		return false
 	var door: Vector2 = town_hall["pos"] + (town_hall["dir"] as Vector2) * (RegionModels.SIZES["townhall"].z * 0.5 + 3.0)
 	return door.distance_to(Vector2(p.x, p.z)) < 9.0
+
+
+## E at a house's door: the job in hand there opens build mode over the
+## region; otherwise who lives there and what's been done.
+func knock(addr: String) -> String:
+	var cid := career.client_at(addr)
+	var who: Dictionary = career.clients.get(cid, {})
+	if career.job.get("address", "") == addr:
+		open_house(addr)
+		return "In at %s's" % who.get("short", "the client")
+	if cid in career.done:
+		return "%s's house on the %s: your work" % [who.get("name", "Someone"), ground.sites.address(addr).get("street", "street")]
+	return "%s's house. He has work on the town board" % who.get("name", "Someone")
+
+
+## What the door says (the HUD shows it), or "".
+func door_prompt(p: Vector3) -> String:
+	var addr := houses.door_near(p) if houses != null else ""
+	if addr == "":
+		return ""
+	var who: Dictionary = career.clients.get(career.client_at(addr), {})
+	var street: String = ground.sites.address(addr).get("street", "")
+	if career.job.get("address", "") == addr:
+		return "%s's house on the %s  ·  E to go in and work" % [who.get("name", "Someone"), street]
+	return "%s's house on the %s  ·  E to knock" % [who.get("name", "Someone"), street]
+
+
+## Opens build mode at the house over the region: the house's own camera,
+## the region's sun and sky; the walker, the region's tools and HUD wait.
+func open_house(addr: String) -> void:
+	if house_open != null:
+		return
+	save_region()
+	var r: Node3D = load(Career.RENOVATION).instantiate()
+	r.set("in_region", true)
+	r.set("address", addr)
+	r.set("mats", houses.mats)
+	r.transform = houses.frame(addr)
+	r.connect("closed", close_house)
+	house_open = r
+	houses.set_shown(addr, false)
+	# Lift the house out of its row for the cutaway: the quay trees and the
+	# two neighbours step aside until you come out.
+	var mid := houses.frame(addr) * Vector3(3.0, 0.0, 5.5)
+	_hidden_props = props.hide_near(mid, 25.0, 11.0)
+	_walker(false)
+	add_child(r)
+
+
+## Back out at the door: the street house redrawn as the work left it.
+func close_house() -> void:
+	if house_open == null:
+		return
+	var addr: String = house_open.get("address")
+	house_open.queue_free()
+	house_open = null
+	houses.rebuild(addr)
+	props.show_again(_hidden_props)
+	_hidden_props = []
+	_walker(true)
+	var d := houses.door(addr)
+	player.teleport(Vector3(d.x, terrain.get_height(d.x, d.z) + 1.0, d.z))
+	save_region()
+	message.emit("Out on the %s" % ground.sites.address(addr).get("street", "street"))
+
+
+func _walker(on: bool) -> void:
+	player.visible = on
+	player.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	tools.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	var hud := get_node_or_null("HUD") as CanvasLayer
+	if hud:
+		hud.visible = on
+	if on:
+		player.camera.make_current()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 
 
 ## The board, while it's open over the region.

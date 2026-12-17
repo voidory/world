@@ -138,8 +138,10 @@ func refresh() -> void:
 
 ## Where the pointer ray meets the floor of the storey being worked on.
 func floor_point(screen: Vector2) -> Variant:
-	var o := cam.project_ray_origin(screen)
-	var d := cam.project_ray_normal(screen)
+	# In the house's frame: the house may stand anywhere, turned to its street.
+	var inv := global_transform.affine_inverse() if is_inside_tree() else Transform3D.IDENTITY
+	var o := inv * cam.project_ray_origin(screen)
+	var d := inv.basis * cam.project_ray_normal(screen)
 	var plane := Plane(Vector3.UP, house.base_y(storey))
 	return plane.intersects_ray(o, d)
 
@@ -693,7 +695,7 @@ func _draw_plan() -> void:
 
 ## Turn the plan's names to read the right way up from the camera.
 func _label_yaw() -> float:
-	var f := -cam.global_basis.z if cam and cam.is_inside_tree() else Vector3(0, 0, 1)
+	var f := (global_basis.inverse() * -cam.global_basis.z) if cam and cam.is_inside_tree() else Vector3(0, 0, 1)
 	return atan2(-f.x, -f.z)
 
 

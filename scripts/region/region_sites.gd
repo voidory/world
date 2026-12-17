@@ -28,6 +28,7 @@ func _init(p_layout: RegionLayout) -> void:
 	_villages()
 	_towns()
 	_willows()
+	_addresses()
 
 
 ## Adds a site from outside (the ground adds its bridges and sluices).
@@ -451,6 +452,8 @@ func _town_blocks(id: String, poly: PackedVector2Array, keep_clear: Array[Vector
 						var h := _site("house", f0 + n * depth * 0.5, -n, Vector3.ZERO, true)
 						h["scale"] = Vector3(w / 6.0, _rng.randf_range(1.15, 1.6) if canal else _rng.randf_range(0.95, 1.35), depth / 9.0)
 						h["town"] = id
+						if in_core and canal:
+							h["quay"] = true  # on a canal of the old core: an address for a house job
 					house += 1
 					_take(taken, f0, n, depth, house, w)
 					if not store:
@@ -986,3 +989,58 @@ static func pad_segment(s: Dictionary) -> Array:
 	var c: Vector2 = s["pos"] + dir * -float(s.get("pad_shift", 0.0))
 	var half := maxf(pad.x - pad.y, 0.0)
 	return [c - dir * half, c + dir * half, pad.y]
+
+
+## Houses that a job or listing lives in: the town house sites given over
+## to a house written as data (HouseData), keyed by address id. One for now:
+## the merchant Mol's house of c. 1600 (data/houses/oude_huis_1600.json),
+## 6 m wide and 11 m deep, on a canal of Zijlmonde's old core (the Oude
+## Kade district: the town's old merchant centre). It takes the core canal
+## house nearest the town hall whose plot is within 0.3 m of 6 m wide and at
+## least 11 m deep, so its neighbours stay where they were; the site is made
+## exactly 6 x 11 m, front to the street as before. No random draws here, so
+## nothing else in the region moves.
+const ADDRESSES := {
+	"koopman_mol": {"town": "zijlmonde", "street": "Oude Kade", "width": 6.0, "depth": 11.0},
+}
+var addresses := {}  # address id -> site index
+
+
+func _addresses() -> void:
+	for id: String in ADDRESSES:
+		var a: Dictionary = ADDRESSES[id]
+		var hall := Vector2.INF
+		for st in list:
+			if st["kind"] == "townhall" and st.get("town", "") == a["town"]:
+				hall = st["pos"]
+		var best := -1
+		var best_d := INF
+		for i in list.size():
+			var st: Dictionary = list[i]
+			if st["kind"] != "house" or not st.get("quay", false) or st.get("town", "") != a["town"] or st.has("address"):
+				continue
+			var sc: Vector3 = st["scale"]
+			if absf(sc.x * 6.0 - float(a["width"])) > 0.3 or sc.z * 9.0 < float(a["depth"]):
+				continue
+			var d := (st["pos"] as Vector2).distance_to(hall) if hall != Vector2.INF else 0.0
+			if d < best_d:
+				best_d = d
+				best = i
+		if best < 0:
+			push_warning("no site for the address %s" % id)
+			continue
+		var st: Dictionary = list[best]
+		var dir: Vector2 = st["dir"]
+		var depth_was: float = (st["scale"] as Vector3).z * 9.0
+		# Keep the front where it was; the house runs back 11 m from it.
+		var front: Vector2 = (st["pos"] as Vector2) + dir * depth_was * 0.5
+		st["pos"] = front - dir * float(a["depth"]) * 0.5
+		st["scale"] = Vector3(float(a["width"]) / 6.0, (st["scale"] as Vector3).y, float(a["depth"]) / 9.0)
+		st["address"] = id
+		st["street"] = a["street"]
+		addresses[id] = best
+
+
+## The site of an address, or {}.
+func address(id: String) -> Dictionary:
+	return list[addresses[id]] if addresses.has(id) else {}

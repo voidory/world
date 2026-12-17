@@ -15,6 +15,15 @@ const START := "res://data/houses/oude_huis_1600.json"
 const CLIENTS := "res://data/clients_1660.json"
 
 signal storey_changed(s: int, exterior: bool)
+## In the region: the player is done here for now (the work is kept with
+## the job) or has handed the house over.
+signal closed
+
+## Opened in the region at the house's own address (RegionWorld.open_house):
+## the region's sun and sky light it, the house comes from the career, and
+## leaving closes this instead of changing scene. Set before adding.
+var in_region := false
+var address := ""
 
 var mats := LookMaterials.new()
 var kit: Dictionary
@@ -47,7 +56,8 @@ var _rebake_at := -1.0
 
 func _ready() -> void:
 	mats.style = "toy"
-	LookRig.setup_viewport(get_viewport())
+	if not in_region:
+		LookRig.setup_viewport(get_viewport())
 	kit = JSON.parse_string(FileAccess.get_file_as_string(KIT))
 	career = Career.current
 	var budget := 0.0
@@ -59,30 +69,39 @@ func _ready() -> void:
 		house = HouseData.from_dict(saved, kit) if not saved.is_empty() else career.market.house_of(l)
 		budget = career.works_allowance()
 	else:
-		client = JSON.parse_string(FileAccess.get_file_as_string(CLIENTS))["koopman_mol"]
+		var who := career.client_at(address) if in_region and career != null else "koopman_mol"
+		client = JSON.parse_string(FileAccess.get_file_as_string(CLIENTS))[who]
 		if career != null:
 			client["year"] = career.year
-		house = HouseData.load_file(client.get("house", START), kit)
+		house = career.house_at(address) if in_region and career != null else null
+		if house == null:
+			house = HouseData.load_file(client.get("house", START), kit)
 		budget = float(client["budget"])
 	state = RenovationState.new(house, budget)
-	if spec:
-		state.spent = float(career.job.get("works", 0.0))
+	if spec or in_region:
+		state.spent = float(career.job.get("works", 0.0)) if career != null else 0.0
 	view = HouseView.new(house, mats)
+	view.street = not in_region
 	add_child(view)
 
 	rig = LookRig.new(mats)
 	add_child(rig)
 	var p := HouseData.PARTY_T + 0.1
-	rig.build(Vector3(0.3, -0.52, 0.8), AABB(Vector3(-p, -0.4, -HouseData.FRONT_T - 0.1),
-		Vector3(house.width + 2 * p, house.ridge_y() + 1.5, house.depth + HouseData.FRONT_T + HouseData.BACK_T + 0.2)))
-	_diorama_light()
+	var gi_box := AABB(Vector3(-p, -0.4, -HouseData.FRONT_T - 0.1),
+		Vector3(house.width + 2 * p, house.ridge_y() + 1.5, house.depth + HouseData.FRONT_T + HouseData.BACK_T + 0.2))
+	if in_region:
+		rig.build_gi(gi_box)
+	else:
+		rig.build(Vector3(0.3, -0.52, 0.8), gi_box)
+		_diorama_light()
 
 	cam = DioramaCamera.new()
 	cam.bounds = AABB(Vector3(-3, 0, -4), Vector3(house.width + 6, house.ridge_y(), house.depth + 8))
 	cam.max_distance = 40.0
 	add_child(cam)
 	cam.make_current()
-	rig.ink(cam)
+	if not in_region:
+		rig.ink(cam)
 	cam.moved.connect(_on_camera_moved)
 
 	tools = RenovationTools.new(state, cam)
@@ -96,6 +115,8 @@ func _ready() -> void:
 		ui.judge_taste = career.taste
 		ui.judge_year = float(career.year)
 		ui.to_town = true
+	if in_region:
+		ui.town_label = "Out onto the street"
 	add_child(ui)
 	state.changed.connect(_on_changed)
 	tools.hint.connect(ui.set_hint)
@@ -173,6 +194,9 @@ func invite() -> Dictionary:
 func finish() -> void:
 	var j := _judge()
 	if career != null:
+		if in_region:
+			# The house stands as you left it, on its street.
+			career.houses[address] = house.to_dict()
 		career.finish_commission(float(j["fee"]), float(j["reputation"]))
 		purse = career.purse
 		reputation = career.reputation
@@ -193,7 +217,8 @@ func _spec_info() -> Dictionary:
 
 ## Keep the work so far with the job, so the board can send the player back to it.
 func _keep_job() -> void:
-	career.job["works"] = state.spent + state.furniture_spent
+	# Furniture isn't kept with a commission's house yet, so only the works count.
+	career.job["works"] = state.spent + (state.furniture_spent if spec else 0.0)
 	career.job["house"] = house.to_dict()
 	career.save()
 
@@ -228,6 +253,9 @@ func sell(i: int) -> Dictionary:
 func back_to_town() -> void:
 	if career != null and not career.job.is_empty():
 		_keep_job()
+	if in_region:
+		closed.emit()
+		return
 	get_tree().change_scene_to_file(Career.BOARD)
 
 
@@ -436,6 +464,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if k == null or not k.pressed or k.echo:
 		return
 	match k.keycode:
+		KEY_ESCAPE:
+			# In the region, Esc steps back out of the door; the work keeps.
+			if in_region:
+				get_viewport().set_input_as_handled()
+				back_to_town()
 		KEY_PAGEUP:
 			set_storey(storey + 1)
 		KEY_PAGEDOWN:

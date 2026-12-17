@@ -13,7 +13,7 @@ extends RefCounted
 const SAVE := "user://career.json"
 const COMMISSIONS := [
 	{"id": "weduwe_corsten", "scene": "res://scenes/prototype.tscn", "what": "Furnish her voorhuis"},
-	{"id": "koopman_mol", "scene": "res://scenes/renovation.tscn", "what": "Bring his house of 1600 up to date"},
+	{"id": "koopman_mol", "scene": "res://scenes/region.tscn", "what": "Bring his house of 1600 up to date", "address": "koopman_mol"},
 ]
 const RENOVATION := "res://scenes/renovation.tscn"
 const BOARD := "res://scenes/town_board.tscn"
@@ -42,6 +42,9 @@ var job := {}
 ## The region's yard and garden commissions (data/gardens_1660.json): taken
 ## here or at the client's door, worked out in the region.
 var gardens := {}
+## Houses that stand at an address in the region (RegionSites.ADDRESSES), as
+## they are now once work on them is done: address id -> HouseData dict.
+var houses := {}
 
 
 static func get_or_new() -> Career:
@@ -79,7 +82,7 @@ func commissions() -> Array:
 		if not c["id"] in done:
 			var who: Dictionary = clients.get(c["id"], {})
 			out.append({"id": c["id"], "scene": c["scene"], "what": c["what"], "client": who,
-				"district": who.get("district", "oude_kade")})
+				"district": who.get("district", "oude_kade"), "address": c.get("address", "")})
 	for id: String in gardens:
 		if not id in done:
 			var gd: Dictionary = gardens[id]
@@ -108,10 +111,33 @@ func take_commission(id: String) -> Dictionary:
 	for c in commissions():
 		if c["id"] == id and not c.get("locked", false):
 			job = {"kind": "garden" if c.get("region", false) else "commission", "id": id, "scene": c["scene"]}
+			if c.get("address", "") != "":
+				job["address"] = c["address"]
 			if c.get("region", false):
 				job["spent"] = 0.0
 			return job
 	return {}
+
+
+## The house at an address as it stands: the work in hand on it, else as
+## it was left after the last job, else as its client's data has it.
+func house_at(address: String) -> HouseData:
+	if job.get("address", "") == address and not (job.get("house", {}) as Dictionary).is_empty():
+		return HouseData.from_dict(job["house"], kit)
+	if houses.has(address):
+		return HouseData.from_dict(houses[address], kit)
+	for c in COMMISSIONS:
+		if c.get("address", "") == address:
+			return HouseData.load_file(String(clients[c["id"]].get("house", "")), kit)
+	return null
+
+
+## The commission whose house is at an address, or "".
+func client_at(address: String) -> String:
+	for c in COMMISSIONS:
+		if c.get("address", "") == address:
+			return c["id"]
+	return ""
 
 
 func finish_commission(fee: float, rep: float) -> void:
@@ -200,7 +226,7 @@ static func _lower_first(t: String) -> String:
 
 func to_dict() -> Dictionary:
 	return {"year": year, "purse": purse, "reputation": reputation, "nudges": nudges, "done": done,
-		"history": history, "job": job}
+		"history": history, "job": job, "houses": houses}
 
 
 func apply_dict(d: Dictionary) -> void:
@@ -211,6 +237,7 @@ func apply_dict(d: Dictionary) -> void:
 	done = d.get("done", [])
 	history = d.get("history", [])
 	job = d.get("job", {})
+	houses = d.get("houses", {})
 
 
 func save(path := "") -> void:
