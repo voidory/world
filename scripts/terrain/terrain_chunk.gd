@@ -21,6 +21,11 @@ var _shape: HeightMapShape3D
 
 
 func setup(p_world: TerrainWorld, p_coord: Vector2i) -> void:
+	_setup_nodes(p_world, p_coord)
+	rebuild()
+
+
+func _setup_nodes(p_world: TerrainWorld, p_coord: Vector2i) -> void:
 	world = p_world
 	coord = p_coord
 	var n := world.chunk_cells
@@ -44,13 +49,25 @@ func setup(p_world: TerrainWorld, p_coord: Vector2i) -> void:
 	col.position = Vector3(n * 0.5, 0.0, n * 0.5) * TerrainWorld.CELL_SIZE
 	_body.add_child(col)
 
-	rebuild()
 
-
+## Rebuilds the mesh, collision and water from the world as it is now.
 func rebuild() -> void:
-	var n := world.chunk_cells
-	var ox := coord.x * n
-	var oz := coord.y * n
+	apply(compute(world, coord))
+
+
+## Sets up a chunk from data compute() made (on a worker, from a snapshot).
+func setup_from(p_world: TerrainWorld, p_coord: Vector2i, data: Dictionary) -> void:
+	_setup_nodes(p_world, p_coord)
+	apply(data)
+
+
+## The chunk's mesh, collision heights and water, from q: the TerrainWorld,
+## or a TerrainSnapshot of it on a worker thread (the same queries). Touches
+## nothing but q and the source.
+static func compute(q, c: Vector2i) -> Dictionary:
+	var n: int = q.n if q is TerrainSnapshot else q.chunk_cells
+	var ox := c.x * n
+	var oz := c.y * n
 	var count := (n + 1) * (n + 1)
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -63,8 +80,8 @@ func rebuild() -> void:
 
 	# One block with a one-vertex margin, for the normals.
 	var bw := n + 3
-	var block := world.height_block(ox - 1, oz - 1, bw, bw)
-	var src := world.source
+	var block: PackedFloat32Array = q.height_block(ox - 1, oz - 1, bw, bw)
+	var src: TerrainSource = q.source
 	var steep := src.steep_colour()
 	for z in n + 1:
 		for x in n + 1:
@@ -75,10 +92,10 @@ func rebuild() -> void:
 			heights[i] = h
 			verts[i] = Vector3(x, h, z) * TerrainWorld.CELL_SIZE
 			normals[i] = nrm
-			var c := src.ground_colour(world.vertex_biome(ox + x, oz + z), h, (ox + x) * TerrainWorld.CELL_SIZE, (oz + z) * TerrainWorld.CELL_SIZE)
+			var col := src.ground_colour(q.vertex_biome(ox + x, oz + z), h, (ox + x) * TerrainWorld.CELL_SIZE, (oz + z) * TerrainWorld.CELL_SIZE)
 			# Steep ground shows the steep colour; edited ground shows bare dirt.
-			c = c.lerp(steep, smoothstep(0.75, 0.6, nrm.y))
-			colors[i] = c.lerp(DIRT, clampf(absf(world.vertex_delta(ox + x, oz + z)) / 0.25, 0.0, 1.0))
+			col = col.lerp(steep, smoothstep(0.75, 0.6, nrm.y))
+			colors[i] = col.lerp(DIRT, clampf(absf(q.vertex_delta(ox + x, oz + z)) / 0.25, 0.0, 1.0))
 
 	var indices := PackedInt32Array()
 	indices.resize(n * n * 6)
@@ -87,57 +104,76 @@ func rebuild() -> void:
 		for x in n:
 			var a := z * (n + 1) + x
 			var b := a + 1
-			var c := a + n + 1
-			var d := c + 1
+			var cc := a + n + 1
+			var d := cc + 1
 			# Clockwise seen from above = front face in Godot.
-			indices[k] = a; indices[k + 1] = b; indices[k + 2] = c
-			indices[k + 3] = b; indices[k + 4] = d; indices[k + 5] = c
+			indices[k] = a; indices[k + 1] = b; indices[k + 2] = cc
+			indices[k + 3] = b; indices[k + 4] = d; indices[k + 5] = cc
 			k += 6
+	return {"verts": verts, "normals": normals, "colors": colors, "indices": indices,
+		"heights": heights, "water": _water_verts(q, n, ox, oz, block, bw)}
 
+
+## Puts computed data on the chunk's nodes (main thread).
+func apply(data: Dictionary) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_VERTEX] = data.verts
+	arrays[Mesh.ARRAY_NORMAL] = data.normals
+	arrays[Mesh.ARRAY_COLOR] = data.colors
+	arrays[Mesh.ARRAY_INDEX] = data.indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_mesh_instance.mesh = mesh
-
-	_shape.map_data = heights
-	_build_water(n, ox, oz)
+	_shape.map_data = data.heights
+	_apply_water(data.water)
 
 
 ## Water quads over every cell with a vertex under water. Each corner sits at
 ## its own water level (lakes are flat, rivers slope); a dry corner with no
 ## level is tucked under the ground, so the waterline follows the shore
 ## contour instead of the grid.
-func _build_water(n: int, ox: int, oz: int) -> void:
+static func _water_verts(q, n: int, ox: int, oz: int, block: PackedFloat32Array, bw: int) -> PackedVector3Array:
 	var verts := PackedVector3Array()
+	# Each vertex's water level once (block holds the heights, with a margin).
+	var lv := PackedFloat32Array()
+	lv.resize((n + 1) * (n + 1))
+	var any := false
+	for z in n + 1:
+		for x in n + 1:
+			var w: float = q.vertex_water(ox + x, oz + z)
+			lv[z * (n + 1) + x] = w
+			any = any or w != WorldData.NO_WATER
+	if not any:
+		return verts
 	var corners: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 	var y := [0.0, 0.0, 0.0, 0.0]
+	var s := TerrainWorld.CELL_SIZE
 	for z in n:
 		for x in n:
 			var top := WorldData.NO_WATER
 			var wet := false
 			for k in 4:
-				var ix := ox + x + corners[k].x
-				var iz := oz + z + corners[k].y
-				var level := world.vertex_water(ix, iz)
+				var vx := x + corners[k].x
+				var vz := z + corners[k].y
+				var level := lv[vz * (n + 1) + vx]
 				y[k] = level
 				top = maxf(top, level)
-				wet = wet or level > world.vertex_height(ix, iz)
+				wet = wet or level > block[(vz + 1) * bw + vx + 1]
 			if not wet:
 				continue
 			for k in 4:
 				if y[k] == WorldData.NO_WATER:
-					y[k] = minf(top, world.vertex_height(ox + x + corners[k].x, oz + z + corners[k].y) - 0.25)
-			var s := TerrainWorld.CELL_SIZE
+					y[k] = minf(top, block[(z + corners[k].y + 1) * bw + x + corners[k].x + 1] - 0.25)
 			var a := Vector3(x * s, y[0], z * s)
 			var b := Vector3((x + 1) * s, y[1], z * s)
 			var c := Vector3(x * s, y[2], (z + 1) * s)
 			var e := Vector3((x + 1) * s, y[3], (z + 1) * s)
 			verts.append_array([a, b, c, b, e, c])
+	return verts
+
+
+func _apply_water(verts: PackedVector3Array) -> void:
 	if verts.is_empty():
 		if _water:
 			_water.queue_free()

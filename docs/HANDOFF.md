@@ -99,6 +99,15 @@ value openly as a game value.
   into a rotated rectangle and checks it against its neighbours. New
   kinds of town building need a `SIZES` entry and must go through
   `RegionSites._take` / `_cuts`.
+- **Chunks are built on worker threads** in the region
+  (`TerrainWorld.threaded`). A worker builds a chunk's mesh, water and
+  plants from a `TerrainSnapshot` (the 3 x 3 storage chunks around it), so
+  everything `TerrainChunk.compute` and `Vegetation.compute_chunk` call must
+  only read: the snapshot and the source (`RegionGround.fill`,
+  `ground_colour`, `water_table`, `density`). Never make these cache or
+  write anything, and never change the layout or ground after generation.
+  Something new built per chunk goes through `add_chunk_builder`.
+  `region_tests` checks that a snapshot build equals a direct one.
 - **Barges, carts and their stops.** Moored ships and the palisade keep
   out of the barge's lane (`RegionLayout.BARGE_OFF`). Tests check that no
   stop is inside a building and that nothing blocks a route.
@@ -150,6 +159,12 @@ Each item says where to work and what test proves it.
      knowledge: add a source or a "my own reading" note in the code.
 
 ## Done recently, for context
+
+- Lag: shorter draw ranges (near terrain 200 m, kit buildings 300 m, no
+  ground shadows), then chunks built on worker threads. The main thread's
+  worst streaming frame went from about 32 ms to under 2 ms on a run
+  across the map (see lookdev README, "Cheaper settings" and "Chunks on
+  worker threads").
 
 - Towns in blocks: terraces, walled gardens, quays, corner houses.
 - Zijlmonde's old core runs along the Amel inside the canal ring, with

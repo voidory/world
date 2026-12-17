@@ -746,10 +746,31 @@ monitors, so independent of the GPU): draw calls 674 → 340, triangles
 - One chunk built per frame (was 2): a chunk costs about 28 ms of main
   thread (13 ms mesh and collision, 10 ms vegetation), so this halves the
   worst hitch while walking but doesn't remove it. Building chunks on worker
-  threads is the real fix and is still to do.
+  threads is the real fix (next section).
 - Ground chunks cast no sun shadows (`TerrainWorld.ground_shadows`); they
   still receive them. Dikes lose their own shadow on the field below.
 - Kit buildings hand over to their stand-ins at 300 m (was 600), kit trees at
   200 m (was 350); stand-ins and other props draw over shorter ranges (houses
   3.5 km, was 6 km). In Zijlmonde about 7 M triangles of kit houses lay
   within the old 600 m, before frustum culling.
+
+### Chunks on worker threads
+
+No picture: the ground looks the same. A test checks it is built the same,
+vertex for vertex and plant for plant. Streamed chunks are now built on
+`WorkerThreadPool` (up to 3 at once) from a `TerrainSnapshot`: the mesh,
+the water and the plants. The main thread only hands the finished arrays
+to the engine, up to 2 chunks a frame. The chunk underfoot, `load_around`
+and edits are still built at once. A build that an edit overtakes is
+dropped and asked for again.
+
+On a 20 s run across the map, the main thread's time in terrain streaming
+per frame (this container's CPU):
+
+| | mean | p95 | worst | frames over 8 ms |
+|---|---|---|---|---|
+| on the main thread | 3.7 ms | 22.8 ms | 31.6 ms | 123 of 900 |
+| on workers | 0.7 ms | 1.3 ms | 1.8 ms | 0 |
+
+Both loaded about 124 chunks, and no chunk within 64 m of the player was
+ever missing.

@@ -283,6 +283,7 @@ func _ground(L: RegionLayout) -> void:
 	t.apply_brush(TerrainWorld.Op.DIG, Vector3(p.x + 90, 0, p.y), 2.0, 0.3, 0.0)
 	r.check(t.export_edits().size() >= 1 and t.get_height(p.x + 90, p.y) < field.x, "digging in the region is saved by chunk")
 	_spawn_view(L, t)
+	_threaded_chunks(t, L.farms[L.farms.size() / 2]["pos"])
 	t.free()
 	_sites(L, g, at)
 
@@ -1465,3 +1466,67 @@ func _open_mouth(L: RegionLayout, at: Callable, a: Vector2, b: Vector2, back := 
 		if q.y == WorldData.NO_WATER or q.y <= q.x:
 			return "is shut at its mouth, %d m from its end (ground %.2f)" % [dd, q.x]
 	return "never reaches the boezem water"
+
+
+## A chunk built on a worker from a TerrainSnapshot must come out exactly as
+## one built on the main thread from the world: the ground mesh, collision
+## heights, water and plants, on edited ground and beside a locked footprint
+## too. One is built through WorkerThreadPool. And an edit made while a build
+## is out marks it stale (its serial no longer matches).
+func _threaded_chunks(t: TerrainWorld, farm: Vector2) -> void:
+	var veg := Vegetation.new()
+	veg.terrain = t
+	veg.min_height = -20.0
+	veg.tufts = true
+	veg.grass_per_chunk = 500
+	veg.reeds_per_chunk = 500
+	veg.flowers_per_chunk = 220
+	var cs := t.chunk_cells * TerrainWorld.CELL_SIZE
+	var dug := Vector2i(floori((farm.x + 6) / cs), floori((farm.y + 6) / cs))
+	t.apply_brush(TerrainWorld.Op.DIG, Vector3(farm.x + 6, 0, farm.y + 6), 3.0, 0.4, 0.0)
+	var dug_ok := t.edit_depth_at(farm.x + 6, farm.y + 6) > 0.05
+	var locked := dug + Vector2i(3, 0)
+	t.lock_rect(Rect2(locked.x * cs + 4, locked.y * cs + 4, 12, 9))
+	# A chunk with water: walk out from the dug one until one has some.
+	var wet := Vector2i(-1, -1)
+	var c0 := dug + Vector2i(0, 2)
+	for k in 81:
+		var c := dug + Vector2i(k % 9 - 4, k / 9 - 4)
+		if not (TerrainChunk.compute(t, c)["water"] as PackedVector3Array).is_empty():
+			wet = c
+			break
+	var same := true
+	var why := ""
+	var waters := 0
+	var plants := 0
+	for c: Vector2i in [dug, locked, wet, c0]:
+		var snap := TerrainSnapshot.new(t, c)
+		snap.make_bases()
+		var a := TerrainChunk.compute(t, c)
+		var b := TerrainChunk.compute(snap, c)
+		for key in a:
+			if a[key] != b[key]:
+				same = false
+				why += " %s:%s" % [c, key]
+		var va := veg.compute_chunk(t, c)
+		var vb := veg.compute_chunk(snap, c)
+		for key in ["grass", "trees", "reeds", "flowers"]:
+			if va[key] != vb[key]:
+				same = false
+				why += " %s:%s" % [c, key]
+			plants += (va[key] as Array).size()
+		waters += (a["water"] as PackedVector3Array).size()
+	r.check(same and dug_ok and wet.x >= 0 and waters > 0 and plants > 0,
+		"a chunk built from a snapshot matches one built from the world (edited, locked, wet; %d water verts, %d plants)%s" % [waters, plants, why])
+	# Through the worker pool, as streaming does.
+	var job := TerrainSnapshot.new(t, wet)
+	var id := WorkerThreadPool.add_task(TerrainWorld._run_job.bind(job, [veg]))
+	WorkerThreadPool.wait_for_task_completion(id)
+	var direct := TerrainChunk.compute(t, wet)
+	r.check(not job.result.is_empty() and job.result["chunk"]["verts"] == direct["verts"] and job.result["chunk"]["water"] == direct["water"]
+		and job.result[0]["reeds"] == veg.compute_chunk(t, wet)["reeds"], "a chunk built on a worker thread matches")
+	var stale := TerrainSnapshot.new(t, dug)
+	t.apply_brush(TerrainWorld.Op.DIG, Vector3(farm.x + 6, 0, farm.y + 6), 2.0, 0.3, 0.0)
+	r.check(stale.serial != t.chunk_serial(dug), "an edit while a chunk is being built marks that build stale")
+	t.unlock_all_rects()
+	veg.free()

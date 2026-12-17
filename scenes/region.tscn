@@ -60,7 +60,8 @@ material = SubResource("terrain_mat")
 water_material = SubResource("water_mat")
 stream_target = NodePath("../Player")
 view_distance = 200.0
-builds_per_frame = 1
+builds_per_frame = 2
+threaded = true
 ground_shadows = false
 
 [node name="Far" type="Node3D" parent="." node_paths=PackedStringArray("focus")]

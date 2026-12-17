@@ -73,8 +73,16 @@ var _auto_source := false
 ## chunks are loaded and freed as it moves. When empty, every chunk is built.
 @export var stream_target: Node3D
 @export var view_distance := 220.0
-## Chunks built per frame while streaming, nearest first.
+## Chunks built per frame while streaming, nearest first. With threaded
+## builds: finished chunks put in the scene per frame.
 @export var builds_per_frame := 1
+## Build streamed chunks (mesh, water, and what add_chunk_builder adds, such
+## as plants) on worker threads from a TerrainSnapshot, so walking doesn't
+## stall the frame. The chunk under the target, load_around and edits stay
+## immediate. The source must then be safe to read from several threads.
+@export var threaded := false
+## Chunks being built on workers at once.
+@export var max_jobs := 3
 
 var verts_x := 0
 var verts_z := 0
@@ -111,7 +119,94 @@ var _has_table := false
 
 
 func _ready() -> void:
+	chunk_changed.connect(func(c: Vector2i): _serial[c] = int(_serial.get(c, 0)) + 1)
 	_ensure_generated()
+
+
+func _exit_tree() -> void:
+	_finish_jobs()
+
+
+# --- Threaded builds ---------------------------------------------------------
+
+var _serial := {}  # Vector2i -> int, bumped whenever the chunk's ground changes
+var _jobs := {}  # Vector2i -> [task id, TerrainSnapshot]
+var _builders: Array = []
+var _generation := 0
+
+
+## How many times a chunk's ground has changed (a snapshot built at an older
+## count is stale).
+func chunk_serial(coord: Vector2i) -> int:
+	return int(_serial.get(coord, 0))
+
+
+## Adds something built per chunk along with the ground (on the worker with
+## threaded builds): an object with compute_chunk(q, coord) -> Variant, where
+## q answers TerrainWorld's height and water queries, and
+## apply_chunk(coord, data) on the main thread. It is applied before
+## chunk_loaded is emitted.
+func add_chunk_builder(b: Object) -> void:
+	_builders.append(b)
+
+
+func jobs_running() -> int:
+	return _jobs.size()
+
+
+func _start_job(coord: Vector2i) -> void:
+	var snap := TerrainSnapshot.new(self, coord)
+	var builders := _builders.duplicate()
+	var id := WorkerThreadPool.add_task(_run_job.bind(snap, builders), false, "terrain chunk")
+	_jobs[coord] = [id, snap]
+
+
+## On a worker: everything but the scene tree.
+static func _run_job(snap: TerrainSnapshot, builders: Array) -> void:
+	snap.make_bases()
+	var out := {"chunk": TerrainChunk.compute(snap, snap.coord)}
+	for i in builders.size():
+		out[i] = builders[i].compute_chunk(snap, snap.coord)
+	snap.result = out
+
+
+## Puts finished jobs in the scene, up to budget of them; drops those that
+## are no longer wanted or were built from ground that has since changed.
+func _collect_jobs(pos: Vector3, budget: int) -> void:
+	for coord: Vector2i in _jobs.keys():
+		var job: Array = _jobs[coord]
+		if not WorkerThreadPool.is_task_completed(job[0]):
+			continue
+		WorkerThreadPool.wait_for_task_completion(job[0])
+		_jobs.erase(coord)
+		var snap: TerrainSnapshot = job[1]
+		if snap.generation != _generation:
+			continue
+		for sc: Vector2i in snap.new_bases:
+			if not _bases.has(sc):
+				_bases[sc] = snap.new_bases[sc]
+		if snap.result.is_empty() or snap.serial != chunk_serial(coord) or _chunks.has(coord) \
+				or chunk_distance(coord, pos) > view_distance:
+			continue  # stale or unwanted: streaming asks again if need be
+		var chunk := TerrainChunk.new()
+		chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
+		add_child(chunk)
+		chunk.setup_from(self, coord, snap.result["chunk"])
+		_chunks[coord] = chunk
+		for i in _builders.size():
+			if snap.result.has(i):
+				_builders[i].apply_chunk(coord, snap.result[i])
+		chunk_loaded.emit(coord)
+		budget -= 1
+		if budget <= 0:
+			return
+
+
+## Waits for every job and drops their results.
+func _finish_jobs() -> void:
+	for coord: Vector2i in _jobs:
+		WorkerThreadPool.wait_for_task_completion(_jobs[coord][0])
+	_jobs.clear()
 
 
 func _ensure_generated() -> void:
@@ -121,6 +216,8 @@ func _ensure_generated() -> void:
 
 ## Builds the base heights and (optionally) the chunk meshes and collision.
 func generate() -> void:
+	_finish_jobs()
+	_generation += 1
 	_generated = true
 	if _auto_source:
 		source = null  # remade from the current settings
@@ -665,6 +762,16 @@ func _process(_delta: float) -> void:
 	missing.sort_custom(func(a, b): return chunk_distance(a, pos) < chunk_distance(b, pos))
 	# The ground under the target is built at once whatever the budget, so a
 	# teleport (save load, fall reset) never leaves the player over a hole.
+	if threaded:
+		_collect_jobs(pos, builds_per_frame)
+		for coord in missing:
+			if _chunks.has(coord):
+				continue
+			if chunk_distance(coord, pos) <= 1.0:
+				_load_chunk(coord)  # the ground underfoot can't wait
+			elif not _jobs.has(coord) and _jobs.size() < max_jobs:
+				_start_job(coord)
+		return
 	var budget := builds_per_frame
 	for coord in missing:
 		if chunk_distance(coord, pos) > 1.0 and budget <= 0:

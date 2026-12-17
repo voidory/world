@@ -59,7 +59,8 @@ var _flower_mesh: Mesh
 func _ready() -> void:
 	_make_meshes()
 	terrain.chunk_changed.connect(_on_chunk_changed)
-	terrain.chunk_loaded.connect(update_chunk)
+	terrain.chunk_loaded.connect(_on_chunk_loaded)
+	terrain.add_chunk_builder(self)
 	terrain.chunk_unloaded.connect(_drop_chunk)
 	if terrain.is_generated():
 		update_all()
@@ -94,6 +95,12 @@ func update_all() -> void:
 		update_chunk(coord)
 
 
+# A chunk built on a worker already has its plants (apply_chunk ran first).
+func _on_chunk_loaded(coord: Vector2i) -> void:
+	if not _chunk_nodes.has(coord):
+		update_chunk(coord)
+
+
 func _on_chunk_changed(coord: Vector2i) -> void:
 	if terrain.is_loaded(coord):
 		update_chunk(coord)
@@ -112,64 +119,96 @@ func _drop_chunk(coord: Vector2i) -> void:
 func update_chunk(coord: Vector2i) -> void:
 	var cand: Dictionary = _candidates.get(coord, {})
 	if cand.is_empty():
-		cand = _scatter(coord)
-		_candidates[coord] = cand
-	var nodes: Dictionary = _chunk_nodes.get(coord, {})
-	if nodes.is_empty():
-		nodes = _make_chunk_nodes(coord)
-		_chunk_nodes[coord] = nodes
+		cand = _scatter(terrain, coord)
+	apply_chunk(coord, _compute(terrain, coord, cand))
 
+
+## The chunk's plants from q (the terrain, or a TerrainSnapshot of it on a
+## worker thread): reads only q, the source and this node's settings.
+func compute_chunk(q, coord: Vector2i) -> Dictionary:
+	return _compute(q, coord, _scatter(q, coord))
+
+
+func _compute(q, coord: Vector2i, cand: Dictionary) -> Dictionary:
 	var grass: Array[Transform3D] = []
 	for p: Vector4 in cand.grass:
-		var t = _place(p, grass_min_normal_y, 0)
+		var t = _place(q, p, grass_min_normal_y, 0)
 		if t != null:
 			grass.append(t)
 	var trees: Array[Transform3D] = []
-	var bases: Array[Vector3] = []
 	for p: Vector4 in cand.trees:
-		var t = _place(p, tree_min_normal_y, 1)
+		var t = _place(q, p, tree_min_normal_y, 1)
 		if t != null:
 			trees.append(t)
-			bases.append(t.origin)
-	_trees[coord] = bases
 	var reeds: Array[Transform3D] = []
 	for p: Vector4 in cand.get("reeds", []):
-		var t = _place_reed(p)
+		var t = _place_reed(q, p)
 		if t != null:
 			reeds.append(t)
 	var flowers: Array[Transform3D] = []
 	for p: Vector4 in cand.get("flowers", []):
-		var t = _place(p, grass_min_normal_y, 0)
+		var t = _place(q, p, grass_min_normal_y, 0)
 		if t != null:
 			flowers.append(t)
-	_placed[coord] = {"grass": grass, "trees": trees, "reeds": reeds, "flowers": flowers}
+	return {"cand": cand, "grass": grass, "trees": trees, "reeds": reeds, "flowers": flowers,
+		"buf": {"grass": _buffer(grass), "trees": _buffer(trees), "reeds": _buffer(reeds), "flowers": _buffer(flowers)}}
 
-	_fill(nodes.grass, grass)
+
+## Puts computed plants in the scene (main thread).
+func apply_chunk(coord: Vector2i, data: Dictionary) -> void:
+	_candidates[coord] = data.cand
+	var nodes: Dictionary = _chunk_nodes.get(coord, {})
+	if nodes.is_empty():
+		nodes = _make_chunk_nodes(coord)
+		_chunk_nodes[coord] = nodes
+	var trees: Array[Transform3D] = data.trees
+	var bases: Array[Vector3] = []
+	for t in trees:
+		bases.append(t.origin)
+	_trees[coord] = bases
+	_placed[coord] = {"grass": data.grass, "trees": trees, "reeds": data.reeds, "flowers": data.flowers}
+	var buf: Dictionary = data.buf
+	_fill(nodes.grass, buf.grass)
 	if nodes.has("reeds"):
-		_fill(nodes.reeds, reeds)
+		_fill(nodes.reeds, buf.reeds)
 	if nodes.has("flowers"):
-		_fill(nodes.flowers, flowers)
-	_fill(nodes.trunk, trees)
-	_fill(nodes.canopy, trees)
+		_fill(nodes.flowers, buf.flowers)
+	_fill(nodes.trunk, buf.trees)
+	_fill(nodes.canopy, buf.trees)
 	_rebuild_trunk_collision(nodes.body, trees)
 
 
+## A MultiMesh buffer (TRANSFORM_3D: three rows of basis and origin each).
+static func _buffer(xforms: Array[Transform3D]) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(xforms.size() * 12)
+	var k := 0
+	for t in xforms:
+		var b := t.basis
+		var o := t.origin
+		out[k] = b.x.x; out[k + 1] = b.y.x; out[k + 2] = b.z.x; out[k + 3] = o.x
+		out[k + 4] = b.x.y; out[k + 5] = b.y.y; out[k + 6] = b.z.y; out[k + 7] = o.y
+		out[k + 8] = b.x.z; out[k + 9] = b.y.z; out[k + 10] = b.z.z; out[k + 11] = o.z
+		k += 12
+	return out
+
+
 ## Returns the plant's transform, or null if the spot isn't fit to grow on now.
-func _place(p: Vector4, min_normal_y: float, kind: int):
+func _place(q, p: Vector4, min_normal_y: float, kind: int):
 	var x := p.x
 	var z := p.z
-	var biome := terrain.biome_at(x, z)
-	var dens := terrain.source.density(biome, kind) if biome >= 0 else -1.0
+	var biome: int = q.biome_at(x, z)
+	var dens: float = (q.source as TerrainSource).density(biome, kind) if biome >= 0 else -1.0
 	if dens >= 0.0 and p.w >= dens:
 		return null
-	if terrain.edit_depth_at(x, z) > edit_tolerance or terrain.is_locked(x, z):
+	if q.edit_depth_at(x, z) > edit_tolerance or q.is_locked(x, z):
 		return null
-	var h := terrain.get_height(x, z)
-	if h < min_height or terrain.is_underwater(x, z):
+	var h: float = q.get_height(x, z)
+	if h < min_height or q.is_underwater(x, z):
 		return null
 	var ix := roundi(x / TerrainWorld.CELL_SIZE)
 	var iz := roundi(z / TerrainWorld.CELL_SIZE)
-	if terrain.vertex_normal(ix, iz).y < min_normal_y:
+	if (q.vertex_normal(ix, iz) as Vector3).y < min_normal_y:
 		return null
 	var b := Basis(Vector3.UP, fmod(x * 12.9898 + z * 78.233, TAU)).scaled(Vector3.ONE * p.y)
 	return Transform3D(b, Vector3(x, h - 0.05, z))
@@ -177,33 +216,33 @@ func _place(p: Vector4, min_normal_y: float, kind: int):
 
 ## A reed clump stands on dry ground within a step of open water, where
 ## grass would grow (so not in town or on the beach).
-func _place_reed(p: Vector4):
+func _place_reed(q, p: Vector4):
 	var x := p.x
 	var z := p.z
-	if terrain.is_underwater(x, z) or terrain.is_locked(x, z) or terrain.edit_depth_at(x, z) > edit_tolerance:
+	if q.is_underwater(x, z) or q.is_locked(x, z) or q.edit_depth_at(x, z) > edit_tolerance:
 		return null
-	var biome := terrain.biome_at(x, z)
-	if biome >= 0 and terrain.source.density(biome, 0) < 0.3:
+	var biome: int = q.biome_at(x, z)
+	if biome >= 0 and (q.source as TerrainSource).density(biome, 0) < 0.3:
 		return null
 	var wet := false
 	for d: Vector2 in [Vector2(1.6, 0), Vector2(-1.6, 0), Vector2(0, 1.6), Vector2(0, -1.6)]:
-		wet = wet or terrain.is_underwater(x + d.x, z + d.y)
+		wet = wet or q.is_underwater(x + d.x, z + d.y)
 	if not wet:
 		return null
-	var h := terrain.get_height(x, z)
+	var h: float = q.get_height(x, z)
 	var b := Basis(Vector3.UP, fmod(x * 12.9898 + z * 78.233, TAU)).scaled(Vector3(p.y, p.y * (0.8 + 0.4 * p.w), p.y))
 	return Transform3D(b, Vector3(x, h - 0.1, z))
 
 
-func _scatter(coord: Vector2i) -> Dictionary:
+func _scatter(q, coord: Vector2i) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(scatter_seed, coord.x, coord.y))
-	var r := terrain.chunk_rect(coord)
+	var r: Rect2 = q.chunk_rect(coord)
 	var grass: Array[Vector4] = []
 	for i in grass_per_chunk:
 		grass.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.7, 1.4), r.position.y + rng.randf() * r.size.y, rng.randf()))
 	var trees: Array[Vector4] = []
-	for i in (forest_trees_per_chunk if terrain.source.has_ground() else trees_per_chunk):
+	for i in (forest_trees_per_chunk if (q.source as TerrainSource).has_ground() else trees_per_chunk):
 		trees.append(Vector4(r.position.x + rng.randf() * r.size.x, rng.randf_range(0.8, 1.3), r.position.y + rng.randf() * r.size.y, rng.randf()))
 	var reeds: Array[Vector4] = []
 	for i in reeds_per_chunk:
@@ -252,11 +291,11 @@ func _mmi(parent: Node, mesh: Mesh, shadows: bool) -> MultiMeshInstance3D:
 	return mmi
 
 
-func _fill(mmi: MultiMeshInstance3D, xforms: Array[Transform3D]) -> void:
+func _fill(mmi: MultiMeshInstance3D, buf: PackedFloat32Array) -> void:
 	var mm := mmi.multimesh
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
+	mm.instance_count = buf.size() / 12
+	if not buf.is_empty():
+		mm.buffer = buf
 
 
 ## One trunk-sized cylinder per tree so the player can't walk through them.
