@@ -92,7 +92,8 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		counts[kind] = counts.get(kind, 0) + 1
 		if tall:
 			_add_collision(body, s, xf)
-		elif not kind in ["willow", "tree", "fruit_tree", "avenue_tree", "quay_wall", "ship", "palisade"]:
+		elif not kind in ["willow", "tree", "fruit_tree", "avenue_tree", "quay_wall", "ship", "palisade"] and not s.has("address"):
+			# (A house at an address has its own collision, rooms and all.)
 			var c := cell_of(s["pos"])
 			if not _cells.has(c) and not _wood_cells.has(c):
 				_cells[c] = []

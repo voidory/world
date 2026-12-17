@@ -23,6 +23,29 @@ func _init(room: RoomSpec, catalogue: Catalogue, purse := 0.0) -> void:
 	budget = purse
 
 
+## The pieces as plain data (for saving with the house).
+func to_array() -> Array:
+	var out := []
+	for p in pieces:
+		var v: Vector3 = p["pos"]
+		out.append({"uid": p["uid"], "id": p["id"], "pos": [v.x, v.y, v.z], "rot": p["rot"], "host": p["host"], "wall": p["wall"]})
+	return out
+
+
+## Puts back saved pieces as they stood, without the placement rules (they
+## were met when placed), skipping any the catalogue no longer has.
+func load_array(arr: Array) -> void:
+	pieces.clear()
+	for d: Dictionary in arr:
+		if cat.get_item(d["id"]).is_empty():
+			continue
+		var a: Array = d["pos"]
+		pieces.append({"uid": int(d["uid"]), "id": d["id"], "pos": Vector3(a[0], a[1], a[2]), "rot": float(d["rot"]),
+			"host": int(d["host"]), "wall": String(d["wall"])})
+		_next_uid = maxi(_next_uid, int(d["uid"]) + 1)
+	changed.emit()
+
+
 func spent() -> float:
 	var s := 0.0
 	for p in pieces:

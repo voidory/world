@@ -802,3 +802,39 @@ bottom right, back out on the quay with the door's prompt.
   furniture placed in it isn't kept when you step out mid-job (a
   commission's furnishing isn't part of its house data yet). Walking
   inside at full scale is the next step.
+
+### Walking into the merchant's house
+
+`walk_inside.jpg`: top left, Mol's house on the quay, its brick now the
+kit's brick; top right, his voorhuis furnished in build mode (a table under
+a Turkish table carpet, two Spanish chairs) and found as left when you walk
+in, the front door swung open on the right; bottom left, the voorhuis and
+its spiral stair from the walker's camera; bottom right, the first floor,
+reached by the stair.
+
+- **In at the door** (`RegionHouses`): the street house is solid as drawn
+  (a trimesh per mesh: walls, floors, windows, stairs, roof, furniture);
+  the kit box it used to have is gone. The front door hangs on its left
+  jamb and swings in when you come within 2.6 m, but only for the house
+  you're working on or have done; a stranger's stays shut and you knock.
+  Indoors the camera comes in to 2.4 m and the walker narrows from 0.4 to
+  0.3 m, so the 1 m doors let you by.
+- **Stairs**: E at the foot or the head of a stair takes you up or down
+  (a teleport; the spiltrap is far too steep for the walker). The foot and
+  head are found from the stair's footprint, clear of walls, other
+  fixtures and the hole in the floor above.
+- **Work from inside**: E anywhere in the house you're working on opens
+  build mode, and stepping out of it puts you back where you stood.
+- **Its own floor**: the ground floor lies 5 cm over the highest ground
+  under the house, and the ground under it is locked: no digging, no grass
+  through the tiles.
+- **Furniture kept with the house** (`HouseData.furniture`, room key ->
+  pieces): stored when you step out mid-job and when you hand over, put
+  back when you go in again, and drawn in the street house. A room whose
+  walls have moved since loses its furniture, as in build mode.
+- **One look, so far**: the house brick was written in linear values that
+  read as sRGB (0.56/0.21/0.12 shows as a pale salmon). It now uses the
+  kit's brick palette (`tools/region_kit/kit.py`) converted to linear, in
+  every style, so the house matches its neighbours. The rest of the toy
+  materials read close enough under the region's sun in these renders; a
+  single shared shader for kit and house is not done.

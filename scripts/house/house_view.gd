@@ -43,6 +43,10 @@ const DOOR_MODELS := {"voordeur_oud": Vector2(1.0, 2.9), "voordeur_klassiek": Ve
 static var props: PropLibrary
 
 var _batch := {}
+## The outer doors drawn from their models, each on a hinge node at its left
+## jamb (rotation.y swings it inwards): {"hinge": Node3D, "wall", "s",
+## "range": Vector2 (along the wall), "y": Vector2 (sill, head)}.
+var doors: Array = []
 var _top := 0
 
 
@@ -63,6 +67,7 @@ func build() -> void:
 		remove_child(c)
 		c.free()
 	_batch.clear()
+	doors.clear()
 	_top = house.attic() if exterior else storey
 	for s in range(0, _top + 1):
 		_storey(s)
@@ -573,9 +578,15 @@ func _opening(o: Dictionary) -> void:
 		var dn := props.instance(o["type"])
 		dn.scale = Vector3((r.y - r.x) / size.x, (y1 - y0) / size.y, 1.0)
 		var back: bool = o["wall"] == "back"
-		dn.position = Vector3((r.x + r.y) * 0.5, y0, c1 if back else c0)
-		dn.rotation.y = PI if back else 0.0
-		add_child(dn)
+		# Hung on the jamb on the viewer's left, so it can swing in.
+		var hinge := Node3D.new()
+		hinge.name = "Door_%s_%d" % [o["wall"], doors.size()]
+		hinge.position = Vector3(r.y if back else r.x, y0, c1 if back else c0)
+		hinge.rotation.y = PI if back else 0.0
+		add_child(hinge)
+		dn.position = Vector3((r.y - r.x) * 0.5, 0.0, 0.0)
+		hinge.add_child(dn)
+		doors.append({"hinge": hinge, "wall": o["wall"], "s": s, "range": r, "y": Vector2(y0, y1)})
 		return
 	# Jambs and head.
 	bx.call(r.x, r.x + fw, y0, y1, f0, f1, frame)

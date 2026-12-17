@@ -351,3 +351,15 @@ func run_furnish() -> void:
 	var bad := st.can_place("spaanse_stoel", Vector3(fr.get_center().x, 0, fr.get_center().y), 0.0)
 	var ok := st.can_place("spaanse_stoel", Vector3(fr.end.x + 0.6, 0, fr.get_center().y), -PI * 0.5)
 	r.check(bad != "" and ok == "", "a chair can't stand in the hearth (%s) but can stand by it" % bad)
+	# Kept with the house: what stands in a room survives a save of the house.
+	st.add("spaanse_stoel", Vector3(fr.end.x + 0.6, 0, fr.get_center().y), -PI * 0.5)
+	var key := HouseData.room_key(hearth)
+	h.furniture[key] = {"s": 0, "pieces": st.to_array()}
+	var back := HouseData.from_dict(JSON.parse_string(JSON.stringify(h.to_dict())), h.kit)
+	var st2 := RoomState.new(hs, cat, 500.0)
+	st2.load_array(back.furniture.get(key, {}).get("pieces", []))
+	r.check(st2.pieces.size() == st.pieces.size() and st2.pieces[0]["id"] == "spaanse_stoel"
+		and (st2.pieces[0]["pos"] as Vector3).is_equal_approx(st.pieces[0]["pos"]) and is_equal_approx(st2.spent(), st.spent()),
+		"a room's furniture is kept in the house's data, through JSON and back (%d pieces)" % st2.pieces.size())
+	var uid := st2.add("spaanse_stoel", Vector3(fr.end.x + 0.6, 0, fr.get_center().y + 0.9), -PI * 0.5)
+	r.check(uid > int(st.pieces[0]["uid"]), "and new pieces after it take fresh ids")

@@ -275,11 +275,14 @@ const BODIES := {
 	vec2 cell = floor(p);
 	vec2 f = fract(p);
 	float m = mix(aband(f.x, 0.04, 0.97, w.x) * aband(f.y, 0.14, 0.94, w.y), 0.75, fade);
-	vec3 a = vec3(0.56, 0.21, 0.12);
-	vec3 b = vec3(0.38, 0.14, 0.09);
+	// The region kit's brick and dark brick (tools/region_kit/kit.py, sRGB
+	// 0.6/0.29/0.21 and 0.42/0.22/0.17), here in linear, so a house drawn
+	// from its data stands in the same brick as its neighbours.
+	vec3 a = vec3(0.32, 0.069, 0.037);
+	vec3 b = vec3(0.147, 0.04, 0.024);
 	vec3 c = mix(a, b, mix(hash(cell), 0.5, fade)) * (0.85 + 0.25 * fbm(wuv() * 9.0));
-	c = mix(c, vec3(0.3, 0.27, 0.25), step(0.93, hash(cell + 9.0)) * 0.5 * (1.0 - fade));
-	ALBEDO = mix(vec3(0.72, 0.69, 0.62), c, m);
+	c = mix(c, vec3(0.12, 0.1, 0.09), step(0.93, hash(cell + 9.0)) * 0.5 * (1.0 - fade));
+	ALBEDO = mix(vec3(0.5, 0.47, 0.42), c, m);
 	ROUGHNESS = 0.88;
 """,
 	"brick_buff": """
@@ -291,8 +294,9 @@ const BODIES := {
 	vec2 cell = floor(p);
 	vec2 f = fract(p);
 	float m = mix(aband(f.x, 0.04, 0.97, w.x) * aband(f.y, 0.14, 0.94, w.y), 0.75, fade);
-	vec3 c = mix(vec3(0.66, 0.5, 0.3), vec3(0.52, 0.38, 0.22), mix(hash(cell), 0.5, fade)) * (0.85 + 0.25 * fbm(wuv() * 9.0));
-	ALBEDO = mix(vec3(0.75, 0.72, 0.66), c, m);
+	// The kit's buff brick (sRGB 0.76/0.63/0.43), in linear.
+	vec3 c = mix(vec3(0.54, 0.355, 0.156), vec3(0.4, 0.26, 0.11), mix(hash(cell), 0.5, fade)) * (0.85 + 0.25 * fbm(wuv() * 9.0));
+	ALBEDO = mix(vec3(0.5, 0.47, 0.42), c, m);
 	ROUGHNESS = 0.88;
 """,
 	"stone": """

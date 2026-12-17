@@ -108,6 +108,10 @@ value openly as a game value.
   write anything, and never change the layout or ground after generation.
   Something new built per chunk goes through `add_chunk_builder`.
   `region_tests` checks that a snapshot build equals a direct one.
+- **Look shaders write linear colour.** A `vec3` written to `ALBEDO` in
+  `LookMaterials` or a `.gdshader` is linear; a colour picked by eye or
+  taken from the kit's vertex colours (`kit.py`) is sRGB. Convert it
+  (about c^2.2), or the result comes out pale: the house brick did.
 - **Houses at an address** (`RegionSites.ADDRESSES`) are drawn by
   `RegionHouses` from the career's `house_at`, never by the kit
   (`RegionProps` skips sites with an `address`). Build mode in the region
@@ -137,10 +141,11 @@ value openly as a game value.
    Mol's house on the Oude Kade is the proof of concept, done: see lookdev
    README, "The merchant's house on the Oude Kade"). Next steps, each its
    own branch:
-   - **Walk inside and one look**: the house at full scale with doors,
-     stairs and collision, light indoors; interiors moved to the region's
-     painterly look (build mode included). Keep a commission's furniture
-     with its house data.
+   - **Walk inside and one look**: done (lookdev README, "Walking into
+     the merchant's house"): collision, the front door, stairs by E,
+     furniture kept in `HouseData.furniture`, the brick on the kit's
+     palette. Still open: one shared shader for kit and house materials;
+     stairs you can climb on foot (needs step handling in `Player`).
    - **The street over the years**: house types and variants for the Oude
      Kade, fronts put together from shared parts that follow the taste
      curves as the years pass (`data/taste_1660.json`).

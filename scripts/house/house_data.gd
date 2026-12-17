@@ -48,6 +48,10 @@ var fixtures: Array[Dictionary] = []
 ## Stored per cell so that moving a wall leaves the floor where it was.
 var cells: Array[Dictionary] = []
 var facade := {"gable": "trapgevel", "decor": "speklagen", "door_surround": "none"}
+## What stands in the rooms, kept with the house so it's there next time and
+## on the street: room key ("s:x,y,w,h" of its bounds) -> {"s", "pieces":
+## RoomState.to_array()}.
+var furniture := {}
 var plan := {}
 var roof_pitch := 55.0
 ## The building catalogue (types of openings, fixtures, finishes, gables).
@@ -552,6 +556,12 @@ func blocked_edges(s: int) -> Dictionary:
 ## {"cells": Array[Vector2i], "area", "bounds": Rect2i (cells), "rect": bool
 ## (fills its bounds), "use", "floor", "wall"}. Uses and finishes are the
 ## most common among the room's cells.
+## A room's key, as furniture is kept under: "s:x,y,w,h" of its bounds.
+static func room_key(rm: Dictionary) -> String:
+	var b: Rect2i = rm["bounds"]
+	return "%d:%d,%d,%d,%d" % [int(rm["s"]), b.position.x, b.position.y, b.size.x, b.size.y]
+
+
 func rooms(s: int) -> Array[Dictionary]:
 	var blocked := blocked_edges(s)
 	var seen := {}
@@ -657,7 +667,7 @@ func to_dict() -> Dictionary:
 			layer["%d,%d" % [c.x, c.y]] = cells[s][c]
 		cs.append(layer)
 	return {"width": width, "depth": depth, "storeys": storeys, "walls": ws, "openings": openings,
-		"fixtures": fs, "cells": cs, "facade": facade, "roof_pitch": roof_pitch, "plan": plan}
+		"fixtures": fs, "cells": cs, "facade": facade, "roof_pitch": roof_pitch, "plan": plan, "furniture": furniture.duplicate(true)}
 
 
 static func from_dict(d: Dictionary, kit_data: Dictionary) -> HouseData:
@@ -679,6 +689,7 @@ func apply_dict(d: Dictionary) -> void:
 	h.width = float(d.get("width", 6.0))
 	h.depth = float(d.get("depth", 11.0))
 	h.roof_pitch = float(d.get("roof_pitch", 55.0))
+	h.furniture = (d.get("furniture", {}) as Dictionary).duplicate(true)
 	for st in d["storeys"]:
 		h.storeys.append({"name": st["name"], "height": float(st["height"])})
 	for w in d.get("walls", []):

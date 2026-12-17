@@ -388,6 +388,12 @@ func _house_job(main: Node3D) -> void:
 		await physics_frame
 	var knocked: String = main.interact()
 	expect(main.house_open == null and knocked.contains("town board"), "without the job, his door only says where the work is (%s)" % knocked)
+	var fr := houses.frame("koopman_mol")
+	var inward := fr.basis.z.normalized()
+	player.camera_pivot.rotation.y = atan2(-inward.x, -inward.z)
+	await _walk(player, 60)
+	expect(houses.inside(player.global_position) == "", "and it stays shut: you don't walk into a stranger's house")
+	player.teleport(door + Vector3.UP)
 	career.job = {}
 	career.take_commission("koopman_mol")
 	expect(career.job.get("address", "") == "koopman_mol", "taking his commission points at his house")
@@ -406,6 +412,15 @@ func _house_job(main: Node3D) -> void:
 	expect(fp != null and (fp as Vector3).x > -1.0 and (fp as Vector3).x < house.width + 1.0 and (fp as Vector3).z > -2.0 and (fp as Vector3).z < house.depth + 2.0,
 		"pointing at the house finds its floor in the house's own frame (%s)" % str(fp))
 	var said: String = r.state.set_facade("gable", "halsgevel")
+	# A chair in the voorhuis, to be found there after.
+	var vh := {}
+	for rm in house.rooms(0):
+		if rm["use"] == "voorhuis":
+			vh = rm
+	var key: String = r._open_room(vh)
+	var rs: RoomState = r.furnished[key]["state"]
+	var spec: RoomSpec = r.furnished[key]["spec"]
+	rs.add("spaanse_stoel", Vector3(spec.width * 0.35, 0.0, spec.depth * 0.5), 0.0)
 	r.back_to_town()
 	for i in 5:
 		await process_frame
@@ -413,13 +428,42 @@ func _house_job(main: Node3D) -> void:
 	expect(main.house_open == null and player.visible and kept != null and kept.facade.get("gable", "") == "halsgevel"
 		and float(career.job.get("works", 0.0)) > 0.0,
 		"stepping out keeps the work with the job (%s)" % said)
+	var hv0 := houses.view("koopman_mol")
+	var chairs := hv0.find_children("Furniture_*", "", true, false) if hv0 != null else []
+	expect(rs.pieces.size() == 1 and kept.furniture.size() == 1 and chairs.size() == 1,
+		"the chair is kept with the house and stands in his voorhuis on the street (%d, %d)" % [rs.pieces.size(), chairs.size()])
+	# Walk in at the front door: it swings open for you now.
+	player.teleport(door - inward * 0.3 + Vector3.UP * 0.3)
+	player.camera_pivot.rotation.y = atan2(-inward.x, -inward.z)
+	await _walk(player, 90)
+	var l := fr.affine_inverse() * player.global_position
+	expect(houses.inside(player.global_position) == "koopman_mol" and l.z > 2.0 and absf(l.y) < 0.3,
+		"with the work in hand you walk in at his front door, onto his floor (%s)" % str(l))
+	expect(main.door_prompt(player.global_position).contains("E to work"), "and inside, E sets you to work")
+	var stairs := houses.stairs("koopman_mol")
+	if stairs.size() > 0:
+		player.teleport((stairs[0]["foot"] as Vector3) + Vector3.UP * 0.1)
+		for i in 10:
+			await physics_frame
+		var up: String = main.interact()
+		for i in 20:
+			await physics_frame
+		var s1 := houses.storey_at("koopman_mol", player.global_position)
+		var l1 := fr.affine_inverse() * player.global_position
+		expect(s1 == 1 and player.is_on_floor() and absf(l1.y - house.base_y(1)) < 0.3, "E at the foot of the stair takes you up, onto the floor above (%s)" % up)
+		main.interact()
+		for i in 20:
+			await physics_frame
+		expect(houses.storey_at("koopman_mol", player.global_position) == 0, "and E at its head brings you down")
+	else:
+		expect(false, "his house has a stair to climb")
 	# Back in, hand it over: the street keeps the new gable.
 	player.teleport(door + Vector3.UP)
 	main.interact()
 	for i in 5:
 		await process_frame
 	r = main.house_open
-	expect(r != null and r.house.facade.get("gable", "") == "halsgevel", "going back in finds the work as left")
+	expect(r != null and r.house.facade.get("gable", "") == "halsgevel" and r.furnished.size() == 1, "going back in finds the work as left, chair and all")
 	r.finish()
 	r.back_to_town()
 	for i in 5:
@@ -428,3 +472,13 @@ func _house_job(main: Node3D) -> void:
 	expect("koopman_mol" in career.done and career.houses.has("koopman_mol") and hv != null and hv.house.facade.get("gable", "") == "halsgevel"
 		and main.house_open == null,
 		"handed over: paid, done, and his house stands on the Oude Kade with its new neck gable")
+
+
+## Walks the player forward (camera-relative) for n physics frames.
+func _walk(player: Player, n: int) -> void:
+	Input.action_press("move_forward")
+	for i in n:
+		await physics_frame
+	Input.action_release("move_forward")
+	for i in 5:
+		await physics_frame

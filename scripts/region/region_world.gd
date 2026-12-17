@@ -35,6 +35,8 @@ var work: RegionWork
 var houses: RegionHouses
 var house_open: Node3D
 var _hidden_props: Array = []
+## Where you stood when you set to work from inside the house (INF: at the door).
+var _return_to := Vector3.INF
 ## The region's save: owned land, the soil heap, the digging, the zones
 ## opened (the purse is saved with the career).
 var save_path := "user://region.save"
@@ -113,7 +115,8 @@ func _ready() -> void:
 	houses = RegionHouses.new()
 	houses.name = "Houses"
 	add_child(houses)
-	houses.setup(ground.sites, props, career)
+	houses.setup(ground.sites, props, career, terrain)
+	houses.player = player
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
 	if not saved.is_empty():
@@ -156,6 +159,9 @@ func interact() -> String:
 	if at_town_hall(player.global_position):
 		open_board()
 		return "Into the town hall"
+	var indoors := _indoors(player.global_position)
+	if indoors != "":
+		return indoors
 	var addr := houses.door_near(player.global_position) if houses != null else ""
 	if addr != "":
 		return knock(addr)
@@ -231,8 +237,40 @@ func knock(addr: String) -> String:
 	return "%s's house. He has work on the town board" % who.get("name", "Someone")
 
 
+## E inside a house: up or down the stair at hand, or to work on the
+## house when it's the job in hand. "" outside.
+func _indoors(p: Vector3) -> String:
+	if houses == null:
+		return ""
+	var st := houses.stair_near(p)
+	if not st.is_empty():
+		var to: Vector3 = st["to"]
+		player.teleport(to + Vector3(0, 0.1, 0))
+		var hv := houses.view(st["id"])
+		var name: String = hv.house.storeys[houses.storey_at(st["id"], to)]["name"]
+		return "Up to the %s" % name.to_lower() if st["up"] else "Down to the %s" % name.to_lower()
+	var addr := houses.inside(p)
+	if addr == "":
+		return ""
+	if career.job.get("address", "") == addr:
+		_return_to = p
+		open_house(addr)
+		return "To work"
+	return "Your work, as you left it"
+
+
 ## What the door says (the HUD shows it), or "".
 func door_prompt(p: Vector3) -> String:
+	if houses != null and houses.inside(p) != "":
+		var id := houses.inside(p)
+		var st := houses.stair_near(p)
+		if not st.is_empty():
+			return "The stair  ·  E to go %s" % ("up" if st["up"] else "down")
+		var hv := houses.view(id)
+		var room: String = hv.house.storeys[houses.storey_at(id, p)]["name"]
+		if career.job.get("address", "") == id:
+			return "%s  ·  E to work on the house" % room
+		return room
 	var addr := houses.door_near(p) if houses != null else ""
 	if addr == "":
 		return ""
@@ -276,10 +314,16 @@ func close_house() -> void:
 	props.show_again(_hidden_props)
 	_hidden_props = []
 	_walker(true)
-	var d := houses.door(addr)
-	player.teleport(Vector3(d.x, terrain.get_height(d.x, d.z) + 1.0, d.z))
+	var where := "Out on the %s" % ground.sites.address(addr).get("street", "street")
+	if _return_to != Vector3.INF:
+		player.teleport(_return_to + Vector3(0, 0.1, 0))
+		_return_to = Vector3.INF
+		where = "Back in the house"
+	else:
+		var d := houses.door(addr)
+		player.teleport(Vector3(d.x, terrain.get_height(d.x, d.z) + 1.0, d.z))
 	save_region()
-	message.emit("Out on the %s" % ground.sites.address(addr).get("street", "street"))
+	message.emit(where)
 
 
 func _walker(on: bool) -> void:

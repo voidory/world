@@ -79,7 +79,7 @@ func _ready() -> void:
 		budget = float(client["budget"])
 	state = RenovationState.new(house, budget)
 	if spec or in_region:
-		state.spent = float(career.job.get("works", 0.0)) if career != null else 0.0
+		state.spent = float(career.job.get("building", career.job.get("works", 0.0))) if career != null else 0.0
 	view = HouseView.new(house, mats)
 	view.street = not in_region
 	add_child(view)
@@ -138,6 +138,7 @@ func _ready() -> void:
 	ui.wait_pressed.connect(wait_season)
 	ui.town_pressed.connect(back_to_town)
 	set_storey(0)
+	_restore_furniture()
 
 
 func set_mode(m: String) -> void:
@@ -196,6 +197,7 @@ func finish() -> void:
 	if career != null:
 		if in_region:
 			# The house stands as you left it, on its street.
+			_store_furniture()
 			career.houses[address] = house.to_dict()
 		career.finish_commission(float(j["fee"]), float(j["reputation"]))
 		purse = career.purse
@@ -217,8 +219,11 @@ func _spec_info() -> Dictionary:
 
 ## Keep the work so far with the job, so the board can send the player back to it.
 func _keep_job() -> void:
-	# Furniture isn't kept with a commission's house yet, so only the works count.
+	# The furniture stays in the house's data and is counted again from it,
+	# so "building" keeps the works alone; a spec house's debt counts both.
+	_store_furniture()
 	career.job["works"] = state.spent + (state.furniture_spent if spec else 0.0)
+	career.job["building"] = state.spent
 	career.job["house"] = house.to_dict()
 	career.save()
 
@@ -280,12 +285,24 @@ func furnish_at(p: Vector3) -> String:
 	if i < 0:
 		return ""
 	var rm: Dictionary = rooms[i]
+	var key := _open_room(rm)
+	if key == "":
+		ui.set_hint("Only rectangular rooms can be furnished for now.")
+		return "not rectangular"
+	_activate(key)
+	var use: String = kit.get("uses", {}).get(rm["use"], {}).get("en", "room")
+	ui.set_hint("Furnishing the %s. Pick a piece below." % use.to_lower())
+	return ""
+
+
+## A room's furniture, its view and placer, made the first time it's asked
+## for. Returns its key, or "" for a room that can't be furnished.
+func _open_room(rm: Dictionary) -> String:
 	var key := _room_key(rm)
 	if not furnished.has(key):
 		var spec := RoomSpec.from_house(house, rm)
 		if spec == null:
-			ui.set_hint("Only rectangular rooms can be furnished for now.")
-			return "not rectangular"
+			return ""
 		var rs := RoomState.new(spec, cat, maxf(state.remaining(), 0.0))
 		var fv := FurnitureView.new(rs, mats, HouseView.props)
 		fv.position = spec.origin
@@ -299,17 +316,37 @@ func furnish_at(p: Vector3) -> String:
 		pl.hint.connect(ui.set_hint)
 		pl.verdict.connect(ui.set_verdict)
 		rs.changed.connect(_on_furniture_changed)
-		furnished[key] = {"spec": spec, "state": rs, "view": fv, "placer": pl, "s": storey}
+		furnished[key] = {"spec": spec, "state": rs, "view": fv, "placer": pl, "s": int(rm["s"])}
 		_share_purse()
-	_activate(key)
-	var use: String = kit.get("uses", {}).get(rm["use"], {}).get("en", "room")
-	ui.set_hint("Furnishing the %s. Pick a piece below." % use.to_lower())
-	return ""
+	return key
+
+
+## The furniture kept with the house, back in its rooms (a room whose walls
+## have moved since has lost it).
+func _restore_furniture() -> void:
+	for key: String in house.furniture:
+		var f: Dictionary = house.furniture[key]
+		for rm in house.rooms(int(f["s"])):
+			if rm["rect"] and _room_key(rm) == key:
+				var k := _open_room(rm)
+				if k != "":
+					(furnished[k]["state"] as RoomState).load_array(f["pieces"])
+				break
+	_on_furniture_changed()
+	_show_furniture()
+
+
+## The furniture into the house's data, to keep with the job or the street.
+func _store_furniture() -> void:
+	house.furniture = {}
+	for k: String in furnished:
+		var rs: RoomState = furnished[k]["state"]
+		if not rs.pieces.is_empty():
+			house.furniture[k] = {"s": int(furnished[k]["s"]), "pieces": rs.to_array()}
 
 
 func _room_key(rm: Dictionary) -> String:
-	var b: Rect2i = rm["bounds"]
-	return "%d:%d,%d,%d,%d" % [int(rm["s"]), b.position.x, b.position.y, b.size.x, b.size.y]
+	return HouseData.room_key(rm)
 
 
 func _activate(key: String) -> void:
