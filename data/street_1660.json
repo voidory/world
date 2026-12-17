@@ -1,0 +1,41 @@
+{
+  "note": "The houses of the old cores' canals: their types, when they were built, and how their owners bring the fronts up to date as taste moves. Each house is generated from its plot and type (scripts/region/street_houses.gd) and checked by the same rules as build mode. Ranges and rates marked as estimates are the game's, not sourced figures.",
+  "districts": {"zijlmonde": "oude_kade", "spaarnhem": "spaarnhem_markt"},
+  "built": {
+    "points": [[1540, 0.15], [1580, 0.6], [1600, 1.0], [1625, 1.0], [1645, 0.55], [1662, 0.45]],
+    "note": "How many of an old core's houses standing in 1663 had been built (or rebuilt in brick) in each year, relative. The game's estimate, shaped on the rebuilding of Holland's town centres in brick c. 1580-1630 and on stepped gables still lining most streets in the 1660s (Grachtenmuseum Amsterdam, see taste_1660.json sources). Not a count."
+  },
+  "types": {
+    "smal": {
+      "name": "Smal huis", "en": "Narrow house",
+      "width": [0.0, 6.25], "depth": [8.0, 10.0],
+      "storeys": [[3.2, 3.6], [2.6, 2.9]],
+      "front_room": 0.55,
+      "note": "One window beside the door below, two above: the plan of huisje_1620 on a narrow plot."
+    },
+    "huis": {
+      "name": "Koopmanshuis", "en": "Merchant's house",
+      "width": [6.25, 7.6], "depth": [10.0, 13.0],
+      "storeys": [[3.6, 4.2], [2.8, 3.1]],
+      "front_room": 0.5,
+      "note": "The high voorhuis for trade at the front, the binnenhaard behind: the plan of Mol's oude_huis_1600."
+    },
+    "breed": {
+      "name": "Breed huis", "en": "Wide house",
+      "width": [7.6, 99.0], "depth": [11.0, 14.0],
+      "storeys": [[3.6, 4.0], [3.0, 3.3]],
+      "front_room": 0.45,
+      "wealth": 1.3,
+      "note": "A double plot: three bays and more, built by richer owners. Two full storeys here for now; many had three."
+    }
+  },
+  "fronts": {
+    "door_classical_from": 1645,
+    "note": "A front is what was in fashion in its district the year it was built (taste_1660.json curves, less the district's lag). The classical door surround (from c. 1640, building_1660.json) goes with wealthier houses built after 1645: the game's estimate."
+  },
+  "drift": {
+    "old": 0.35,
+    "per_year": {"gable": 0.012, "window": 0.035, "decor": 0.012, "door": 0.02},
+    "note": "Each year an owner whose gable, windows, decoration or door has become old-fashioned in the district (taste below 'old') may bring it up to date: these are the yearly chances at the district's wealth, scaled by the house's own. A new gable was a rebuilding of the whole front, so it is rarest; windows were changed often. All the game's estimates."
+  }
+}

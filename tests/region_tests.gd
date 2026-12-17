@@ -286,6 +286,7 @@ func _ground(L: RegionLayout) -> void:
 	_threaded_chunks(t, L.farms[L.farms.size() / 2]["pos"])
 	t.free()
 	_sites(L, g, at)
+	_street(g)
 
 
 ## The opening view: the fresh spawn stands dry on the Amel's east dike in
@@ -1530,3 +1531,62 @@ func _threaded_chunks(t: TerrainWorld, farm: Vector2) -> void:
 	r.check(stale.serial != t.chunk_serial(dug), "an edit while a chunk is being built marks that build stale")
 	t.unlock_all_rects()
 	veg.free()
+
+
+## The old cores' canal houses as whole houses: every one generated from its
+## plot passes build mode's rules, has its two stairs, and its front follows
+## the district's taste as the years pass (faster where the player's work has
+## moved the district on).
+func _street(g: RegionGround) -> void:
+	print("the old cores' streets")
+	var taste := Taste.load_file()
+	var kit: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/building_1660.json"))
+	var st := StreetHouses.new(taste, kit)
+	st.setup(g.sites)
+	var types := {}
+	for h in st.houses:
+		types[h["type"]] = types.get(h["type"], 0) + 1
+	r.check(st.houses.size() > 200 and types.size() == 3, "the old cores' canals hold %d houses of three types (%s)" % [st.houses.size(), str(types)])
+	var dropped := 0
+	var bad := []
+	var no_stairs := 0
+	var t0 := Time.get_ticks_usec()
+	for h in st.houses:
+		var hd := st.house_data(h)
+		dropped += st.last_dropped
+		if st.last_dropped > 0 and bad.size() < 4:
+			bad.append("%s %s %.2fx%.2f" % [h["id"], h["type"], h["width"], h["depth"]])
+		var stairs := 0
+		for f in hd.fixtures:
+			stairs += 1 if hd.fixture_type(f).get("stair", false) else 0
+		no_stairs += 1 if stairs < 2 else 0
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0 / st.houses.size()
+	r.check(dropped == 0 and no_stairs == 0, "every one is a house build mode accepts, stairs to the attic and all (%d refused, %d short of stairs: %s)" % [dropped, no_stairs, str(bad)])
+	r.check(ms < 20.0, "and a house is made in %.1f ms" % ms)
+	var gables := _gable_count(st)
+	r.check(gables.get("trapgevel", 0) > st.houses.size() / 2 and gables.get("halsgevel", 0) > 0,
+		"in 1663 stepped gables still line most of the canals, a few neck gables among them (%s)" % str(gables))
+	var saved := st.fronts_dict()
+	var n := st.drift(1663, 1683, {})
+	var later := _gable_count(st)
+	r.check(n > 0 and later.get("trapgevel", 0) < gables.get("trapgevel", 0) and later.get("trapgevel", 0) > 0,
+		"twenty years on, owners have brought %d fronts up to date and fewer stepped gables are left (%s)" % [n, str(later)])
+	var back := StreetHouses.new(taste, kit)
+	back.setup(g.sites)
+	back.apply_fronts(st.fronts_dict())
+	var same := true
+	for h in st.houses:
+		same = same and back.get_house(h["id"])["front"] == h["front"]
+	r.check(same and saved.is_empty(), "the fronts are saved by what changed, and come back the same")
+	var led := StreetHouses.new(taste, kit)
+	led.setup(g.sites)
+	var m := led.drift(1663, 1683, {"oude_kade": 2.0, "spaarnhem_markt": 2.0})
+	r.check(m > n, "where the player's work has moved the districts on, more fronts follow (%d against %d)" % [m, n])
+
+
+func _gable_count(st: StreetHouses) -> Dictionary:
+	var out := {}
+	for h in st.houses:
+		var gb: String = h["front"]["gable"]
+		out[gb] = out.get(gb, 0) + 1
+	return out

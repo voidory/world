@@ -12,6 +12,7 @@ const DIR := "res://assets/props/"
 
 var mats: LookMaterials
 var _scenes := {}
+static var _lock := Mutex.new()
 
 
 var _extra := {}
@@ -26,7 +27,15 @@ func has(name: String) -> bool:
 
 
 ## A new instance of a prop, origin on the floor, front facing -Z.
+## Locked: the street's shells are built on worker threads (RegionStreet).
 func instance(name: String) -> Node3D:
+	_lock.lock()
+	var n := _instance_unlocked(name)
+	_lock.unlock()
+	return n
+
+
+func _instance_unlocked(name: String) -> Node3D:
 	if not _scenes.has(name):
 		_scenes[name] = _load(name)
 	var proto: Node3D = _scenes[name]

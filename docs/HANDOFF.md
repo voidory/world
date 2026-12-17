@@ -118,6 +118,13 @@ value openly as a game value.
   works in the house's own frame: anything new in it that reads the mouse
   or places the camera must convert through the house's transform, as
   `RenovationTools.floor_point` and `Placer.room_ray` do.
+- **Street shells are built on worker threads** (`RegionStreet`,
+  `HouseView.shell`). In shell mode `HouseView` only fills arrays per
+  material (`_bake_arrays`, `MeshKit.extrude_arrays`): no `Mesh`, no
+  `Node`, no reading back from the rendering server, all of which either
+  break or stall a worker. Model parts (`SHELL_PARTS`) are read once on the
+  main thread in `warm_shell`. `LookMaterials` and `PropLibrary` lock their
+  caches. Anything new drawn in a shell must keep to this; `_node` asserts.
 - **Barges, carts and their stops.** Moored ships and the palisade keep
   out of the barge's lane (`RegionLayout.BARGE_OFF`). Tests check that no
   stop is inside a building and that nothing blocks a route.
@@ -146,9 +153,15 @@ value openly as a game value.
      furniture kept in `HouseData.furniture`, the brick on the kit's
      palette. Still open: one shared shader for kit and house materials;
      stairs you can climb on foot (needs step handling in `Player`).
-   - **The street over the years**: house types and variants for the Oude
-     Kade, fronts put together from shared parts that follow the taste
-     curves as the years pass (`data/taste_1660.json`).
+   - **The street over the years**: done (lookdev README, "The old
+     canals over the years"): every quay house in the old core without an
+     address is a generated house (`StreetHouses`, `data/street_1660.json`)
+     drawn as a shell in 64 m blocks on worker threads (`RegionStreet`).
+     Fronts follow the taste curves and drift when the years pass after a
+     job; your finished work nudges the district. Still open: a
+     commission at any of these houses (the data is a full `HouseData`
+     already, so it is RegionHouses' path); sources for the type sizes and
+     drift rates, which are game estimates.
 
 Each item says where to work and what test proves it.
 

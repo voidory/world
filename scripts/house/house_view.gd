@@ -26,6 +26,12 @@ var low_walls: Array = []
 ## The little street round the house (off where the house stands in the
 ## region, which has its own).
 var street := true
+## A street shell: only what shows from outside (outer walls, openings,
+## gable, roof), written into a batch shared by a block of houses (sink:
+## key -> SurfaceTool, see build_into) through xform, with no nodes of its
+## own. For the houses along a street seen from it.
+var shell := false
+var xform := Transform3D.IDENTITY
 
 ## Per fixture model: the height it is built to, and what carries on above
 ## it to the ceiling [inset from each side, depth from the back, material].
@@ -60,6 +66,41 @@ func _init(h: HouseData, materials: LookMaterials) -> void:
 ## Where the current storey's walls are cut, above its floor.
 func cut_height(s: int) -> float:
 	return clampf(house.height_of(s) * 0.6, 1.8, 2.4)
+
+
+## Builds the shell into a shared batch: material name or Material ->
+## SurfaceTool. commit_batch() turns one into meshes.
+func build_into(sink: Dictionary, at: Transform3D) -> void:
+	shell = true
+	exterior = true
+	street = false
+	xform = at
+	_batch = sink
+	doors.clear()
+	_top = house.attic()
+	for s in range(0, _top + 1):
+		_storey(s)
+	_roof()
+
+
+## A shared batch as plain arrays (for a worker thread to hand back):
+## [[key, arrays], ...].
+static func batch_arrays(sink: Dictionary) -> Array:
+	var out := []
+	for key in sink:
+		out.append([key, (sink[key] as SurfaceTool).commit_to_arrays()])
+	return out
+
+
+## A shared batch as mesh instances under parent, one per material.
+static func commit_batch(sink: Dictionary, materials: LookMaterials, parent: Node3D) -> void:
+	for key in sink:
+		var st: SurfaceTool = sink[key]
+		var m := MeshInstance3D.new()
+		m.mesh = st.commit()
+		var mat = key[0] if key is Array else key
+		m.material_override = mat if mat is Material else materials.get_mat(mat)
+		parent.add_child(m)
 
 
 func build() -> void:
@@ -105,17 +146,24 @@ func _box(a: Vector3, b: Vector3, mat: String, clip := INF, cap := "__cap") -> v
 
 
 func _faces(lo: Vector3, hi: Vector3, mat: String) -> void:
-	if not _batch.has(mat):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_batch[mat] = st
-	var st: SurfaceTool = _batch[mat]
+	var st := _tool(_shell_mat(mat) if shell else mat)
 	var c := [Vector3(lo.x, lo.y, lo.z), Vector3(hi.x, lo.y, lo.z), Vector3(hi.x, lo.y, hi.z), Vector3(lo.x, lo.y, hi.z),
 		Vector3(lo.x, hi.y, lo.z), Vector3(hi.x, hi.y, lo.z), Vector3(hi.x, hi.y, hi.z), Vector3(lo.x, hi.y, hi.z)]
+	if shell:
+		for i in 8:
+			c[i] = xform * (c[i] as Vector3)
 	var quads := [[0, 1, 2, 3, Vector3.DOWN], [4, 5, 6, 7, Vector3.UP], [0, 1, 5, 4, Vector3.BACK * -1],
 		[3, 2, 6, 7, Vector3.BACK], [0, 3, 7, 4, Vector3.LEFT], [1, 2, 6, 5, Vector3.RIGHT]]
 	for q in quads:
 		var n: Vector3 = q[4]
+		if shell:
+			# Seen only from the street, from 30 m and more: no undersides,
+			# nothing facing into the house from its front or back wall,
+			# nothing facing the neighbours from a party wall.
+			if n.y < -0.5 or (n.z > 0.5 and hi.z <= 0.001) or (n.z < -0.5 and lo.z >= house.depth - 0.001) \
+					or (absf(n.x) > 0.5 and (hi.x <= 0.001 or lo.x >= house.width - 0.001) and lo.z >= -0.001 and hi.z <= house.depth + 0.001):
+				continue
+			n = xform.basis * n
 		MeshKit.solid_tri(st, c[q[0]], c[q[1]], c[q[2]], n)
 		MeshKit.solid_tri(st, c[q[0]], c[q[2]], c[q[3]], n)
 
@@ -132,6 +180,7 @@ func _commit() -> void:
 
 
 func _node(mesh: Mesh, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	assert(not shell, "a shell makes no meshes: use _extruded or _bake_arrays")
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	m.position = pos
@@ -139,6 +188,86 @@ func _node(mesh: Mesh, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> Mesh
 	m.material_override = mat
 	add_child(m)
 	return m
+
+
+## The batch's SurfaceTool for a key (a material name, or in a shell the
+## Material itself, so boxes and baked models share one draw).
+func _tool(key) -> SurfaceTool:
+	if not _batch.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_batch[key] = st
+	return _batch[key]
+
+
+var _shell_mats := {}
+
+
+func _shell_mat(name: String) -> Material:
+	if not _shell_mats.has(name):
+		_shell_mats[name] = mats.get_mat(name)
+	return _shell_mats[name]
+
+
+## Triangle arrays (indexed or not) into the shared batch through
+## xform * local. Makes no Mesh, so it runs on a worker thread.
+func _bake_arrays(arrays: Array, local: Transform3D, mat: Material) -> void:
+	var st := _tool(mat)
+	var t := xform * local
+	var nb := t.basis.inverse().transposed()
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var n = arrays[Mesh.ARRAY_NORMAL]
+	var uv = arrays[Mesh.ARRAY_TEX_UV]
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	var count: int = idx.size() if idx != null else v.size()
+	for k in count:
+		var i: int = idx[k] if idx != null else k
+		st.set_normal((nb * (n[i] as Vector3)).normalized() if n != null else Vector3.UP)
+		st.set_uv(uv[i] if uv != null else Vector2.ZERO)
+		st.add_vertex(t * v[i])
+
+
+## The model parts a shell may use, as arrays: name -> [[local transform,
+## arrays, material], ...]. Made on the main thread (warm_shell), read by
+## workers.
+static var _part_cache := {}
+const SHELL_PARTS := ["klauwstuk", "fronton"]
+
+
+## Readies the model parts for shells built on worker threads.
+static func warm_shell(materials: LookMaterials) -> void:
+	if props == null or props.mats != materials:
+		props = PropLibrary.new(materials)
+	# The materials a shell uses, made here (making a shader is no work for
+	# a worker thread).
+	for m in ["brick", "brick_buff", "stone", "plaster", "oak", "green_paint", "slate"]:
+		materials.get_mat(m)
+	materials.shell_glass(true)
+	materials.shell_glass(false)
+	for name in SHELL_PARTS:
+		if _part_cache.has(name) or not props.has(name):
+			continue
+		var node := props.instance(name)
+		var parts := []
+		for mi in node.find_children("*", "MeshInstance3D", true, false):
+			var t := Transform3D.IDENTITY
+			var nd: Node = mi
+			while nd != null and nd != node:
+				t = (nd as Node3D).transform * t
+				nd = nd.get_parent()
+			var m := (mi as MeshInstance3D).mesh
+			for si in m.get_surface_count():
+				var mat := (mi as MeshInstance3D).get_active_material(si)
+				if mat != null:
+					parts.append([t, m.surface_get_arrays(si), mat])
+		node.free()
+		_part_cache[name] = parts
+
+
+## A model part into the batch at its place (scale and all).
+func _bake_part(name: String, local: Transform3D) -> void:
+	for p: Array in _part_cache.get(name, []):
+		_bake_arrays(p[1], local * (p[0] as Transform3D), p[2])
 
 
 ## A run of wall along an axis. Along-wall extent [a0, a1], across extent
@@ -198,6 +327,15 @@ func _banded(axis: String, a: float, b: float, c0: float, c1: float, y0: float, 
 
 func _storey(s: int) -> void:
 	var base := house.base_y(s)
+	if shell:
+		if s < house.attic():
+			_outer_walls(s)
+		else:
+			_attic_walls(s)
+		for o in house.openings_on(s):
+			if o["wall"] in HouseData.OUTER:
+				_opening(o)
+		return
 	_floor(s)
 	if s < house.attic():
 		_outer_walls(s)
@@ -254,10 +392,12 @@ func _outer_walls(s: int) -> void:
 	var fh := _holes(s, "x", 0.0, "front")
 	var fb := _facade_bands(s, base, top)
 	_run("x", -p, w + p, -HouseData.FRONT_T, -HouseData.FRONT_T + skin, base, top, fh, "brick", _clip(s, "front"), fb)
-	_run("x", -p, w + p, -HouseData.FRONT_T + skin, 0.0, base, top, fh, "plaster", _clip(s, "front"))
+	if not shell:
+		_run("x", -p, w + p, -HouseData.FRONT_T + skin, 0.0, base, top, fh, "plaster", _clip(s, "front"))
 	var bh := _holes(s, "x", d, "back")
 	_run("x", -p, w + p, d + HouseData.BACK_T - skin, d + HouseData.BACK_T, base, top, bh, "brick", _clip(s, "back"))
-	_run("x", -p, w + p, d, d + HouseData.BACK_T - skin, base, top, bh, "plaster", _clip(s, "back"))
+	if not shell:
+		_run("x", -p, w + p, d, d + HouseData.BACK_T - skin, base, top, bh, "plaster", _clip(s, "back"))
 	# Party walls: shared with the neighbours, no openings.
 	_run("z", 0.0, d, -p, 0.0, base, top, [], "plaster", _clip(s, "left"))
 	_run("z", 0.0, d, w, w + p, base, top, [], "plaster", _clip(s, "right"))
@@ -285,17 +425,17 @@ func _attic_walls(s: int) -> void:
 	# The front gable: full width up to the shoulders, then its outline.
 	var fh := _holes(s, "x", 0.0, "front")
 	_run("x", -p, w + p, -HouseData.FRONT_T, -HouseData.FRONT_T + 0.12, base, band_top, fh, "brick", _clip(s, "front"), _facade_bands(s, base, band_top))
-	_run("x", -p, w + p, -HouseData.FRONT_T + 0.12, 0.0, base, band_top, fh, "plaster", _clip(s, "front"))
+	if not shell:
+		_run("x", -p, w + p, -HouseData.FRONT_T + 0.12, 0.0, base, band_top, fh, "plaster", _clip(s, "front"))
 	if _clip(s, "front") > band_top:
 		var poly := gable_outline(house.facade.get("gable", "trapgevel"))
-		var m := MeshKit.extrude(poly, HouseData.FRONT_T)
-		_node(m, Vector3(w * 0.5, band_top, -HouseData.FRONT_T * 0.5), mats.get_mat("brick"))
+		_extruded(poly, HouseData.FRONT_T, Vector3(w * 0.5, band_top, -HouseData.FRONT_T * 0.5), "brick")
 		_gable_trim(band_top)
 	# The back gable follows the roof: slices under the shoulder height,
 	# a triangle above.
 	var bh := _holes(s, "x", d, "back")
 	var t := tan(deg_to_rad(house.roof_pitch))
-	var step := 0.05
+	var step := 0.25 if shell else 0.05
 	var y := base
 	while y < band_top - 0.0001:
 		var yb := minf(y + step, band_top)
@@ -306,7 +446,7 @@ func _attic_walls(s: int) -> void:
 		var inset2 := HouseData.GABLE_BAND / t
 		var half := w * 0.5 + p - inset2
 		var tri := PackedVector2Array([Vector2(-half, 0), Vector2(half, 0), Vector2(0, half * t)])
-		_node(MeshKit.extrude(tri, HouseData.BACK_T), Vector3(w * 0.5, band_top, d + HouseData.BACK_T * 0.5), mats.get_mat("brick"))
+		_extruded(tri, HouseData.BACK_T, Vector3(w * 0.5, band_top, d + HouseData.BACK_T * 0.5), "brick")
 
 
 ## The gable's outline above its shoulders, centred on x = 0 with y = 0 at
@@ -362,6 +502,15 @@ func gable_outline(kind: String) -> PackedVector2Array:
 	return pts
 
 
+## An extruded outline (gable, roof slope) at pos: a node, or in a shell
+## arrays into the batch.
+func _extruded(poly: PackedVector2Array, depth: float, pos: Vector3, mat: String) -> void:
+	if shell:
+		_bake_arrays(MeshKit.extrude_arrays(poly, depth), Transform3D(Basis.IDENTITY, pos), _shell_mat(mat))
+	else:
+		_node(MeshKit.extrude(poly, depth), pos, mats.get_mat(mat))
+
+
 ## Stone copings and the hoist beam at the top of the gable.
 func _gable_trim(band_top: float) -> void:
 	var w := house.width
@@ -397,18 +546,28 @@ func _neck_ornaments(band_top: float, top: float) -> void:
 	var face := -HouseData.FRONT_T
 	if props.has("klauwstuk"):
 		for sgn: float in [-1.0, 1.0]:
+			var ks := Vector3(sgn * (hw - nw) / CLAW_SPAN, (claw - 0.12) / CLAW_H, 1.0)
+			var kp := Vector3(cx + sgn * nw, band_top + 0.12, face)
+			if shell:
+				_bake_part("klauwstuk", Transform3D(Basis.from_scale(ks), kp))
+				continue
 			var k := props.instance("klauwstuk")
-			k.scale = Vector3(sgn * (hw - nw) / CLAW_SPAN, (claw - 0.12) / CLAW_H, 1.0)
-			k.position = Vector3(cx + sgn * nw, band_top + 0.12, face)
+			k.scale = ks
+			k.position = kp
 			add_child(k)
 	for sgn: float in [-1.0, 1.0]:
 		var x := cx + sgn * nw
 		_box(Vector3(minf(x, x - sgn * 0.14), band_top + claw - 0.05, face - 0.04), Vector3(maxf(x, x - sgn * 0.14), top - 0.7, face), "stone")
 	if props.has("fronton"):
-		var f := props.instance("fronton")
-		f.scale = Vector3((nw + 0.14) / (NECK_HW + 0.14), 1.0, 1.0)
-		f.position = Vector3(cx, top - 0.7, face)
-		add_child(f)
+		var fs := Vector3((nw + 0.14) / (NECK_HW + 0.14), 1.0, 1.0)
+		var fp := Vector3(cx, top - 0.7, face)
+		if shell:
+			_bake_part("fronton", Transform3D(Basis.from_scale(fs), fp))
+		else:
+			var f := props.instance("fronton")
+			f.scale = fs
+			f.position = fp
+			add_child(f)
 
 
 func _roof() -> void:
@@ -424,7 +583,7 @@ func _roof() -> void:
 		var poly := PackedVector2Array([
 			Vector2(side * x_out, -over * t + 0.0), Vector2(0.0, w * 0.5 * t), Vector2(0.0, w * 0.5 * t + th / cos(deg_to_rad(house.roof_pitch))),
 			Vector2(side * x_out, -over * t + th / cos(deg_to_rad(house.roof_pitch)))])
-		_node(MeshKit.extrude(poly, len), Vector3(w * 0.5, eaves, len * 0.5 - 0.02), mats.get_mat("slate"), Vector3.ZERO)
+		_extruded(poly, len, Vector3(w * 0.5, eaves, len * 0.5 - 0.02), "slate")
 
 
 func _street() -> void:
@@ -573,7 +732,7 @@ func _opening(o: Dictionary) -> void:
 			_box(Vector3(b0, ya, a0), Vector3(b1, yb, a1), m, clip)
 	if o["type"] == "doorgang":
 		return
-	if o["type"] in DOOR_MODELS and o["wall"] in ["front", "back"] and props.has(o["type"]) and clip > y1 + 0.4:
+	if not shell and o["type"] in DOOR_MODELS and o["wall"] in ["front", "back"] and props.has(o["type"]) and clip > y1 + 0.4:
 		var size: Vector2 = DOOR_MODELS[o["type"]]
 		var dn := props.instance(o["type"])
 		dn.scale = Vector3((r.y - r.x) / size.x, (y1 - y0) / size.y, 1.0)
@@ -647,11 +806,28 @@ func _pane(axis: String, a0: float, a1: float, ya: float, yb: float, c: float, l
 	if ya >= clip:
 		return
 	yb = minf(yb, clip)
-	var q := QuadMesh.new()
-	q.size = Vector2(a1 - a0, yb - ya)
-	var mat := mats.leaded(3, 4, false) if leaded else mats.glass()
+	var mat := mats.shell_glass(leaded) if shell else (mats.leaded(3, 4, false) if leaded else mats.glass())
 	var pos := Vector3((a0 + a1) * 0.5, (ya + yb) * 0.5, c) if axis == "x" else Vector3(c, (ya + yb) * 0.5, (a0 + a1) * 0.5)
 	var rot := Vector3.ZERO if axis == "x" else Vector3(0, PI * 0.5, 0)
+	if shell:
+		# Two triangles facing out of the front (-z), and the same facing in.
+		var hx := (a1 - a0) * 0.5
+		var hy := (yb - ya) * 0.5
+		var v := PackedVector3Array([Vector3(-hx, -hy, 0), Vector3(hx, -hy, 0), Vector3(hx, hy, 0), Vector3(-hx, -hy, 0), Vector3(hx, hy, 0), Vector3(-hx, hy, 0)])
+		var nn := PackedVector3Array()
+		var uv := PackedVector2Array()
+		for p in v:
+			nn.append(Vector3(0, 0, 1))
+			uv.append(Vector2(p.x / (2.0 * hx) + 0.5, 0.5 - p.y / (2.0 * hy)))
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_NORMAL] = nn
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		_bake_arrays(arr, Transform3D(Basis.from_euler(rot), pos), mat)
+		return
+	var q := QuadMesh.new()
+	q.size = Vector2(a1 - a0, yb - ya)
 	_node(q, pos, mat, rot)
 
 

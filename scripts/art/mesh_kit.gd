@@ -302,6 +302,15 @@ static func ribbon(points: PackedVector3Array, sides: PackedVector3Array) -> Arr
 ## A prism: polygon `poly` (in the XY plane, any winding) extruded from
 ## z = -depth/2 to depth/2, flat shaded. Corbels, mouldings, brackets.
 static func extrude(poly: PackedVector2Array, depth: float) -> ArrayMesh:
+	return _extrude(poly, depth).commit()
+
+
+## The same as arrays, making no Mesh (safe on a worker thread).
+static func extrude_arrays(poly: PackedVector2Array, depth: float) -> Array:
+	return _extrude(poly, depth).commit_to_arrays()
+
+
+static func _extrude(poly: PackedVector2Array, depth: float) -> SurfaceTool:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var area := 0.0
@@ -330,7 +339,7 @@ static func extrude(poly: PackedVector2Array, depth: float) -> ArrayMesh:
 		var d := Vector3(q.x, q.y, hz)
 		solid_tri(st, a, b, c, n)
 		solid_tri(st, b, d, c, n)
-	return st.commit()
+	return st
 
 
 ## A box whose top face is smaller than its bottom (a chimney hood): corners

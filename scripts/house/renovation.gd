@@ -199,7 +199,7 @@ func finish() -> void:
 			# The house stands as you left it, on its street.
 			_store_furniture()
 			career.houses[address] = house.to_dict()
-		career.finish_commission(float(j["fee"]), float(j["reputation"]))
+		career.finish_commission(float(j["fee"]), float(j["reputation"]), house)
 		purse = career.purse
 		reputation = career.reputation
 	else:

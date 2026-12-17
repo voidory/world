@@ -270,6 +270,7 @@ func _run() -> void:
 	player.teleport(spot + Vector3.UP)
 	await _garden_job(main)
 	await _house_job(main)
+	_street(main)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	# Go 1.5 km east, into the Wijde: the ground there streams in.
@@ -284,6 +285,32 @@ func _run() -> void:
 	expect(not terrain.is_loaded(Vector2i(floori(p.x / 32.0), floori(p.z / 32.0))), "and the ground left behind is freed")
 	print("region smoke: %s" % ("ok" if ok else "FAILED"))
 	quit(0 if ok else 1)
+
+
+## The old canals: every quay house without an address drawn as a shell,
+## and twenty years on their owners have changed some fronts.
+func _street(main: Node3D) -> void:
+	var st: RegionStreet = main.street
+	st.build_all_now()
+	var n := 0
+	for b in st.get_children():
+		n += b.get_child_count()
+	expect(st.street.houses.size() > 200 and st.block_count() > 20 and n > 0 and st.pending() == 0,
+		"the old canals are lined with %d houses in %d blocks (%d draws)" % [st.street.houses.size(), st.block_count(), n])
+	var career: Career = main.career
+	var before := {}
+	for h: Dictionary in st.street.houses:
+		before[h["id"]] = (h["front"] as Dictionary).duplicate()
+	career.year += 20
+	main._process(0.0)
+	var changed := 0
+	for h: Dictionary in st.street.houses:
+		if before[h["id"]] != h["front"]:
+			changed += 1
+	var queued := st.pending()
+	st.build_all_now()
+	expect(career.street_year == career.year and changed > 0 and queued > 0 and st.pending() == 0,
+		"twenty years on, %d fronts changed and %d blocks were redrawn" % [changed, queued])
 
 
 ## The Amel farmer's yard, start to finish: take it at his door, dig the

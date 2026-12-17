@@ -838,3 +838,43 @@ reached by the stair.
   every style, so the house matches its neighbours. The rest of the toy
   materials read close enough under the region's sun in these renders; a
   single shared shader for kit and house is not done.
+
+### The old canals over the years
+
+`street.jpg`: top, along Mol's canal and back the other way, both quays
+lined with generated canal houses; bottom left, one of them from across
+the street; bottom right, the same from the pavement, looking up.
+
+- **Every quay house in the old core is a house** (`StreetHouses`,
+  `data/street_1660.json`): 284 in Zijlmonde and Spaarnhem, each a valid
+  `HouseData` with a type from its plot width (smal, huis, breed), storey
+  heights, a brick partition between voorhuis and back room, a spiltrap,
+  a hearth, a front door, windows in bays, a hijsdeur in the gable, and
+  a year it was built in. The front (gable, windows, door, decoration) is
+  what taste favoured in its district in that year, plainer where the
+  owner has less money. The type sizes, the building curve and the drift
+  rates are my game estimates, not sourced figures.
+- **Fronts drift as the years pass.** When a job moves the year on, each
+  owner may bring a part of the front up to date (a fixed chance per
+  year and part, seeded per house, so a save reloads the same street).
+  Twenty years on from 1663, 176 of the 284 fronts have changed in some part, and
+  halsgevels have gone from 27 to 71 among the trapgevels. A finished commission nudges
+  its district's taste (`Taste.nudge_after_sale`), so the street drifts
+  further towards what you built.
+- **Drawn cheaply** (`RegionStreet`): the houses are cut into 64 m
+  blocks, and each block is one mesh per material, built on worker
+  threads and drawn to 300 m; past that the kit's stand-in boxes take
+  over. A shell is the house's outside only: walls, windows, doors, the
+  gable and the roof, no inner plaster, no floors, no faces against the
+  neighbours or the ground. The glass is opaque and dark, the room behind
+  it unlit, so nobody sees through an empty house. Collision stays the
+  kit's box.
+- **The numbers** (this container, software rendering, so only relative
+  figures mean anything): about 2,800 triangles a house, 796k for the
+  whole street, 419 draw calls across 50 blocks; the street's worker time
+  about 4.5 s in all, and placing a finished block at most about 7 ms on
+  the main thread.
+- **Not done**: a commission at one of these houses (its data is already
+  a full `HouseData`, so it would take Mol's path through `RegionHouses`);
+  a near version with rooms you can see into; sources for the figures
+  above.

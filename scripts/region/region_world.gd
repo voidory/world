@@ -33,6 +33,9 @@ var work: RegionWork
 ## The houses at an address, drawn from their data; and the build mode open
 ## over the region at one of them, if any.
 var houses: RegionHouses
+## The old cores' canal houses from their data, their fronts moving with
+## the years.
+var street: RegionStreet
 var house_open: Node3D
 var _hidden_props: Array = []
 ## Where you stood when you set to work from inside the house (INF: at the door).
@@ -117,6 +120,11 @@ func _ready() -> void:
 	add_child(houses)
 	houses.setup(ground.sites, props, career, terrain)
 	houses.player = player
+	street = RegionStreet.new()
+	street.name = "Street"
+	add_child(street)
+	street.player = player
+	street.setup(ground.sites, props, career, houses.mats)
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
 	if not saved.is_empty():
@@ -133,6 +141,14 @@ func _ready() -> void:
 		player.camera_pivot.rotation.y = start_yaw(spawn)
 	var cam: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
 	cam.far = 30000.0
+
+
+## When a job moves the year on, the old canals' owners catch up with it.
+func _process(_delta: float) -> void:
+	if street != null and career != null and career.year != career.street_year:
+		var n := street.catch_up(career)
+		if n > 0:
+			message.emit("The years have passed: %d fronts on the old canals brought up to date" % n)
 
 
 func _unhandled_input(event: InputEvent) -> void:

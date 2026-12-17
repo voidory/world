@@ -86,8 +86,11 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		var kind: String = s["kind"]
 		var tall: bool = kind in ["mill", "church", "tower", "gate", "townhall", "waag"]
 		var xf := site_transform(s, tall or kind == "bridge" or kind == "sluice")
-		# A house at an address is drawn from its data (RegionHouses).
-		if not s.has("address"):
+		# A house at an address is drawn from its data (RegionHouses); an old
+		# core's canal house too, near (RegionStreet): only its far stand-in here.
+		if s.get("quay", false) and not s.has("address"):
+			_group(groups, s["pos"], _mesh_kind(s), "street_far", xf)
+		elif not s.has("address"):
 			_group(groups, s["pos"], _mesh_kind(s), kind, xf)
 		counts[kind] = counts.get(kind, 0) + 1
 		if tall:
@@ -120,6 +123,12 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 	_cover_trees(groups)
 	for key: Array in groups:
 		var kind: String = key[2]
+		if kind == "street_far":
+			var sf := _multimesh(key[1], groups[key], true)
+			sf.visibility_range_begin = KIT_RANGE
+			sf.visibility_range_end = RANGE.get("house", 0.0)
+			_landmarks.add_child(sf)
+			continue
 		var mmi := _multimesh(key[1], groups[key])
 		mmi.visibility_range_end = RANGE.get(kind, 0.0)
 		if kind == "canopy":

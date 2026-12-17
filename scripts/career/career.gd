@@ -45,6 +45,10 @@ var gardens := {}
 ## Houses that stand at an address in the region (RegionSites.ADDRESSES), as
 ## they are now once work on them is done: address id -> HouseData dict.
 var houses := {}
+## The old cores' street fronts that have changed since built
+## (StreetHouses.fronts_dict), and the year the street was last brought to.
+var street := {}
+var street_year := 0
 
 
 static func get_or_new() -> Career:
@@ -140,8 +144,13 @@ func client_at(address: String) -> String:
 	return ""
 
 
-func finish_commission(fee: float, rep: float) -> void:
+## house: the house as handed over, for a house commission. Like a sale, it
+## moves the client's district on when it is ahead of it (or holds it back).
+func finish_commission(fee: float, rep: float, house: HouseData = null) -> void:
 	var who: Dictionary = clients.get(job.get("id", ""), {})
+	var d: String = who.get("district", "")
+	if house != null and d != "":
+		nudges[d] = taste.nudge_after_sale(d, house, year, nudge(d))
 	purse += fee
 	reputation += rep
 	done.append(job.get("id", ""))
@@ -226,7 +235,8 @@ static func _lower_first(t: String) -> String:
 
 func to_dict() -> Dictionary:
 	return {"year": year, "purse": purse, "reputation": reputation, "nudges": nudges, "done": done,
-		"history": history, "job": job, "houses": houses}
+		"history": history, "job": job, "houses": houses,
+		"street": street, "street_year": street_year}
 
 
 func apply_dict(d: Dictionary) -> void:
@@ -238,6 +248,8 @@ func apply_dict(d: Dictionary) -> void:
 	history = d.get("history", [])
 	job = d.get("job", {})
 	houses = d.get("houses", {})
+	street = d.get("street", {})
+	street_year = int(d.get("street_year", 0))
 
 
 func save(path := "") -> void:

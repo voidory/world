@@ -10,6 +10,7 @@ extends RefCounted
 
 var style := "pbr"
 var _cache := {}
+static var _lock := Mutex.new()
 ## Material -> name, for exporting the scene to other engines.
 var names := {}
 
@@ -977,7 +978,15 @@ const DOUBLE_SIDED := ["lemon", "carpet", "serge_green", "serge_red", "linen", "
 const WEAR := {"wood": 0.8, "oak": 1.0, "walnut": 0.8, "ebony": 1.0, "green_paint": 1.0, "leather": 0.8, "ochre_paint": 1.0}
 
 
+## Locked: the street's shells are built on worker threads (RegionStreet).
 func get_mat(name: String) -> Material:
+	_lock.lock()
+	var m := _get_mat_unlocked(name)
+	_lock.unlock()
+	return m
+
+
+func _get_mat_unlocked(name: String) -> Material:
 	if _cache.has(name):
 		return _cache[name]
 	var m: Material
@@ -1005,7 +1014,15 @@ func get_mat(name: String) -> Material:
 	return m
 
 
+## Locked: the street's shells are built on worker threads (RegionStreet).
 func glass() -> Material:
+	_lock.lock()
+	var m := _glass_unlocked()
+	_lock.unlock()
+	return m
+
+
+func _glass_unlocked() -> Material:
 	if _cache.has("glass"):
 		return _cache["glass"]
 	var sh := Shader.new()
@@ -1026,6 +1043,39 @@ func glass() -> Material:
 	_cache["glass"] = sm
 	names[sm] = "glass"
 	return sm
+
+
+## Glass for street shells, which have no rooms behind it: opaque, the dark
+## of an unlit room with the sky's sheen, so nobody sees through an empty
+## house. Leaded panes keep their cames.
+func shell_glass(leaded: bool) -> Material:
+	_lock.lock()
+	var key := "shell_glass_%s" % leaded
+	if not _cache.has(key):
+		var sh := Shader.new()
+		var cames := "float l = 1.0;"
+		if leaded:
+			cames = """vec2 p = UV * vec2(3.0, 4.0);
+	vec2 f = fract(p);
+	float l = step(0.05, f.x) * step(f.x, 0.95) * step(0.05, f.y) * step(f.y, 0.95);"""
+		sh.code = "shader_type spatial;\nrender_mode cull_disabled;\n" + COMMON + """
+void fragment() {
+	%s
+	float up = 1.0 - UV.y;
+	vec3 pane = mix(vec3(0.018, 0.02, 0.022), vec3(0.05, 0.06, 0.07), up);
+	ALBEDO = mix(vec3(0.06), pane, l);
+	ROUGHNESS = mix(0.6, 0.08, l);
+	METALLIC = 0.0;
+	SPECULAR = mix(0.5, 0.8, l);
+}
+""" % cames
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		_cache[key] = sm
+		names[sm] = key
+	var m: Material = _cache[key]
+	_lock.unlock()
+	return m
 
 
 ## Green forest glass for a roemer: transparent, glossy, a little thicker
@@ -1054,7 +1104,15 @@ void fragment() {
 
 ## Leaded glazing for a cross window: rectangular quarries in lead cames,
 ## slightly uneven crown glass, and optionally a painted heraldic roundel.
+## Locked: the street's shells are built on worker threads (RegionStreet).
 func leaded(cols: float, rows: float, roundel: bool) -> Material:
+	_lock.lock()
+	var m := _leaded_unlocked(cols, rows, roundel)
+	_lock.unlock()
+	return m
+
+
+func _leaded_unlocked(cols: float, rows: float, roundel: bool) -> Material:
 	var key := "leaded_%d_%d_%s" % [cols, rows, roundel]
 	if _cache.has(key):
 		return _cache[key]
@@ -1112,7 +1170,15 @@ func water() -> Material:
 
 ## Architectural "poche": the flat dark fill where the build-mode view cuts
 ## through walls.
+## Locked: the street's shells are built on worker threads (RegionStreet).
 func section_cap() -> Material:
+	_lock.lock()
+	var m := _section_cap_unlocked()
+	_lock.unlock()
+	return m
+
+
+func _section_cap_unlocked() -> Material:
 	var s := StandardMaterial3D.new()
 	s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	s.albedo_color = Color(0.08, 0.06, 0.05)
