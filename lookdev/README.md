@@ -878,3 +878,47 @@ the street; bottom right, the same from the pavement, looking up.
   a full `HouseData`, so it would take Mol's path through `RegionHouses`);
   a near version with rooms you can see into; sources for the figures
   above.
+
+### Where the frame went (F3)
+
+There is no picture for this one: it is about cost. Press **F3** in the
+region for the overlay, **Shift+F3** to copy its report (also written to
+`user://perf_report.txt`), and **F4** while it is open to step the graphics
+quality (high, medium, low; kept in `user://settings.cfg`).
+
+The overlay shows frame time and GPU time, the renderer's draw calls and
+triangles, each system's main-thread milliseconds (`Perf.note`), worker
+time, what is still streaming in, set-up times, and the last hitches with
+the GPU time of the frame and any script that took a quarter of it.
+
+Measured here on a scripted walk from the spawn to Mol's canal (software
+rendering in this container, so the counts and script times mean
+something, the frame times do not):
+
+| | before | after |
+|---|---|---|
+| HUD script, every frame | ~9–12 ms | ~0.1–0.5 ms |
+| triangles at Mol's canal | 9.8M | 3.5M |
+| of those, shadow passes | 7.2M | 2.0M |
+| draw calls there | 346 | 424 |
+| terrain planning, standing still | ~1.4 ms a frame | 0 |
+| UI tone probe | whole scene again every 0.4 s, read back synchronously | only after the view moves, at most 1/s, no SSAO/SSIL/SSR, read back asynchronously |
+
+- **The HUD**: asking for the door prompt rebuilt Mol's whole house from
+  its saved data every frame (`RegionHouses.door`). The door point is now
+  cached and cleared when the house is redrawn.
+- **Kit models near**: they were one multimesh per 512 m block, so in
+  town every kit building in the block was drawn, behind you too, and again
+  into each of the sun's four shadow cascades. They are now in 128 m cells
+  under the block's stand-ins (`visibility_parent`, Godot's HLOD), so the
+  view and each cascade cull cell by cell; the swap to stand-ins happens
+  where it did. Buildings cast their shadows from their stand-ins (tens to
+  a few hundred triangles against thousands); trees keep their own shadows for the
+  dappled shade. Side by side the canal views match.
+- **Quality**: high is the look as it was. Medium turns off SSIL and SSR
+  and uses two shadow cascades to 100 m. Low also turns off SSAO and MSAA
+  (FXAA instead), shadows to 60 m, and renders 3D at 77 % with FSR.
+- **Not done**: the far terrain (about 550k triangles in two draws) and
+  the 18 s region load in this container (layout 6 s, ground, far view and
+  props about 2–3 s each) are untouched; the overlay's set-up line shows
+  them on your machine.

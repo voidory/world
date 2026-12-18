@@ -161,13 +161,28 @@ func _start_job(coord: Vector2i) -> void:
 	_jobs[coord] = [id, snap]
 
 
+var _settled := false
+var _planned_at := Vector3.INF
+
+
+## Chunks being built on workers, and chunks standing (for the F3 overlay).
+func jobs_pending() -> int:
+	return _jobs.size()
+
+
+func chunks_loaded() -> int:
+	return _chunks.size()
+
+
 ## On a worker: everything but the scene tree.
 static func _run_job(snap: TerrainSnapshot, builders: Array) -> void:
+	var t0 := Time.get_ticks_usec()
 	snap.make_bases()
 	var out := {"chunk": TerrainChunk.compute(snap, snap.coord)}
 	for i in builders.size():
 		out[i] = builders[i].compute_chunk(snap, snap.coord)
 	snap.result = out
+	Perf.note_worker("terrain chunk", (Time.get_ticks_usec() - t0) / 1000.0)
 
 
 ## Puts finished jobs in the scene, up to budget of them; drops those that
@@ -218,6 +233,7 @@ func _ensure_generated() -> void:
 func generate() -> void:
 	_finish_jobs()
 	_generation += 1
+	_settled = false
 	_generated = true
 	if _auto_source:
 		source = null  # remade from the current settings
@@ -676,6 +692,7 @@ func _build_chunks() -> void:
 	for c in _chunks.values():
 		c.queue_free()
 	_chunks.clear()
+	_settled = false
 	for coord in all_chunks():
 		_load_chunk(coord)
 
@@ -696,6 +713,7 @@ func _unload_chunk(coord: Vector2i) -> void:
 	if chunk == null:
 		return
 	_chunks.erase(coord)
+	_settled = false
 	chunk.queue_free()
 	chunk_unloaded.emit(coord)
 
@@ -740,10 +758,21 @@ func load_around(pos: Vector3, radius := -1.0) -> void:
 				_load_chunk(coord)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("terrain", t)
+
+
+func _tick(_delta: float) -> void:
 	if stream_target == null or not build_visuals or not _generated:
 		return
 	var pos := stream_target.global_position
+	# Nothing to do until the target has moved a few metres, unless chunks
+	# are still being built or were missing last time.
+	if _settled and _jobs.is_empty() and pos.distance_to(_planned_at) < 4.0:
+		return
+	_planned_at = pos
 	if _bases.size() > max_cached_bases:
 		_evict_bases(pos)
 	# Free chunks well outside the view (a chunk of slack avoids churn at the edge).
@@ -760,6 +789,7 @@ func _process(_delta: float) -> void:
 			if not _chunks.has(coord) and chunk_distance(coord, pos) <= view_distance:
 				missing.append(coord)
 	missing.sort_custom(func(a, b): return chunk_distance(a, pos) < chunk_distance(b, pos))
+	_settled = missing.is_empty()
 	# The ground under the target is built at once whatever the budget, so a
 	# teleport (save load, fall reset) never leaves the player over a hole.
 	if threaded:

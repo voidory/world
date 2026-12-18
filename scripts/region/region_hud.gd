@@ -89,6 +89,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("hud", t)
+
+
+func _tick(delta: float) -> void:
 	super._process(delta)
 	if world == null or player == null or not world.has_method("where"):
 		return

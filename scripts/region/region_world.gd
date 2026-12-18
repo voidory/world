@@ -36,6 +36,7 @@ var houses: RegionHouses
 ## The old cores' canal houses from their data, their fronts moving with
 ## the years.
 var street: RegionStreet
+var perf: PerfOverlay
 var house_open: Node3D
 var _hidden_props: Array = []
 ## Where you stood when you set to work from inside the house (INF: at the door).
@@ -124,7 +125,9 @@ func _ready() -> void:
 	street.name = "Street"
 	add_child(street)
 	street.player = player
+	t = Time.get_ticks_msec()
 	street.setup(ground.sites, props, career, houses.mats)
+	timings["street"] = Time.get_ticks_msec() - t
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
 	if not saved.is_empty():
@@ -141,10 +144,41 @@ func _ready() -> void:
 		player.camera_pivot.rotation.y = start_yaw(spawn)
 	var cam: Camera3D = player.get_node("CameraPivot/SpringArm3D/Camera3D")
 	cam.far = 30000.0
+	set_quality(PerfOverlay.quality())
+	perf = PerfOverlay.new()
+	perf.name = "Perf"
+	perf.on_quality = func(q: String):
+		set_quality(q)
+		message.emit("Graphics quality: %s" % q)
+	perf.extra = _perf_lines
+	add_child(perf)
+
+
+## The look's screen effects, then cut back for the quality (F4 in F3).
+func set_quality(q: String) -> void:
+	var env := ($WorldEnvironment as WorldEnvironment).environment
+	var lk := OS.get_environment("LOOK")
+	RegionLook.apply(env, $Sun, lk if lk != "" else look)
+	PerfOverlay.apply_quality(q, env, $Sun, get_viewport())
+
+
+## What is still streaming in, and what the region took to set up.
+func _perf_lines() -> String:
+	var tm := PackedStringArray()
+	for k: String in timings:
+		tm.append("%s %d" % [k, timings[k]])
+	return "streaming: terrain %d building, %d up  ·  street %d blocks waiting\nset-up ms: %s" % [
+		terrain.jobs_pending(), terrain.chunks_loaded(), street.pending(), ", ".join(tm)]
 
 
 ## When a job moves the year on, the old canals' owners catch up with it.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("world", t)
+
+
+func _tick(_delta: float) -> void:
 	if street != null and career != null and career.year != career.street_year:
 		var n := street.catch_up(career)
 		if n > 0:

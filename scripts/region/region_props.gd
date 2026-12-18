@@ -21,6 +21,8 @@ const KIT_RANGE := 300.0
 ## The bridges' deck rises this much at mid-span (tools/region_kit/water.py).
 const BRIDGE_HUMP := 1.4
 ## Trees are many: their kit models are drawn nearer, the stand-ins beyond.
+## Kit models that keep their own shadows (see _kit_group).
+const TREE_KITS := ["tree", "avenue_tree", "fruit_tree", "fir", "willow"]
 const KIT_RANGE_OF := {"tree": 200.0, "fir": 200.0, "willow": 200.0}
 
 ## How far each kind is drawn (0: always).
@@ -129,20 +131,56 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 			sf.visibility_range_end = RANGE.get("house", 0.0)
 			_landmarks.add_child(sf)
 			continue
+		# A building from the Blender kit is drawn near; past KIT_RANGE its
+		# simple stand-in takes over.
+		if RegionModels.has_kit(key[1]):
+			_kit_group(key, groups[key])
+			continue
 		var mmi := _multimesh(key[1], groups[key])
 		mmi.visibility_range_end = RANGE.get(kind, 0.0)
 		if kind == "canopy":
 			_canopy[key[0]] = mmi
 		_landmarks.add_child(mmi)
-		# A building from the Blender kit is drawn near; past KIT_RANGE its
-		# simple stand-in takes over.
-		if RegionModels.has_kit(key[1]):
-			var kr: float = KIT_RANGE_OF.get(key[1], KIT_RANGE)
-			var far := _multimesh(key[1], groups[key], true)
-			far.visibility_range_begin = kr
-			far.visibility_range_end = RANGE.get(kind, 0.0)
-			mmi.visibility_range_end = kr
-			_landmarks.add_child(far)
+
+
+## A block's kit models of one kind. The block's stand-ins are drawn past
+## the kit range (from the block's middle, as one); nearer, they give way
+## to the kit models in 128 m cells (HLOD through visibility_parent), so the
+## view and each shadow cascade cull cell by cell instead of drawing the
+## whole 512 m block. Buildings cast their shadows from the stand-in (about
+## a twentieth of the triangles; the shapes match closely); trees keep
+## their own, for the dappled shade.
+func _kit_group(key: Array, xfs: Array) -> void:
+	var kind: String = key[2]
+	var b: Vector2i = key[0]
+	var far := _multimesh(key[1], xfs, true)
+	far.name = "%s_%s_far_%d_%d" % [key[1], kind, b.x, b.y]
+	far.visibility_range_begin = KIT_RANGE_OF.get(key[1], KIT_RANGE)
+	far.visibility_range_end = RANGE.get(kind, 0.0)
+	_landmarks.add_child(far)
+	var parent := NodePath("../" + far.name)
+	var tree: bool = key[1] in TREE_KITS
+	var cells := {}
+	for xf: Transform3D in xfs:
+		var c := cell_of(Vector2(xf.origin.x, xf.origin.z))
+		if not cells.has(c):
+			cells[c] = []
+		cells[c].append(xf)
+	for c: Vector2i in cells:
+		var near := _multimesh(key[1], cells[c])
+		near.name = "%s_%s_%d_%d" % [key[1], kind, c.x, c.y]
+		near.set_meta("kit", key[1])
+		near.visibility_parent = parent
+		_landmarks.add_child(near)
+		if tree:
+			continue
+		near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shade := _multimesh(key[1], cells[c], true)
+		shade.name = near.name + "_shadow"
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		shade.visibility_parent = parent
+		_landmarks.add_child(shade)
+		near.set_meta("shadow", shade)
 
 
 ## Adds a transform to its block's (or, for canopy, its cell's) group.
@@ -466,7 +504,13 @@ func _box(body: StaticBody3D, size: Vector3, xf: Transform3D) -> void:
 	body.add_child(cs)
 
 
-func _process(dt: float) -> void:
+func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("props", t)
+
+
+func _tick(dt: float) -> void:
 	for s in _sails:
 		s.rotate_object_local(Vector3.BACK, -dt * 0.9)
 	_work_locks(dt)

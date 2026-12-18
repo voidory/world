@@ -111,7 +111,13 @@ func _finish_jobs() -> void:
 		_jobs.erase(b)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("street", t)
+
+
+func _tick(_delta: float) -> void:
 	if not threaded:
 		if not _queue.is_empty():
 			build_all_now()
@@ -165,6 +171,7 @@ func _run_job(job: Dictionary) -> void:
 	job["out"] = res
 	built_ms += (Time.get_ticks_usec() - t0) / 1000.0
 	_mutex.unlock()
+	Perf.note_worker("street block", (Time.get_ticks_usec() - t0) / 1000.0)
 
 
 ## The block's houses' shells, as arrays per material. Pure: runs on a worker.

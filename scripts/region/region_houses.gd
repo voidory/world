@@ -83,9 +83,19 @@ func frame(id: String) -> Transform3D:
 	return fr
 
 
-## Where the front door is: on the street, before it.
+## Where the front door is: on the street, before it. Cached: building the
+## house from its data is far too slow to do each frame (the HUD asks).
 func door(id: String) -> Vector3:
-	var house := career.house_at(id) if career != null else null
+	if not _doors.has(id):
+		_doors[id] = _door(id)
+	return _doors[id]
+
+
+var _doors := {}
+
+
+func _door(id: String) -> Vector3:
+	var house: HouseData = _views[id]["house"].house if _views.has(id) else (career.house_at(id) if career != null else null)
 	var x := house.width * 0.5 if house != null else 3.0
 	if house != null:
 		for o: Dictionary in house.openings:
@@ -108,6 +118,7 @@ func door_near(p: Vector3) -> String:
 
 ## Draws the house at an address as it stands now (after a job, as left).
 func rebuild(id: String) -> void:
+	_doors.erase(id)
 	if _views.has(id):
 		for n: Node in _views[id].values():
 			n.queue_free()
@@ -334,6 +345,12 @@ func stair_near(p: Vector3) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("houses", t)
+
+
+func _tick(delta: float) -> void:
 	if player == null or not player.is_inside_tree():
 		return
 	var p := player.global_position

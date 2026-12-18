@@ -369,7 +369,13 @@ func _lock_y(r: Dictionary) -> float:
 	return L["lk"]["now"]["level"]
 
 
-func _process(dt: float) -> void:
+func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("travel", t)
+
+
+func _tick(dt: float) -> void:
 	for r in routes:
 		if int(r["dir"]) == 0:
 			continue

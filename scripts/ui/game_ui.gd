@@ -383,7 +383,9 @@ func luma_behind(rect: Rect2) -> float:
 
 
 func _process(dt: float) -> void:
+	var t0 := Perf.begin()
 	_sample_scene(dt)
+	Perf.note("ui probe", t0)
 	_cards = _cards.filter(func(c): return is_instance_valid(c))
 	# Cards stacked in one column share a tone, so neighbours never disagree.
 	var groups := {}
@@ -500,7 +502,10 @@ func _fit() -> void:
 			sc.size = sz
 
 
-## Render the scene small, without the interface, a few times a second.
+## Render the scene small, without the interface, when the view has moved
+## (at most once a second). It is a second render of the whole scene, so it
+## runs with no screen-space effects and is read back without waiting on
+## the GPU.
 func _sample_scene(dt: float) -> void:
 	# Nothing is drawn in a headless run (tests, CI): keep the light panels.
 	if DisplayServer.get_name() == "headless":
@@ -514,30 +519,80 @@ func _sample_scene(dt: float) -> void:
 		_probe.world_3d = get_viewport().find_world_3d()
 		_probe.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_probe.positional_shadow_atlas_size = 0
+		_probe.msaa_3d = Viewport.MSAA_DISABLED
 		_probe_cam = Camera3D.new()
 		_probe.add_child(_probe_cam)
 		add_child(_probe)
 	if _probe_wait > 0:
 		_probe_wait -= 1
 		if _probe_wait == 0:
-			var img := _probe.get_texture().get_image() if _probe.get_texture() else null
-			if img != null and not img.is_empty():
-				_probe_img = img
+			_read_probe()
 		return
 	_probe_at -= dt
 	if _probe_at > 0.0:
 		return
-	_probe_at = 0.4
+	# Only when the view has moved: standing still costs nothing.
+	var tf := cam.global_transform
+	if _probe_img != null and tf.origin.distance_to(_probe_from.origin) < 2.0 and tf.basis.z.dot(_probe_from.basis.z) > 0.99:
+		return
+	_probe_from = tf
+	_probe_at = 1.0
 	# Same shape as the screen, so a card's rectangle maps onto the picture.
 	var vs := get_viewport().get_visible_rect().size
 	_probe.size = Vector2i(96, maxi(roundi(96.0 * vs.y / vs.x), 1))
-	_probe_cam.global_transform = cam.global_transform
+	_probe_cam.global_transform = tf
 	_probe_cam.fov = cam.fov
 	_probe_cam.near = cam.near
 	_probe_cam.far = cam.far
-	_probe_cam.environment = cam.environment
+	_probe_cam.environment = _light_env(cam.environment if cam.environment != null else get_viewport().find_world_3d().environment)
 	_probe_cam.attributes = null
 	_probe_cam.current = true
 	_probe.render_target_update_mode = SubViewport.UPDATE_ONCE
-	# Read it back two frames later, once it has been drawn.
+	# Read it back once it has been drawn.
 	_probe_wait = 2
+
+
+var _probe_from := Transform3D()
+var _probe_env: Environment
+var _probe_env_of: Environment
+
+
+## The scene's environment without the costly screen-space passes (they
+## barely change how light or dark the picture is).
+func _light_env(env: Environment) -> Environment:
+	if env == null:
+		return null
+	if _probe_env == null or _probe_env_of != env:
+		_probe_env_of = env
+		_probe_env = env.duplicate()
+	_probe_env.ssao_enabled = false
+	_probe_env.ssil_enabled = false
+	_probe_env.ssr_enabled = false
+	_probe_env.sdfgi_enabled = false
+	_probe_env.glow_enabled = false
+	_probe_env.volumetric_fog_enabled = false
+	return _probe_env
+
+
+## Asks the GPU for the picture; it arrives a frame or two later.
+func _read_probe() -> void:
+	var tex := _probe.get_texture()
+	if tex == null:
+		return
+	var rd := RenderingServer.get_rendering_device()
+	var rid := RenderingServer.texture_get_rd_texture(tex.get_rid()) if rd != null else RID()
+	if rd == null or not rid.is_valid() or _probe_sync:
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			_probe_img = img
+		return
+	var size := _probe.size
+	rd.texture_get_data_async(rid, 0, func(data: PackedByteArray) -> void:
+		if data.size() == size.x * size.y * 4:
+			_probe_img = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, data)
+		else:
+			# Not the 8-bit picture expected: read it the slow way from now on.
+			_probe_sync = true)
+
+
+var _probe_sync := false

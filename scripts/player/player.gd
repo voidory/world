@@ -39,6 +39,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var t := Perf.begin()
+	_move(delta)
+	Perf.note("player", t)
+
+
+func _move(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	elif Input.is_action_just_pressed("jump"):

@@ -56,6 +56,34 @@ func _run() -> void:
 			ranged += 1
 	expect(props.counts.get("lone_tree", 0) > 5000 and props.counts.get("canopy", 0) > 1000 and ranged > 100,
 		"trees and woods out to the horizon (%d lone trees, %d canopy masses; %d batches drawn to a range)" % [props.counts.get("lone_tree", 0), props.counts.get("canopy", 0), ranged])
+	# Kept cheap: kit buildings near are split into cells under their
+	# block's stand-ins and cast shadows from the stand-ins; trees cast
+	# their own. The HUD's door prompt costs next to nothing.
+	var cells_ok := 0
+	var cells_bad := 0
+	for m in props.find_children("*", "MultiMeshInstance3D", true, false):
+		var mm := m as MultiMeshInstance3D
+		if not mm.has_meta("kit"):
+			continue
+		var kit: String = mm.get_meta("kit")
+		var proxy: Node = mm.get_meta("shadow", null)
+		if kit in RegionProps.TREE_KITS:
+			cells_ok += 1 if proxy == null and mm.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0
+		elif proxy != null and mm.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and (proxy as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			cells_ok += 1
+		else:
+			cells_bad += 1
+	var tp := Time.get_ticks_usec()
+	for i in 20:
+		main.door_prompt(player.global_position)
+	var prompt_ms := (Time.get_ticks_usec() - tp) / 20000.0
+	expect(cells_ok > 50 and cells_bad == 0 and prompt_ms < 1.0,
+		"kit models near are drawn in %d cells under their stand-ins, buildings shadowed by the stand-ins (%d wrong); the door prompt takes %.3f ms" % [cells_ok, cells_bad, prompt_ms])
+	var perf: PerfOverlay = main.perf
+	perf.toggle()
+	var report := perf._compose(1)
+	perf.toggle()
+	expect(report.contains("FPS") and report.contains("streaming:"), "F3 shows where the frame goes")
 	# Near the player, woods are trees, not their far masses, even where
 	# a wood's cell has no buildings in it.
 	var wood_at := Vector3.ZERO

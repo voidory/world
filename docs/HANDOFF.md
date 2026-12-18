@@ -125,6 +125,15 @@ value openly as a game value.
   break or stall a worker. Model parts (`SHELL_PARTS`) are read once on the
   main thread in `warm_shell`. `LookMaterials` and `PropLibrary` lock their
   caches. Anything new drawn in a shell must keep to this; `_node` asserts.
+- **Measure before guessing** (F3 in the region, `PerfOverlay`). A new
+  system with per-frame work wraps its `_process` in `Perf.begin()` /
+  `Perf.note("name", t)` so it shows there; worker jobs report with
+  `Perf.note_worker`. Nothing the HUD or a `_process` calls each frame may
+  build a house, load a file or walk every site: cache it.
+- **Kit models near are per 128 m cell** under their block's stand-ins
+  (`RegionProps._kit_group`, HLOD through `visibility_parent`); buildings
+  cast shadows from the stand-in, trees (`TREE_KITS`) from themselves. A
+  new kit kind that should keep its own shadow goes in `TREE_KITS`.
 - **Barges, carts and their stops.** Moored ships and the palisade keep
   out of the barge's lane (`RegionLayout.BARGE_OFF`). Tests check that no
   stop is inside a building and that nothing blocks a route.
@@ -143,6 +152,12 @@ value openly as a game value.
   visible.
 
 ## Next, in order
+
+- **Performance** (the user's call: it felt laggy everywhere on a mid
+  GPU). First pass done (lookdev README, "Where the frame went"): ask the
+  user for an F3 report (Shift+F3) from where it still lags before
+  cutting more. Untouched so far: the far terrain mesh, the region's load
+  time, avenue trees' shadows.
 
 0. **Building design in the world** (the user's direction; the merchant
    Mol's house on the Oude Kade is the proof of concept, done: see lookdev

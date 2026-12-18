@@ -76,7 +76,13 @@ func build(ground: RegionGround) -> void:
 		_materials.append(mat)
 
 
-func _process(_dt: float) -> void:
+func _process(delta: float) -> void:
+	var t := Perf.begin()
+	_tick(delta)
+	Perf.note("far", t)
+
+
+func _tick(_dt: float) -> void:
 	if focus:
 		for m in _materials:
 			m.set_shader_parameter("focus", focus.global_position)
