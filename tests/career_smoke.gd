@@ -94,7 +94,8 @@ func _run() -> void:
 
 	board = _board(c)
 	await process_frame
-	expect(c.commissions().filter(func(x): return not x.get("region", false)).size() == 1, "one town commission left on the board, the region's work besides")
+	expect(c.commissions().filter(func(x): return not x.get("region", false) and not (x["client"] as Dictionary).has("commission")).size() == 1,
+		"one town commission left on the board, the region's work and the canal clients besides")
 	board.queue_free()
 	Career.current = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
