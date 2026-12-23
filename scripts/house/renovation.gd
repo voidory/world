@@ -55,7 +55,7 @@ var _rebake_at := -1.0
 
 
 func _ready() -> void:
-	mats.style = "toy"
+	mats.style = "region" if in_region else "toy"
 	if not in_region:
 		LookRig.setup_viewport(get_viewport())
 	kit = JSON.parse_string(FileAccess.get_file_as_string(KIT))

@@ -6,7 +6,10 @@ extends RefCounted
 ## project's current look), "pbr" (stylised realistic) or "toon" (cel bands,
 ## coloured shadows, rim light; bounced light from GI stays soft) or "toy"
 ## (toon colour on tactile materials: clearcoat glints, velvet sheen,
-## translucent backlight, clay micro-bump; used with bevelled geometry).
+## translucent backlight, clay micro-bump; used with bevelled geometry) or
+## "region" (the toy materials lit and graded as the region's kit models
+## are, by look_light.gdshaderinc, so a house stands in its street in one
+## light: one lighting model and one grade for every surface out there).
 
 var style := "pbr"
 var _cache := {}
@@ -100,6 +103,10 @@ void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * fres * SHEEN * a * 0.6 / PI;            // velvet and felt
 	DIFFUSE_LIGHT += LIGHT_COLOR * BACK * clamp(-ndl, 0.0, 1.0) * a / PI;  // light through wax and leaves
 }
+"""
+
+const REGION_LIGHT := """
+#include "res://assets/shaders/look_light.gdshaderinc"
 """
 
 ## Toy material response: clearcoat, sheen, backlight colour, micro-bump.
@@ -999,7 +1006,12 @@ func _get_mat_unlocked(name: String) -> Material:
 		var sh := Shader.new()
 		var modes := "render_mode cull_disabled;\n" if name in DOUBLE_SIDED else "render_mode cull_back;\n"
 		modes += "const float WEAR_K = %.2f;\n" % float(WEAR.get(name, 0.0))
-		if style == "toy":
+		if style == "region":
+			var t: Array = TOY.get(name, [0.0, 0.0, Color(0, 0, 0), 0.0])
+			var b: Color = t[2]
+			var consts := "const float COAT = %.3f;\nconst float SHEEN = %.3f;\nconst vec3 BACK = vec3(%.3f, %.3f, %.3f);\nconst float BUMP_K = %.3f;\n" % [t[0], t[1], b.r, b.g, b.b, t[3]]
+			sh.code = "shader_type spatial;\n" + modes + consts + COMMON + REGION_LIGHT + "void fragment() {" + BODIES[name] + BUMP + "\n\tALBEDO = lk_grade(ALBEDO);\n}\n"
+		elif style == "toy":
 			var t: Array = TOY.get(name, [0.0, 0.0, Color(0, 0, 0), 0.0])
 			var b: Color = t[2]
 			var consts := "const float COAT = %.3f;\nconst float SHEEN = %.3f;\nconst vec3 BACK = vec3(%.3f, %.3f, %.3f);\nconst float BUMP_K = %.3f;\n" % [t[0], t[1], b.r, b.g, b.b, t[3]]

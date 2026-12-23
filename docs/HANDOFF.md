@@ -191,6 +191,10 @@ value openly as a game value.
      steps aren't climbed with physics: these stairs run at about 45-60
      degrees, nearer ladders than staircases, and a capsule on steps that
      steep snags or slides. E at either end still jumps you to the other.
+   - **One light**: done. Houses in the region use `LookMaterials`
+     "region", lit and graded by `look_light.gdshaderinc` as the kit
+     models are. Still separate: the palettes (house `BODIES` vs kit
+     vertex colours and kinds); merge them only if renders show a gap.
 
 Each item says where to work and what test proves it.
 

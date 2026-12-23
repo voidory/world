@@ -6,6 +6,17 @@
 global uniform int look_style;
 global uniform vec3 look_fill;
 
+// The look's grade on a surface colour (linear), the same for the kit models
+// and the houses (LookMaterials "region"): in the painterly look, toward the
+// painters' muted, warm palette.
+vec3 lk_grade(vec3 c) {
+	if (look_style == 2) {
+		float l = dot(c, vec3(0.3, 0.55, 0.15));
+		return mix(c, l * vec3(1.05, 0.97, 0.82), 0.3) * 0.8;
+	}
+	return c;
+}
+
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	vec3 h = normalize(VIEW + LIGHT);

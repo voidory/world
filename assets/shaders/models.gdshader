@@ -182,10 +182,7 @@ void fragment() {
 			float streak = smoothstep(0.62, 0.9, lk_noise(vec2(uv.x * 4.0, ly * 0.25)));
 			c *= 1.0 - streak * 0.12 * mid;
 		}
-		if (look_style == 2) {
-			float l = dot(c, vec3(0.3, 0.55, 0.15));
-			c = mix(c, l * vec3(1.05, 0.97, 0.82), 0.3) * 0.8;
-		}
+		c = lk_grade(c);
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

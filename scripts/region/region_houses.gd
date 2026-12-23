@@ -40,7 +40,7 @@ func setup(p_sites: RegionSites, p_props: RegionProps, p_career: Career, terrain
 	sites = p_sites
 	props = p_props
 	career = p_career
-	mats.style = "toy"
+	mats.style = "region"
 	for id: String in sites.addresses:
 		rebuild(id)
 		# No digging under a house, and no grass coming up through its floor.

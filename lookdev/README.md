@@ -981,3 +981,30 @@ angle snags or slides. A path keeps the climb calm and predictable.
 
 E at either end still takes you straight to the other end, for anyone who'd
 rather not walk it.
+
+## One light for houses and kit
+
+![The Oude Kade before (top) and after (bottom)](one_light.jpg)
+
+The full houses and the street fronts used to be lit with the
+interior-scene toy light (`LookMaterials` "toy": hard cel bands, its own
+fill), while every kit model beside them used the region's light. So a
+canal house read as a different game from its neighbours.
+
+They now share one lighting model and one grade:
+
+- `LookMaterials` has a style "region": the same material bodies, the brick
+  courses, plaster and paint all as before, with `look_light.gdshaderinc`'s
+  `light()` and its new `lk_grade()`.
+- The region's houses, the street fronts and build mode over the region use
+  that style. The kit models (`models.gdshader`) use the same function, so
+  changing the look (`LOOK=toy|painterly|flat`) moves
+  every building together.
+
+Build mode on its own (the prototype and the standalone renovation scene)
+keeps the toy light, which was made for its diorama lighting.
+
+The colour palettes are not merged. A material is still a material body
+(`BODIES`) on the house side and a vertex colour plus surface kind on the
+kit side. In the render above, the remaining difference is the brick colour
+itself, not the light.
