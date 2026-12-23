@@ -438,20 +438,30 @@ func _house_job(main: Node3D) -> void:
 		and is_equal_approx(sc.x * 6.0, 6.0) and is_equal_approx(sc.z * 9.0, 11.0),
 		"Mol's house stands on the Oude Kade in Zijlmonde, 6 by 11 m")
 	var door := houses.door("koopman_mol")
-	player.teleport(door + Vector3.UP)
+	var fr := houses.frame("koopman_mol")
+	var inward := fr.basis.z.normalized()
+	# A stranger's door stays shut: De Coster has no work for you before 1667.
+	var dc := houses.door("de_coster")
+	var dfr := houses.frame("de_coster")
+	var din := dfr.basis.z.normalized()
+	player.teleport(dc + Vector3.UP)
 	for i in 5:
 		await physics_frame
 	var knocked: String = main.interact()
-	expect(main.house_open == null and knocked.contains("town board"), "without the job, his door only says where the work is (%s)" % knocked)
-	var fr := houses.frame("koopman_mol")
-	var inward := fr.basis.z.normalized()
-	player.camera_pivot.rotation.y = atan2(-inward.x, -inward.z)
+	player.camera_pivot.rotation.y = atan2(-din.x, -din.z)
 	await _walk(player, 60)
-	expect(houses.inside(player.global_position) == "", "and it stays shut: you don't walk into a stranger's house")
+	expect(main.house_open == null and knocked.contains("Nobody needs you") and houses.inside(player.global_position) == "",
+		"a stranger's door stays shut: you don't walk into his house (%s)" % knocked)
+	# At Mol's door, knocking takes his commission.
 	player.teleport(door + Vector3.UP)
+	for i in 5:
+		await physics_frame
 	career.job = {}
-	career.take_commission("koopman_mol")
-	expect(career.job.get("address", "") == "koopman_mol", "taking his commission points at his house")
+	career.done.erase("koopman_mol")
+	var asks: String = main.door_prompt(player.global_position)
+	knocked = main.interact()
+	expect(career.job.get("address", "") == "koopman_mol" and main.house_open == null and knocked.contains("grandfather"),
+		"knocking at Mol's door takes his commission and he says what he wants (%s)" % asks)
 	var prompt: String = main.door_prompt(player.global_position)
 	var went: String = main.interact()
 	for i in 10:
@@ -527,6 +537,42 @@ func _house_job(main: Node3D) -> void:
 	expect("koopman_mol" in career.done and career.houses.has("koopman_mol") and hv != null and hv.house.facade.get("gable", "") == "halsgevel"
 		and main.house_open == null,
 		"handed over: paid, done, and his house stands on the Oude Kade with its new neck gable")
+	await _canal_client(main)
+
+
+## Grietje Pieters, waiting at her door with work: knock, take it, work on
+## her front in place, hand it over.
+func _canal_client(main: Node3D) -> void:
+	var career: Career = main.career
+	var houses: RegionHouses = main.houses
+	var player: Player = main.player
+	var id := "weduwe_pieters"
+	var waiting := main.get_node_or_null("Client_" + id) != null
+	var door := houses.door(id)
+	player.teleport(door + Vector3.UP)
+	for i in 5:
+		await physics_frame
+	var prompt: String = main.door_prompt(player.global_position)
+	var said: String = main.interact()
+	expect(waiting and houses.view(id) != null and prompt.contains("new front") and career.job.get("address", "") == id and said.contains("customers"),
+		"Grietje waits at her door on the Oude Kade; a knock takes her job (%s)" % prompt)
+	main.interact()
+	for i in 5:
+		await process_frame
+	var r = main.house_open
+	var gable_was: String = r.house.facade.get("gable", "") if r != null else ""
+	var opened: bool = r != null
+	if r != null:
+		r.state.set_facade("gable", "halsgevel")
+		r.finish()
+		r.back_to_town()
+	for i in 5:
+		await process_frame
+	var hv := houses.view(id)
+	expect(opened and gable_was == "trapgevel" and id in career.done and hv != null and hv.house.facade.get("gable", "") == "halsgevel"
+		and main.get_node_or_null("Client_" + id) == null,
+		"her stepped gable becomes a neck gable, she pays, and no longer waits at the door (open %s, gable was %s, done %s, now %s, waiting %s)" % [
+			opened, gable_was, id in career.done, hv.house.facade.get("gable", "") if hv != null else "-", main.get_node_or_null("Client_" + id) != null])
 
 
 ## Walks the player forward (camera-relative) for n physics frames.

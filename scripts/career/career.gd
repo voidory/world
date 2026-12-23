@@ -49,6 +49,12 @@ var houses := {}
 ## (StreetHouses.fronts_dict), and the year the street was last brought to.
 var street := {}
 var street_year := 0
+## The clients' canal houses as they stood before any work (address id ->
+## HouseData), from StreetHouses.address_houses; set by the region, not saved.
+var base_houses := {}
+## How many canal-house clients are asking at once (data/clients_1660.json,
+## "commission"): the ones needing least reputation first.
+const OPEN_AT_ONCE := 3
 
 
 static func get_or_new() -> Career:
@@ -87,6 +93,10 @@ func commissions() -> Array:
 			var who: Dictionary = clients.get(c["id"], {})
 			out.append({"id": c["id"], "scene": c["scene"], "what": c["what"], "client": who,
 				"district": who.get("district", "oude_kade"), "address": c.get("address", "")})
+	for c: Dictionary in street_offers():
+		var cm: Dictionary = c["commission"]
+		out.append({"id": c["id"], "scene": REGION, "what": cm["what"], "client": c, "district": c.get("district", "oude_kade"),
+			"address": c["id"], "locked": reputation < float(cm.get("need", 0)), "need": float(cm.get("need", 0))})
 	for id: String in gardens:
 		if not id in done:
 			var gd: Dictionary = gardens[id]
@@ -94,6 +104,25 @@ func commissions() -> Array:
 			out.append({"id": id, "scene": REGION, "what": gd["what"], "client": gd["client"], "district": gd["client"].get("district", ""),
 				"region": true, "locked": reputation < need, "need": need})
 	return out
+
+
+## The canal-house clients asking now: not yet served, their year come, at
+## most OPEN_AT_ONCE of them (least reputation needed first; the job in hand
+## counts as one). Each is the client's data with its "id".
+func street_offers() -> Array:
+	var all := []
+	for id: String in clients:
+		var c: Dictionary = clients[id]
+		if not c.has("commission") or id in done:
+			continue
+		if year < int(c["commission"].get("from_year", 0)):
+			continue
+		var x := c.duplicate()
+		x["id"] = id
+		all.append(x)
+	all.sort_custom(func(a, b): return float(a["commission"].get("need", 0)) < float(b["commission"].get("need", 0)) \
+		or (float(a["commission"].get("need", 0)) == float(b["commission"].get("need", 0)) and String(a["id"]) < String(b["id"])))
+	return all.slice(0, OPEN_AT_ONCE)
 
 
 func listings() -> Array:
@@ -133,6 +162,8 @@ func house_at(address: String) -> HouseData:
 	for c in COMMISSIONS:
 		if c.get("address", "") == address:
 			return HouseData.load_file(String(clients[c["id"]].get("house", "")), kit)
+	if base_houses.has(address):
+		return HouseData.from_dict((base_houses[address] as HouseData).to_dict(), kit)
 	return null
 
 
@@ -141,6 +172,8 @@ func client_at(address: String) -> String:
 	for c in COMMISSIONS:
 		if c.get("address", "") == address:
 			return c["id"]
+	if clients.has(address) and (clients[address] as Dictionary).has("street_house"):
+		return address
 	return ""
 
 

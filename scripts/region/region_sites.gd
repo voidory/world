@@ -1006,36 +1006,63 @@ const ADDRESSES := {
 var addresses := {}  # address id -> site index
 
 
+## Every address: ADDRESSES, and the clients whose house is a canal house
+## of the old core ("street_house" in data/clients_1660.json: its town and
+## street, its type by width as in data/street_1660.json, which of the
+## matching houses counting out from the town hall, and the year it was
+## built).
+static func all_addresses() -> Dictionary:
+	var out := ADDRESSES.duplicate(true)
+	var cl: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/clients_1660.json"))
+	for id: String in (cl as Dictionary if cl is Dictionary else {}):
+		if cl[id].has("street_house"):
+			out[id] = cl[id]["street_house"]
+	return out
+
+
 func _addresses() -> void:
-	for id: String in ADDRESSES:
-		var a: Dictionary = ADDRESSES[id]
+	var all := all_addresses()
+	var types: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(StreetHouses.DATA))["types"]
+	var ids := all.keys()
+	ids.sort()
+	# Mol's first: his was placed before the others existed.
+	ids.erase("koopman_mol")
+	ids.push_front("koopman_mol")
+	for id: String in ids:
+		var a: Dictionary = all[id]
 		var hall := Vector2.INF
 		for st in list:
 			if st["kind"] == "townhall" and st.get("town", "") == a["town"]:
 				hall = st["pos"]
-		var best := -1
-		var best_d := INF
+		var found := []  # [distance, index]
 		for i in list.size():
 			var st: Dictionary = list[i]
 			if st["kind"] != "house" or not st.get("quay", false) or st.get("town", "") != a["town"] or st.has("address"):
 				continue
 			var sc: Vector3 = st["scale"]
-			if absf(sc.x * 6.0 - float(a["width"])) > 0.3 or sc.z * 9.0 < float(a["depth"]):
+			if a.has("type"):
+				var wr: Array = types[a["type"]]["width"]
+				var w := snappedf(sc.x * 6.0, HouseData.CELL)
+				if w < float(wr[0]) or w >= float(wr[1]):
+					continue
+			elif absf(sc.x * 6.0 - float(a["width"])) > 0.3 or sc.z * 9.0 < float(a["depth"]):
 				continue
-			var d := (st["pos"] as Vector2).distance_to(hall) if hall != Vector2.INF else 0.0
-			if d < best_d:
-				best_d = d
-				best = i
-		if best < 0:
+			found.append([(st["pos"] as Vector2).distance_to(hall) if hall != Vector2.INF else 0.0, i])
+		if found.is_empty():
 			push_warning("no site for the address %s" % id)
 			continue
+		found.sort_custom(func(x, y): return x[0] < y[0])
+		var best: int = found[mini(int(a.get("rank", 0)), found.size() - 1)][1]
 		var st: Dictionary = list[best]
-		var dir: Vector2 = st["dir"]
-		var depth_was: float = (st["scale"] as Vector3).z * 9.0
-		# Keep the front where it was; the house runs back 11 m from it.
-		var front: Vector2 = (st["pos"] as Vector2) + dir * depth_was * 0.5
-		st["pos"] = front - dir * float(a["depth"]) * 0.5
-		st["scale"] = Vector3(float(a["width"]) / 6.0, (st["scale"] as Vector3).y, float(a["depth"]) / 9.0)
+		if not a.has("type"):
+			var dir: Vector2 = st["dir"]
+			var depth_was: float = (st["scale"] as Vector3).z * 9.0
+			# Keep the front where it was; the house runs back from it.
+			var front: Vector2 = (st["pos"] as Vector2) + dir * depth_was * 0.5
+			st["pos"] = front - dir * float(a["depth"]) * 0.5
+			st["scale"] = Vector3(float(a["width"]) / 6.0, (st["scale"] as Vector3).y, float(a["depth"]) / 9.0)
+		else:
+			st["built"] = int(a.get("built", 1610))
 		st["address"] = id
 		st["street"] = a["street"]
 		addresses[id] = best

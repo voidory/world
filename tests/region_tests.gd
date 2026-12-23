@@ -287,6 +287,7 @@ func _ground(L: RegionLayout) -> void:
 	t.free()
 	_sites(L, g, at)
 	_street(g)
+	_canal_clients(g)
 
 
 ## The opening view: the fresh spawn stands dry on the Amel's east dike in
@@ -1537,6 +1538,53 @@ func _threaded_chunks(t: TerrainWorld, farm: Vector2) -> void:
 ## plot passes build mode's rules, has its two stairs, and its front follows
 ## the district's taste as the years pass (faster where the player's work has
 ## moved the district on).
+## The clients at canal houses of the old cores: placed, their houses
+## generated like their neighbours, each with work to do, offered a few at
+## a time.
+func _canal_clients(g: RegionGround) -> void:
+	print("clients on the canals")
+	var career := Career.new()
+	var st := StreetHouses.new(career.taste, career.kit)
+	var base := st.address_houses(g.sites)
+	var placed := 0
+	var wrong := []
+	var todo := []
+	for id: String in career.clients:
+		var c: Dictionary = career.clients[id]
+		if not c.has("street_house"):
+			continue
+		var site := g.sites.address(id)
+		var hd: HouseData = base.get(id)
+		if site.is_empty() or hd == null or site.get("town", "") != c["street_house"]["town"] or st.type_for(hd.width) != c["street_house"]["type"]:
+			wrong.append(id)
+			continue
+		placed += 1
+		var res := RenovationJudge.judge(hd, c, 0.0, career.taste, 1663.0)
+		var open := []
+		for gl: Dictionary in res["goals"]:
+			if not gl["done"] and gl["id"] != "way_through":
+				open.append(gl["id"])
+		todo.append("%s: %s" % [id, ", ".join(open)])
+		if open.is_empty():
+			wrong.append(id + " (nothing to do)")
+	r.check(placed >= 5 and wrong.is_empty(), "%d clients live in canal houses of their kind, each with work to do (%s; wrong: %s)" % [placed, "; ".join(todo), str(wrong)])
+	# Offers: a few at a time, by reputation and year.
+	var ids := career.commissions().map(func(c): return c["id"])
+	var open_now := career.street_offers().map(func(c): return c["id"])
+	r.check("weduwe_pieters" in ids and "kuiper_brouwer" in ids and not "de_coster" in ids and open_now.size() <= Career.OPEN_AT_ONCE,
+		"in 1663 the first canal clients ask on the board (%s)" % str(open_now))
+	career.year = 1667
+	career.done.append_array(["weduwe_pieters", "kuiper_brouwer"])
+	open_now = career.street_offers().map(func(c): return c["id"])
+	r.check("de_coster" in open_now and open_now.size() <= Career.OPEN_AT_ONCE, "years and jobs on, others come forward (%s)" % str(open_now))
+	# Build mode works on a copy: the house before any work stays as it was.
+	career.base_houses = base
+	var h := career.house_at("weduwe_pieters")
+	h.facade["gable"] = "klokgevel"
+	r.check(career.client_at("weduwe_pieters") == "weduwe_pieters" and (base["weduwe_pieters"] as HouseData).facade["gable"] != "klokgevel",
+		"a client's house is found by its address, and working on it leaves the original alone")
+
+
 func _street(g: RegionGround) -> void:
 	print("the old cores' streets")
 	var taste := Taste.load_file()

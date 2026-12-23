@@ -177,6 +177,14 @@ value openly as a game value.
      commission at any of these houses (the data is a full `HouseData`
      already, so it is RegionHouses' path); sources for the type sizes and
      drift rates, which are game estimates.
+   - **Clients on the canals**: done (lookdev README, "Clients on the
+     canals"): five hand-written clients (`data/clients_1660.json`, those
+     with "commission" and "street_house") live in generated canal houses
+     and ask a few at a time, on the board and at their doors. A new one
+     is data only: the brief must use the judge's goals
+     (`RenovationJudge.judge`), and `region_tests` checks that each starts
+     with work to do. The drift rate stays as it is until the user has
+     played it.
 
 Each item says where to work and what test proves it.
 

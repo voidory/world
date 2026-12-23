@@ -11,18 +11,50 @@
     "budget": 400,
     "fee": 45,
     "prefs": {
-      "show": {"target": 0.45, "weight": 1.2},
-      "porcelain": {"target": 0.5, "weight": 0.6},
-      "pictures": {"target": 0.85, "weight": 1.2},
-      "learning": {"target": 0.4, "weight": 0.5},
-      "comfort": {"target": 0.55, "weight": 0.8}
+      "show": {
+        "target": 0.45,
+        "weight": 1.2
+      },
+      "porcelain": {
+        "target": 0.5,
+        "weight": 0.6
+      },
+      "pictures": {
+        "target": 0.85,
+        "weight": 1.2
+      },
+      "learning": {
+        "target": 0.4,
+        "weight": 0.5
+      },
+      "comfort": {
+        "target": 0.55,
+        "weight": 0.8
+      }
     },
     "goals": [
-      {"id": "cupboard", "label": "A cupboard worthy of the house"},
-      {"id": "carpet_on_table", "label": "A Turkish carpet on the table"},
-      {"id": "pictures", "label": "Paintings in black frames", "need": 4},
-      {"id": "seats", "label": "Seats for four callers", "need": 4},
-      {"id": "hearth", "label": "A warm hearth, a clear way through"}
+      {
+        "id": "cupboard",
+        "label": "A cupboard worthy of the house"
+      },
+      {
+        "id": "carpet_on_table",
+        "label": "A Turkish carpet on the table"
+      },
+      {
+        "id": "pictures",
+        "label": "Paintings in black frames",
+        "need": 4
+      },
+      {
+        "id": "seats",
+        "label": "Seats for four callers",
+        "need": 4
+      },
+      {
+        "id": "hearth",
+        "label": "A warm hearth, a clear way through"
+      }
     ],
     "lines": {
       "carpet_on_table": "A Turkish carpet on the table. My husband bought it from a Levant captain; it is good to see it in the light again.",
@@ -46,13 +78,32 @@
     "quote": "I bought this house for its address, not its rooms. Make it a house a man in my position can receive in: a proper front room, a best room upstairs over the street, the kitchen out of the way, and a front that doesn't look like my grandfather's.",
     "budget": 1000,
     "fee": 160,
-    "prefs": {"fashion": 1.0, "norm": 0.4, "show": 0.7},
+    "prefs": {
+      "fashion": 1.0,
+      "norm": 0.4,
+      "show": 0.7
+    },
     "goals": [
-      {"id": "front_room", "label": "A front room for receiving, warm and lit from the street"},
-      {"id": "best_room", "label": "A best room upstairs over the street, with a fire"},
-      {"id": "kitchen_back", "label": "The kitchen behind, with its hearth"},
-      {"id": "modern_front", "label": "A front in today's fashion"},
-      {"id": "way_through", "label": "A voorhuis at the door, and every room within reach"}
+      {
+        "id": "front_room",
+        "label": "A front room for receiving, warm and lit from the street"
+      },
+      {
+        "id": "best_room",
+        "label": "A best room upstairs over the street, with a fire"
+      },
+      {
+        "id": "kitchen_back",
+        "label": "The kitchen behind, with its hearth"
+      },
+      {
+        "id": "modern_front",
+        "label": "A front in today's fashion"
+      },
+      {
+        "id": "way_through",
+        "label": "A voorhuis at the door, and every room within reach"
+      }
     ],
     "lines": {
       "front_room": "Now this is a room I can receive in. A man can do business by that fire.",
@@ -69,6 +120,236 @@
       "cold_best": "A best room without a fire is a best room for summer.",
       "old_hearth": "That great hood in the {what} is from my grandfather's day.",
       "money_left": "And money left over. You will go far."
+    }
+  },
+  "weduwe_pieters": {
+    "name": "Grietje Pieters",
+    "short": "Grietje",
+    "about": "A linen-draper's widow who keeps the shop on in the front of her narrow house. A fictional client.",
+    "address": "Oude Kade, Zijlmonde",
+    "district": "oude_kade",
+    "year": 1663,
+    "quote": "The shop pays, but the front is the oldest on the quay and the customers notice. Give me a front like the new ones across the water. Only the front: I live in the rest, and I can't spend what a merchant spends.",
+    "budget": 320,
+    "fee": 60,
+    "prefs": {
+      "fashion": 1.0,
+      "norm": 0.3,
+      "show": 0.6
+    },
+    "goals": [
+      {
+        "id": "modern_front",
+        "label": "A front in today's fashion"
+      }
+    ],
+    "lines": {
+      "modern_front": "Now the customers will stop on the bridge to look. That's what a front is for.",
+      "old_front_windows": "Those leaded windows: the shop is dark as a church behind them.",
+      "stepped_gable": "Still the old steps up the gable. Everyone will see I scrimped.",
+      "money_left": "And something left over for linen. Thank you."
+    },
+    "commission": {
+      "what": "A new front for the shop",
+      "need": 0,
+      "from_year": 1663
+    },
+    "street_house": {
+      "town": "zijlmonde",
+      "street": "Oude Kade",
+      "type": "smal",
+      "rank": 4,
+      "built": 1604
+    }
+  },
+  "kuiper_brouwer": {
+    "name": "Jan Hendricksz Brouwer",
+    "short": "Brouwer",
+    "about": "A master cooper with a good trade in herring barrels, who wants a room to keep his books and meet the buyers. A fictional client.",
+    "address": "Oude Kade, Zijlmonde",
+    "district": "oude_kade",
+    "year": 1663,
+    "quote": "I take the buyers in the voorhuis among the shavings. I want a room of my own off it, at the front where I can see who's coming, with a fire for the winter reckoning.",
+    "budget": 400,
+    "fee": 80,
+    "prefs": {
+      "fashion": 0.5,
+      "norm": 0.6,
+      "show": 0.4
+    },
+    "goals": [
+      {
+        "id": "front_room",
+        "label": "A front room off the voorhuis, lit from the street, with its own fire"
+      },
+      {
+        "id": "way_through",
+        "label": "The voorhuis at the door, and every room within reach"
+      }
+    ],
+    "lines": {
+      "front_room": "A room with a fire and a window on the quay. I'll sell twice the barrels from here.",
+      "dark_room": "The {what}'s as dark as the inside of a cask.",
+      "unreachable": "And how do I get into the {what}? Through the bunghole?",
+      "money_left": "Under what I'd set aside. You can count, at least."
+    },
+    "commission": {
+      "what": "A front room for his business",
+      "need": 3,
+      "from_year": 1663
+    },
+    "street_house": {
+      "town": "zijlmonde",
+      "street": "Oude Kade",
+      "type": "huis",
+      "rank": 9,
+      "built": 1611
+    }
+  },
+  "jonge_backer": {
+    "name": "Neeltje Claes and Willem Dircksz Backer",
+    "short": "the Backers",
+    "about": "Newly married; he is a brewer's son, she brought a good dowry. They have his late uncle's house and want one room in it fit to show. Fictional clients.",
+    "address": "Oude Kade, Zijlmonde",
+    "district": "oude_kade",
+    "year": 1665,
+    "quote": "Uncle used the room over the street for his bed and his cheeses. We want it to be the best room: a fire with a proper chimneypiece, and walls people will remember after the wedding feast.",
+    "budget": 450,
+    "fee": 95,
+    "prefs": {
+      "fashion": 0.9,
+      "norm": 0.4,
+      "show": 1.0
+    },
+    "goals": [
+      {
+        "id": "best_room",
+        "label": "A best room upstairs over the street, with a fire"
+      }
+    ],
+    "lines": {
+      "best_room": "There: a room over the street with a fire. Mother will have to admit it.",
+      "gilt_leather": "Gilt leather! We'll dine in it every Sunday whether there's company or not.",
+      "cold_best": "A best room without a fire? We'd receive in our cloaks.",
+      "bed_in_best": "Uncle's box bed is still in the {what}. We did say we wanted it gone.",
+      "money_left": "Money left over: Willem says that's for the gilt leather next year."
+    },
+    "commission": {
+      "what": "A best room over the street",
+      "need": 6,
+      "from_year": 1665
+    },
+    "street_house": {
+      "town": "zijlmonde",
+      "street": "Oude Kade",
+      "type": "huis",
+      "rank": 16,
+      "built": 1598
+    }
+  },
+  "teunisz_spaarnhem": {
+    "name": "Jacob Teunisz",
+    "short": "Teunisz",
+    "about": "A grain factor in Spaarnhem, careful with money, who wants his house to stop looking like his father's without becoming a spectacle. A fictional client.",
+    "address": "Turfkade, Spaarnhem",
+    "district": "spaarnhem_markt",
+    "year": 1665,
+    "quote": "In Spaarnhem we don't run after every fashion from the big town. But my front is fifty years old and my front room is a passage. A sober new front, and a room to sit in.",
+    "budget": 650,
+    "fee": 120,
+    "prefs": {
+      "fashion": 0.6,
+      "norm": 0.7,
+      "show": 0.3
+    },
+    "goals": [
+      {
+        "id": "modern_front",
+        "label": "A front in today's fashion, nothing showy"
+      },
+      {
+        "id": "front_room",
+        "label": "A front room off the voorhuis, with its own fire"
+      }
+    ],
+    "lines": {
+      "modern_front": "A decent new front. The neighbours will say I've done well, and not too well.",
+      "bell_gable": "A bell gable? In Spaarnhem? They'll think I've gone to live in the big town.",
+      "stepped_gable": "Still the steps up the gable. My father's front, as I said.",
+      "front_room": "A room to sit in at last, with the fire going and the Turfkade outside.",
+      "money_left": "Under the sum we agreed. Good."
+    },
+    "commission": {
+      "what": "A sober front and a front room",
+      "need": 10,
+      "from_year": 1665
+    },
+    "street_house": {
+      "town": "spaarnhem",
+      "street": "Turfkade",
+      "type": "huis",
+      "rank": 3,
+      "built": 1608
+    }
+  },
+  "de_coster": {
+    "name": "Abraham de Coster",
+    "short": "De Coster",
+    "about": "A wine merchant whose family came north from Antwerp after 1585, buying a wide old house to make it the best on the quay. A fictional client.",
+    "address": "Oude Kade, Zijlmonde",
+    "district": "oude_kade",
+    "year": 1667,
+    "quote": "My grandfather left Antwerp with nothing but the trade. I have bought the widest house on the Oude Kade and I want it to say so: a new front, a room to receive in, a best room over the water, and the kitchen at the back where it belongs.",
+    "budget": 1500,
+    "fee": 240,
+    "prefs": {
+      "fashion": 1.0,
+      "norm": 0.4,
+      "show": 1.0
+    },
+    "goals": [
+      {
+        "id": "front_room",
+        "label": "A front room for receiving, warm and lit from the street"
+      },
+      {
+        "id": "best_room",
+        "label": "A best room upstairs over the street, with a fire"
+      },
+      {
+        "id": "kitchen_back",
+        "label": "The kitchen behind, with its hearth"
+      },
+      {
+        "id": "modern_front",
+        "label": "A front in today's fashion"
+      },
+      {
+        "id": "way_through",
+        "label": "A voorhuis at the door, and every room within reach"
+      }
+    ],
+    "lines": {
+      "front_room": "A room to pour a glass of Rhenish in for the men who matter.",
+      "best_room": "And the best room over the water. In Antwerp they would call it modest; here it will do very well.",
+      "kitchen_back": "The kitchen at the back, out of sight and out of smell.",
+      "modern_front": "A front that looks forward. My grandfather would have liked that.",
+      "bell_gable": "A bell gable! Let the quay talk.",
+      "gilt_leather": "Gilt leather, as in my uncle's house on the Meir. Good.",
+      "old_hearth": "That great hood in the {what} belongs in a farmhouse.",
+      "money_left": "Money left. Spend it on the wine next time; I'll sell it to you."
+    },
+    "commission": {
+      "what": "Make the widest house on the quay the best",
+      "need": 15,
+      "from_year": 1667
+    },
+    "street_house": {
+      "town": "zijlmonde",
+      "street": "Oude Kade",
+      "type": "breed",
+      "rank": 2,
+      "built": 1626
     }
   }
 }

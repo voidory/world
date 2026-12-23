@@ -230,6 +230,11 @@ func _fill_jobs() -> void:
 	if not career.job.is_empty():
 		label("In hand", 15, TEXT, _jobs, true)
 		var what := "A commission" if career.job["kind"] == "commission" else String(career.market.listing(career.job.get("listing", "")).get("title", "A house"))
+		if career.job["kind"] == "commission":
+			var who: Dictionary = career.clients.get(career.job.get("id", ""), {})
+			var cm: Dictionary = who.get("commission", {})
+			if not who.is_empty():
+				what = "%s, for %s (%s)" % [cm.get("what", "A commission"), who.get("name", ""), who.get("address", "")]
 		if career.job["kind"] == "garden":
 			var gd: Dictionary = career.gardens.get(career.job["id"], {})
 			what = "%s, for %s: out in the country (%s)" % [gd.get("what", "A garden"), gd.get("client", {}).get("name", ""), gd.get("client", {}).get("address", "")]

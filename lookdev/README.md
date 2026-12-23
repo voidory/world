@@ -922,3 +922,42 @@ something, the frame times do not):
   the 18 s region load in this container (layout 6 s, ground, far view and
   props about 2–3 s each) are untouched; the overlay's set-up line shows
   them on your machine.
+
+## Clients on the canals
+
+![Grietje Pieters waits at her door on the Oude Kade](canal_client.jpg)
+
+Five hand-written clients now live in canal houses of the old cores:
+four on the Oude Kade in Zijlmonde and one on the Turfkade in Spaarnhem
+(`data/clients_1660.json`, the entries with `commission` and
+`street_house`). All of them are fictional; no names are taken from real
+Amsterdam or Haarlem families.
+
+| Client | House | Wants (judge goals) | Reputation | From |
+|---|---|---|---|---|
+| Grietje Pieters, linen-draper's widow | smal, 1604 | new front | 0 | 1663 |
+| Jan Hendricksz Brouwer, cooper | huis, 1611 | front room | 3 | 1663 |
+| Neeltje Claes and Willem Backer, newly-weds | huis, 1598 | best room | 6 | 1665 |
+| Jacob Teunisz, grain factor (Spaarnhem) | huis, 1608 | front + front room | 10 | 1665 |
+| Abraham de Coster, wine merchant | breed, 1626 | the whole house | 15 | 1667 |
+
+- **Where they live.** A client's house isn't drawn by hand. It is the
+  n-th quay house of their type (by width, as in `street_1660.json`),
+  counting out from the town hall (`RegionSites.all_addresses`). It is
+  generated as its neighbours are, but with the client's building year
+  (`StreetHouses.make`, `address_houses`). The career keeps that house
+  as `base_houses`, unsaved; build mode works on a copy, and the
+  finished house is kept in `houses` as Mol's is.
+- **How they ask.** At most three ask at once, those needing the least
+  reputation first (`Career.street_offers`). They are listed on the board
+  and stand at their doors. The door prompt says what they want, and E
+  knocks: with your hands free, that takes the job and they say their
+  piece; E again goes in. A client you lack the reputation for says so; a
+  client whose year hasn't come yet keeps the door shut.
+- **Prices.** Budgets and fees are game estimates, scaled from Mol's
+  (budget 1000, fee 160, for five goals) to the size of each job, and
+  checked against `building_1660.json` prices: a neck gable is 90, so
+  Grietje's 320 pays for the gable, windows and a door.
+- `region_tests` checks that each client's house starts with their
+  goals unmet, since a generated house could happen to satisfy one
+  already.

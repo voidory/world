@@ -115,12 +115,15 @@ func _ready() -> void:
 	garden.pay = plots.pay_for
 	garden.message.connect(func(t2: String): message.emit(t2))
 	tools.placer = garden
-	_place_clients()
 	houses = RegionHouses.new()
 	houses.name = "Houses"
 	add_child(houses)
+	# The clients' canal houses before any work: generated as their
+	# neighbours are, kept by the career for build mode and the street.
+	career.base_houses = StreetHouses.new(career.taste, career.kit).address_houses(ground.sites)
 	houses.setup(ground.sites, props, career, terrain)
 	houses.player = player
+	_place_clients()
 	street = RegionStreet.new()
 	street.name = "Street"
 	add_child(street)
@@ -251,6 +254,24 @@ func _place_clients() -> void:
 		var d: Vector2 = j["dir"]
 		mi.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.y), Vector3.UP), Vector3(p.x, ground.sample(p.x, p.y).x, p.y))
 		add_child(mi)
+	# Canal-house clients asking for a designer wait on their stoops.
+	if houses == null:
+		return
+	for c: Dictionary in career.commissions():
+		var addr: String = c.get("address", "")
+		if addr == "" or c.get("locked", false) or career.job.get("address", "") == addr or not ground.sites.addresses.has(addr):
+			continue
+		var fr := houses.frame(addr)
+		var door := houses.door(addr)
+		var side := fr.basis.x.normalized() * (1.1 if (fr.affine_inverse() * door).x < houses.view(addr).house.width * 0.5 else -1.1)
+		var at := door + side
+		var mi := MeshInstance3D.new()
+		mi.name = "Client_" + addr
+		mi.mesh = RegionModels.mesh("person")
+		mi.material_override = RegionModels.material()
+		var out := -fr.basis.z.normalized()
+		mi.transform = Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(at.x, ground.sample(at.x, at.z).x, at.z))
+		add_child(mi)
 
 
 ## The contacts, standing at their doors.
@@ -279,12 +300,38 @@ func at_town_hall(p: Vector3) -> bool:
 func knock(addr: String) -> String:
 	var cid := career.client_at(addr)
 	var who: Dictionary = career.clients.get(cid, {})
+	var street: String = ground.sites.address(addr).get("street", "street")
 	if career.job.get("address", "") == addr:
 		open_house(addr)
-		return "In at %s's" % who.get("short", "the client")
+		return "In at %s" % _whose(who.get("short", "the client"))
 	if cid in career.done:
-		return "%s's house on the %s: your work" % [who.get("name", "Someone"), ground.sites.address(addr).get("street", "street")]
-	return "%s's house. He has work on the town board" % who.get("name", "Someone")
+		return "%s house on the %s: your work" % [_whose(who.get("name", "Someone")), street]
+	var offer := _offer(cid)
+	if offer.is_empty():
+		return "%s house on the %s. Nobody needs you here just now" % [_whose(who.get("name", "Someone")), street]
+	if offer.get("locked", false):
+		return "%s: \"I'd want a designer with more of a name.\" (reputation %d)" % [who.get("name", "Someone"), int(offer["need"])]
+	if not career.job.is_empty():
+		return "%s: \"Come back when your hands are free.\"" % who.get("name", "Someone")
+	if career.take_commission(cid).is_empty():
+		return "%s isn't taking anyone on" % who.get("name", "Someone")
+	career.save()
+	houses.rebuild(addr)
+	_place_clients()
+	return "%s: \"%s\"  ·  E at the door to go in and work" % [who.get("name", "Someone"), who.get("quote", "")]
+
+
+## "Mol's", "Pieters'".
+static func _whose(name: String) -> String:
+	return name + ("'" if name.ends_with("s") else "'s")
+
+
+## The board's offer for a client, or {} when they aren't asking now.
+func _offer(cid: String) -> Dictionary:
+	for c: Dictionary in career.commissions():
+		if c["id"] == cid:
+			return c
+	return {}
 
 
 ## E inside a house: up or down the stair at hand, or to work on the
@@ -327,8 +374,12 @@ func door_prompt(p: Vector3) -> String:
 	var who: Dictionary = career.clients.get(career.client_at(addr), {})
 	var street: String = ground.sites.address(addr).get("street", "")
 	if career.job.get("address", "") == addr:
-		return "%s's house on the %s  ·  E to go in and work" % [who.get("name", "Someone"), street]
-	return "%s's house on the %s  ·  E to knock" % [who.get("name", "Someone"), street]
+		return "%s house on the %s  ·  E to go in and work" % [_whose(who.get("name", "Someone")), street]
+	var cid := career.client_at(addr)
+	var offer := _offer(cid) if not cid in career.done else {}
+	if not offer.is_empty() and career.job.is_empty() and not offer.get("locked", false):
+		return "%s house on the %s: %s  ·  E to knock" % [_whose(who.get("name", "Someone")), street, String(offer["what"]).to_lower()]
+	return "%s house on the %s  ·  E to knock" % [_whose(who.get("name", "Someone")), street]
 
 
 ## Opens build mode at the house over the region: the house's own camera,
@@ -364,6 +415,8 @@ func close_house() -> void:
 	props.show_again(_hidden_props)
 	_hidden_props = []
 	_walker(true)
+	# A job handed in may have brought the next client to their door.
+	_place_clients()
 	var where := "Out on the %s" % ground.sites.address(addr).get("street", "street")
 	if _return_to != Vector3.INF:
 		player.teleport(_return_to + Vector3(0, 0.1, 0))

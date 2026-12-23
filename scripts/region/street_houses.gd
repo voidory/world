@@ -34,33 +34,58 @@ func _init(p_taste: Taste, p_kit: Dictionary) -> void:
 func setup(sites: RegionSites) -> void:
 	houses.clear()
 	_by_id.clear()
-	var districts: Dictionary = data["districts"]
 	for i in sites.list.size():
 		var s: Dictionary = sites.list[i]
 		if s["kind"] != "house" or not s.get("quay", false) or s.has("address"):
 			continue
-		var town: String = s.get("town", "")
-		if not districts.has(town):
+		var h := make(sites, i)
+		if h.is_empty():
 			continue
-		var sc: Vector3 = s["scale"]
-		var id := "%s_%d" % [town, i]
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(id)
-		var w := snappedf(sc.x * 6.0, HouseData.CELL)
-		var type := type_for(w)
-		var t: Dictionary = data["types"][type]
-		var dr: Array = t["depth"]
-		var plot := sc.z * 9.0
-		var d := snappedf(clampf(rng.randf_range(float(dr[0]), float(dr[1])), 6.0, plot), HouseData.CELL)
-		var h := {"id": id, "site": i, "town": town, "district": districts[town], "type": type,
-			"width": w, "depth": d, "seed": rng.randi(), "door_right": rng.randf() < 0.5,
-			"wealth": float(t.get("wealth", 1.0)) * rng.randf_range(0.6, 1.4) * float(taste.district(districts[town]).get("wealth", 1.0))}
-		h["built"] = _built_year(rng, type)
-		h["front"] = front_at(h, float(h["built"]))
-		h["back_window"] = h["front"]["window"]
-		h["since"] = h["built"]
 		houses.append(h)
-		_by_id[id] = h
+		_by_id[h["id"]] = h
+
+
+## A canal house of an old core as generated from its plot (site i), or {}
+## if the site isn't one. A site at an address keeps the year it was built
+## there (RegionSites.all_addresses).
+func make(sites: RegionSites, i: int, id := "") -> Dictionary:
+	var districts: Dictionary = data["districts"]
+	var s: Dictionary = sites.list[i]
+	var town: String = s.get("town", "")
+	if not districts.has(town):
+		return {}
+	var sc: Vector3 = s["scale"]
+	if id == "":
+		id = "%s_%d" % [town, i]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	var w := snappedf(sc.x * 6.0, HouseData.CELL)
+	var type := type_for(w)
+	var t: Dictionary = data["types"][type]
+	var dr: Array = t["depth"]
+	var plot := sc.z * 9.0
+	var d := snappedf(clampf(rng.randf_range(float(dr[0]), float(dr[1])), 6.0, plot), HouseData.CELL)
+	var h := {"id": id, "site": i, "town": town, "district": districts[town], "type": type,
+		"width": w, "depth": d, "seed": rng.randi(), "door_right": rng.randf() < 0.5,
+		"wealth": float(t.get("wealth", 1.0)) * rng.randf_range(0.6, 1.4) * float(taste.district(districts[town]).get("wealth", 1.0))}
+	h["built"] = _built_year(rng, type)
+	if s.has("built"):
+		h["built"] = int(s["built"])
+	h["front"] = front_at(h, float(h["built"]))
+	h["back_window"] = h["front"]["window"]
+	h["since"] = h["built"]
+	return h
+
+
+## The houses at the clients' addresses that have no house of their own in
+## the data: address id -> HouseData, as they stood before any work.
+func address_houses(sites: RegionSites) -> Dictionary:
+	var out := {}
+	for id: String in sites.addresses:
+		var h := make(sites, sites.addresses[id], id)
+		if not h.is_empty():
+			out[id] = house_data(h)
+	return out
 
 
 func get_house(id: String) -> Dictionary:
