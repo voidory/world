@@ -185,6 +185,12 @@ value openly as a game value.
      (`RenovationJudge.judge`), and `region_tests` checks that each starts
      with work to do. The drift rate stays as it is until the user has
      played it.
+   - **Stairs on foot**: done. Walk into the foot or head of a stair and
+     `Player` carries you along its treads (`RegionHouses.stairs` gives
+     each a "path"); any way but back goes on, back turns you round. The
+     steps aren't climbed with physics: these stairs run at about 45-60
+     degrees, nearer ladders than staircases, and a capsule on steps that
+     steep snags or slides. E at either end still jumps you to the other.
 
 Each item says where to work and what test proves it.
 

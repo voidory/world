@@ -123,6 +123,7 @@ func _ready() -> void:
 	career.base_houses = StreetHouses.new(career.taste, career.kit).address_houses(ground.sites)
 	houses.setup(ground.sites, props, career, terrain)
 	houses.player = player
+	player.stairs = houses.stair_paths
 	_place_clients()
 	street = RegionStreet.new()
 	street.name = "Street"
@@ -362,7 +363,7 @@ func door_prompt(p: Vector3) -> String:
 		var id := houses.inside(p)
 		var st := houses.stair_near(p)
 		if not st.is_empty():
-			return "The stair  ·  E to go %s" % ("up" if st["up"] else "down")
+			return "The stair  ·  walk on, or E to go %s" % ("up" if st["up"] else "down")
 		var hv := houses.view(id)
 		var room: String = hv.house.storeys[houses.storey_at(id, p)]["name"]
 		if career.job.get("address", "") == id:

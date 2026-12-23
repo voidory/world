@@ -92,6 +92,8 @@ func door(id: String) -> Vector3:
 
 
 var _doors := {}
+## address -> stairs(id), drawn once per build of the house.
+var _stairs := {}
 
 
 func _door(id: String) -> Vector3:
@@ -119,6 +121,7 @@ func door_near(p: Vector3) -> String:
 ## Draws the house at an address as it stands now (after a job, as left).
 func rebuild(id: String) -> void:
 	_doors.erase(id)
+	_stairs.erase(id)
 	if _views.has(id):
 		for n: Node in _views[id].values():
 			n.queue_free()
@@ -257,8 +260,11 @@ func storey_at(id: String, p: Vector3) -> int:
 
 
 ## The stairs of the house at id: {"s": the storey it climbs from, "type",
-## "foot", "head": world points to stand at below and above}.
+## "foot", "head": world points to stand at below and above, "path": the
+## line your feet follow from foot to head, over every tread}.
 func stairs(id: String) -> Array:
+	if _stairs.has(id) and view(id) == _stairs[id][0]:
+		return _stairs[id][1]
 	var out: Array = []
 	var hv := view(id)
 	if hv == null:
@@ -272,6 +278,7 @@ func stairs(id: String) -> Array:
 		if s + 1 >= house.storey_count():
 			continue
 		var r := house.fixture_rect(f)
+		var treads := _treads(hv, f)
 		var foot := Vector3.INF
 		var head := Vector3.INF
 		if f["type"] == "steektrap":
@@ -286,26 +293,72 @@ func stairs(id: String) -> Array:
 			if _free(house, s + 1, Vector2(b.x, b.z), f):
 				head = Vector3(b.x, house.base_y(s + 1), b.z)
 		if foot == Vector3.INF:
-			foot = _beside(house, s, r, f)
+			foot = _beside(house, s, r, f, treads[0])
 		if head == Vector3.INF:
-			head = _beside(house, s + 1, r, f)
+			head = _beside(house, s + 1, r, f, treads[-1])
 		if foot == Vector3.INF or head == Vector3.INF:
 			continue
-		out.append({"s": s, "type": f["type"], "foot": fr * foot, "head": fr * head})
+		var path := PackedVector3Array([fr * foot])
+		for t: Vector3 in treads:
+			path.append(fr * t)
+		path.append(fr * head)
+		out.append({"s": s, "type": f["type"], "foot": fr * foot, "head": fr * head, "path": path})
+	_stairs[id] = [hv, out]
 	return out
 
 
-## A free spot on storey s just beside a fixture's footprint, or INF.
-func _beside(house: HouseData, s: int, r: Rect2i, f: Dictionary) -> Vector3:
+## Where your feet go on each tread of a stair, bottom to top, in the
+## house's frame (as HouseView draws them).
+func _treads(hv: HouseView, f: Dictionary) -> Array:
+	var house := hv.house
+	var s := int(f["s"])
+	var rise := house.height_of(s)
+	var sz: Array = house.fixture_type(f).get("cells", [4, 4])
+	var w := float(sz[0]) * HouseData.CELL
+	var d := float(sz[1]) * HouseData.CELL
+	var out: Array = []
+	if f["type"] == "spiltrap":
+		var n := 16
+		var centre := hv.fixture_point(f, w * 0.5, 0.0, w * 0.5)
+		for k in n:
+			var a := TAU * 0.85 * float(k) / n
+			out.append(centre + Vector3(cos(a), 0, sin(a)) * w * 0.3 + Vector3(0, rise * float(k + 1) / n, 0))
+	else:
+		var n := 14
+		var run := d - 0.25
+		for k in n:
+			out.append(hv.fixture_point(f, w * 0.5, rise * float(k + 1) / n, run * float(k) / n + 0.14))
+	return out
+
+
+## A free spot on storey s just beside a fixture's footprint, the nearest
+## to `near` (on the plan), or INF.
+func _beside(house: HouseData, s: int, r: Rect2i, f: Dictionary, near := Vector3.INF) -> Vector3:
 	var c := HouseData.CELL
 	var lo := Vector2(r.position) * c
 	var hi := Vector2(r.end) * c
 	var mid := (lo + hi) * 0.5
 	var off := 0.5
+	var best := Vector3.INF
+	var bd := INF
 	for p: Vector2 in [Vector2(hi.x + off, mid.y), Vector2(mid.x, lo.y - off), Vector2(mid.x, hi.y + off), Vector2(lo.x - off, mid.y)]:
-		if _free(house, s, p, f):
-			return Vector3(p.x, house.base_y(s), p.y)
-	return Vector3.INF
+		if not _free(house, s, p, f):
+			continue
+		var dd := 0.0 if near == Vector3.INF else p.distance_to(Vector2(near.x, near.z))
+		if dd < bd:
+			bd = dd
+			best = Vector3(p.x, house.base_y(s), p.y)
+		if near == Vector3.INF:
+			break
+	return best
+
+
+## The stairs' paths in the house p is in or at (Player walks them).
+func stair_paths(p: Vector3) -> Array:
+	var id := inside(p, 0.6)
+	if id == "":
+		return []
+	return stairs(id).map(func(st): return st["path"])
 
 
 ## Whether a walker can stand at p on storey s: inside the outer walls, off

@@ -961,3 +961,23 @@ Amsterdam or Haarlem families.
 - `region_tests` checks that each client's house starts with their
   goals unmet, since a generated house could happen to satisfy one
   already.
+
+## Stairs on foot
+
+Walking into the foot or head of a stair now takes you along it, tread by
+tread, at a slow walk (`Player._climb`, 1.6 m/s along the treads). There
+are two kinds:
+
+- **steektrap**: about 3 m deep and rising a full storey;
+- **spiltrap**: a spiral round a post in a 1.5 m square.
+
+On the stair, any direction but back carries you on, and back turns you
+round once per press. That way the spiral works however the camera faces.
+
+The climb follows a path, not physics on the steps. These stairs are steep
+by modern standards (the Getty case study on Our Lord in the Attic says
+"steep 17th-century stairs"), and a 0.4 m capsule on 0.2 m treads at that
+angle snags or slides. A path keeps the climb calm and predictable.
+
+E at either end still takes you straight to the other end, for anyone who'd
+rather not walk it.

@@ -520,6 +520,18 @@ func _house_job(main: Node3D) -> void:
 		for i in 20:
 			await physics_frame
 		expect(houses.storey_at("koopman_mol", player.global_position) == 0, "and E at its head brings you down")
+		# On foot: walk into the foot of each stair and up it, then down the first.
+		var ups := []
+		for st: Dictionary in stairs:
+			var ok := await _walk_stair(player, st["path"], true)
+			var at := houses.storey_at("koopman_mol", player.global_position)
+			ups.append("%s %d->%d %s" % [st["type"], st["s"], at, ok])
+			if not ok or at != int(st["s"]) + 1:
+				ups.append("FAILED")
+		expect(not "FAILED" in ups and stairs.size() >= 2, "walking into a stair takes you up it on foot, spiral and straight (%s)" % ", ".join(ups))
+		var down := await _walk_stair(player, stairs[0]["path"], false)
+		expect(down and houses.storey_at("koopman_mol", player.global_position) == int(stairs[0]["s"]) and player.is_on_floor(),
+			"and walking into its head takes you down again")
 	else:
 		expect(false, "his house has a stair to climb")
 	# Back in, hand it over: the street keeps the new gable.
@@ -573,6 +585,31 @@ func _canal_client(main: Node3D) -> void:
 		and main.get_node_or_null("Client_" + id) == null,
 		"her stepped gable becomes a neck gable, she pays, and no longer waits at the door (open %s, gable was %s, done %s, now %s, waiting %s)" % [
 			opened, gable_was, id in career.done, hv.house.facade.get("gable", "") if hv != null else "-", main.get_node_or_null("Client_" + id) != null])
+
+
+## Stands the player at the foot (up) or head of a stair, facing into it,
+## and walks forward until off the other end. Whether they got there.
+func _walk_stair(player: Player, path: PackedVector3Array, up: bool) -> bool:
+	var e := path[0] if up else path[path.size() - 1]
+	var n := path[1] if up else path[path.size() - 2]
+	player.teleport(e + Vector3.UP * 0.05)
+	for i in 6:
+		await physics_frame
+	var d := n - e
+	player.camera_pivot.rotation.y = atan2(-d.x, -d.z)
+	Input.action_press("move_forward")
+	var on := false
+	for i in 600:
+		await physics_frame
+		if player.climbing():
+			on = true
+		elif on:
+			break
+	Input.action_release("move_forward")
+	for i in 10:
+		await physics_frame
+	var goal := path[path.size() - 1] if up else path[0]
+	return on and not player.climbing() and absf(player.global_position.y - goal.y) < 0.3
 
 
 ## Walks the player forward (camera-relative) for n physics frames.
