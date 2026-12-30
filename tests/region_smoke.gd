@@ -84,6 +84,18 @@ func _run() -> void:
 	var report := perf._compose(1)
 	perf.toggle()
 	expect(report.contains("FPS") and report.contains("streaming:"), "F3 shows where the frame goes")
+	# The far view in tiles at three levels of detail; trees' shadows from
+	# their stand-ins below high quality.
+	var tiles: int = main.far.find_children("Tile_*", "", false, false).size()
+	main.set_quality("medium")
+	var proxies := 0
+	for n in props.find_children("*_shadow", "MultiMeshInstance3D", true, false):
+		if (n as Node3D).visible and String(n.name).contains("tree"):
+			proxies += 1
+	var full_off := not props.tree_shadows_full
+	main.set_quality(PerfOverlay.quality())
+	expect(tiles >= 64 * 3 and full_off and proxies > 0 and props.tree_shadows_full == (PerfOverlay.quality() == "high"),
+		"the far view is %d tiles; on medium %d tree groups cast their stand-ins' shadows" % [tiles, proxies])
 	# Near the player, woods are trees, not their far masses, even where
 	# a wood's cell has no buildings in it.
 	var wood_at := Vector3.ZERO

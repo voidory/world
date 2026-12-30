@@ -981,3 +981,53 @@ angle snags or slides. A path keeps the climb calm and predictable.
 
 E at either end still takes you straight to the other end, for anyone who'd
 rather not walk it.
+
+## Headroom for weather and seasons
+
+Measured at four fixed views (counts from Godot's render info, at
+1280x720 under llvmpipe: the counts hold on any GPU, the times here don't).
+
+| View | Triangles | Draws | Shadow triangles (high / medium) |
+|---|---|---|---|
+| Spawn on the dike | 1328k → 817k | 204 → 208 | 281k / 84k |
+| Oude Kade quay | 2883k → 2394k | 1718 → 759 | 3456k / 882k |
+| Open polder | 922k → 416k | 233 → 242 | 115k / 42k |
+
+What changed:
+
+- **Far terrain in tiles.** The far view was one 500 x 500 grid, 553k
+  triangles drawn whole from every view, plus a ring past the map that
+  discarded its pixels across the whole map. It is now 2 km tiles, each
+  with three levels of detail (31, 125 and 500 m quads, switching at 3 and
+  7.5 km), with skirts to hide the cracks between levels. The ring is 24
+  tiles round the map with a real hole. The far view is now 42-53k
+  triangles, and the aerial renders are unchanged.
+- **Wood canopy per 512 m block.** Woods far off were one multimesh per
+  128 m cell, drawn at any distance: from the quay, over a thousand draws.
+  Now there is one per block, and a cell's masses are hidden, by zeroing
+  their transforms, where its trees are loaded.
+- **Tree shadows by quality.** On high, trees cast their own shadows, the
+  dappled shade under the limes. On medium and low they cast their
+  60-triangle stand-in's shadow instead, so the shadow pass at the quay
+  drops from 3.5M to 0.9M triangles.
+
+### Building mist and seasons cheaply
+
+This is my own reasoning from how Godot renders, not measured on your GPU:
+
+- **Morning mist**: use the environment's height fog (fog density plus
+  `fog_height` / `fog_height_density`). It is computed in the shading we
+  already do, so it costs next to nothing, and it lies low over the polders
+  the way ground mist does. Volumetric fog is the expensive route (a 3D
+  grid computed every frame); keep it as a high-quality extra if at all.
+  Mist cards (big soft quads) cost overdraw; use a few, not fields of them.
+- **Seasons**: one global shader value (like `look_style`) read by the
+  shaders that already exist: ground and leaf colour, leaf cards thinning
+  in autumn (fewer leaf pixels, so cheaper), snow on surfaces that face up
+  (roofs, ground) from the normal. That is a few instructions per pixel,
+  with no new draws. New geometry (bare-branch trees for winter) is the
+  part with a real cost; it is mostly content work.
+- What would eat the headroom: more alpha-tested leaves, more shadow
+  casters, and screen-space effects stacked on top (SSIL and SSR are on in
+  high). F3 shows the GPU time for each quality level, so measure it on
+  your machine before and after each effect.

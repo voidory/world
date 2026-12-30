@@ -164,6 +164,8 @@ func set_quality(q: String) -> void:
 	var lk := OS.get_environment("LOOK")
 	RegionLook.apply(env, $Sun, lk if lk != "" else look)
 	PerfOverlay.apply_quality(q, env, $Sun, get_viewport())
+	# Below high, trees cast their stand-ins' shadows, not their leaves'.
+	props.set_tree_shadows(q == "high")
 
 
 ## What is still streaming in, and what the region took to set up.

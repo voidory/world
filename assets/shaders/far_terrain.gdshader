@@ -11,9 +11,9 @@ uniform sampler2D colormap : source_color, filter_linear, repeat_disable;
 uniform vec2 world_size = vec2(16000.0, 16000.0);
 uniform vec3 focus = vec3(0.0);
 uniform float hole_radius = 250.0;
-uniform float drop = 0.0;
-// The ring past the map's edges: cut away over the map itself.
-uniform bool outer = false;
+// How far a tile's skirt (UV2.x = 1) hangs below its edge, to hide cracks
+// between tiles drawn at different detail.
+uniform float skirt = 6.0;
 
 varying vec3 world_pos;
 
@@ -25,7 +25,7 @@ void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float h = height_at(w.xz);
 	float near = 1.0 - smoothstep(hole_radius, hole_radius * 1.5, distance(w.xz, focus.xz));
-	VERTEX.y = h - drop - 0.8 * near;
+	VERTEX.y = h - 0.8 * near - skirt * UV2.x;
 	float e = 24.0;
 	float dx = height_at(w.xz + vec2(e, 0.0)) - height_at(w.xz - vec2(e, 0.0));
 	float dz = height_at(w.xz + vec2(0.0, e)) - height_at(w.xz - vec2(0.0, e));
@@ -35,9 +35,6 @@ void vertex() {
 
 void fragment() {
 	if (distance(world_pos.xz, focus.xz) < hole_radius) {
-		discard;
-	}
-	if (outer && all(greaterThan(world_pos.xz, vec2(8.0))) && all(lessThan(world_pos.xz, world_size - 8.0))) {
 		discard;
 	}
 	ALBEDO = texture(colormap, world_pos.xz / world_size).rgb;

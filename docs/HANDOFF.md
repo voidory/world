@@ -191,6 +191,11 @@ value openly as a game value.
      steps aren't climbed with physics: these stairs run at about 45-60
      degrees, nearer ladders than staircases, and a capsule on steps that
      steep snags or slides. E at either end still jumps you to the other.
+   - **Headroom**: far terrain in LOD tiles, wood canopy per block, tree
+     shadows from stand-ins below high (lookdev README, "Headroom for
+     weather and seasons", with how to add mist and seasons cheaply).
+     Still to measure on a real GPU: leaf overdraw (alpha-tested cards)
+     and SSIL/SSR cost at high.
 
 Each item says where to work and what test proves it.
 
