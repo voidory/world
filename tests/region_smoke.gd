@@ -204,12 +204,18 @@ func _run() -> void:
 		while Time.get_ticks_msec() - t_deck < 1500:
 			await process_frame
 		var held: float = lk0["now"]["deck"]
-		player.teleport(keep_at + Vector3.UP)
+		# Off the deck for sure: where you stood before may be a barge in
+		# this very lock, on the deck again.
+		player.teleport(rig * Vector3(0.0, 1.0, RegionProps.DECK_W + 12.0))
+		for i in 3:
+			await physics_frame
+		var off: bool = not main.props.on_deck(lk0, me)
 		t_deck = Time.get_ticks_msec()
 		while float(lk0["now"]["deck"]) < 1.0 and Time.get_ticks_msec() - t_deck < 6000:
 			await process_frame
-		expect(held == 0.0 and float(lk0["now"]["deck"]) == 1.0,
-			"the drawbridge waits while you stand on it (%.2f), and lifts once you're off" % held)
+		expect(held == 0.0 and off and float(lk0["now"]["deck"]) == 1.0,
+			"the drawbridge waits while you stand on it (%.2f), and lifts once you're off (%.2f)" % [held, float(lk0["now"]["deck"])])
+		player.teleport(keep_at + Vector3.UP)
 		main.props.set_lock(lk0, {"a": 0.0, "b": 0.0, "deck": 0.0})
 		# While another barge works the lock, it waits short of the gates.
 		lk0["by"] = "other"
