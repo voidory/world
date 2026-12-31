@@ -25,6 +25,7 @@ const KEYS := {
 	"hud_mode": [KEY_F2],
 	"study": [KEY_F],
 	"sketchbook": [KEY_TAB],
+	"time_on": [KEY_F6],
 }
 
 

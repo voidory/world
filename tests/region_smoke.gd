@@ -677,6 +677,18 @@ func _study_and_book(main: Node3D) -> void:
 	for i in 5:
 		await process_frame
 	expect(shown and hud.pin == Vector3.INF, "a pin puts the compass up (%s) and clears when you get there" % hud._compass_label.text)
+	# The day: dawn lays mist in the low ground; the hour is saved.
+	var day: RegionDay = main.day
+	day.set_hour(6.0)
+	var env: Environment = (main.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var misty := env.fog_height_density > 0.2 and env.fog_density > 0.001
+	main.save_path = "user://test_region.save"
+	main.save_region()
+	day.set_hour(15.0)
+	var clear := env.fog_height_density < 0.01
+	main.load_region()
+	expect(misty and clear and absf(day.hour - 6.0) < 0.05, "mist at dawn (height fog %.2f), none in the afternoon, and the hour comes back with the save (%.1f)" % [env.fog_height_density, day.hour])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 
 
 ## Stands the player off from a point along a direction, looking back at it.

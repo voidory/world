@@ -98,7 +98,7 @@ func _ready() -> void:
 	for k in [["WASD", "walk"], ["Shift · Space", "sprint, jump"], ["E", "talk, knock, board, go in"], ["Q", "tools out or away (your land, a garden job)"],
 			["1 · 2 · 3", "dig, raise, level"], ["4 · T · R", "plant and lay out, next piece, turn"],
 			["Click · Wheel", "work or place, brush size"], ["X", "take up a piece"], ["B", "buy the plot you're on"], ["F5 · F9", "save, load"],
-			["F · Tab", "study what's in view, the sketchbook"], ["H · F2", "these keys, the fuller screen"], ["Esc", "free the mouse"]]:
+			["F · Tab", "study what's in view, the sketchbook"], ["F6", "let an hour pass"], ["H · F2", "these keys, the fuller screen"], ["Esc", "free the mouse"]]:
 		var row := HBoxContainer.new()
 		keys.add_child(row)
 		label(k[0], 12, TEXT, row, true).custom_minimum_size = Vector2(104, 0)
@@ -479,6 +479,9 @@ func _captions(w: Dictionary, delta: float) -> void:
 		_place_shown = _place
 		var career: Career = world.get("career")
 		var yr := " · %d" % career.year if career != null else ""
+		var day: RegionDay = world.get("day")
+		if day != null:
+			yr += ", " + RegionDay.words(day.hour)
 		if w["in"]:
 			caption(_place, "%s%s" % [w["zone"], yr])
 		else:

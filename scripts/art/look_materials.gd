@@ -1026,6 +1026,17 @@ func _get_mat_unlocked(name: String) -> Material:
 	return m
 
 
+## By night (RegionDay's day_night) about one window in five shows a
+## candle's light, chosen by where it is: glass shaders add this.
+const NIGHT_GLOW := """
+	if (day_night > 0.01) {
+		vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float lit = step(0.8, hash(floor(wp.xz / 1.6) + floor(wp.y / 2.8) * 17.0));
+		EMISSION = vec3(1.0, 0.6, 0.28) * 0.9 * lit * day_night * GLOW_MASK;
+	}
+"""
+
+
 ## Locked: the street's shells are built on worker threads (RegionStreet).
 func glass() -> Material:
 	_lock.lock()
@@ -1049,7 +1060,7 @@ func _glass_unlocked() -> Material:
 """
 	if style == "flat":
 		lead = "ALBEDO = vec3(0.75, 0.82, 0.78); ALPHA = 0.25; ROUGHNESS = 0.1;"
-	sh.code = "shader_type spatial;\nrender_mode cull_disabled, depth_draw_opaque;\n" + COMMON + "void fragment() {" + lead + "}\n"
+	sh.code = "shader_type spatial;\nrender_mode cull_disabled, depth_draw_opaque;\nglobal uniform float day_night;\n" + COMMON + "void fragment() {" + lead + NIGHT_GLOW.replace("GLOW_MASK", "1.0") + "}\n"
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	_cache["glass"] = sm
@@ -1070,7 +1081,9 @@ func shell_glass(leaded: bool) -> Material:
 			cames = """vec2 p = UV * vec2(3.0, 4.0);
 	vec2 f = fract(p);
 	float l = step(0.05, f.x) * step(f.x, 0.95) * step(0.05, f.y) * step(f.y, 0.95);"""
-		sh.code = "shader_type spatial;\nrender_mode cull_disabled;\n" + COMMON + """
+		# By night (RegionDay) about one window in five shows a candle's
+		# light, chosen by where the window is, warmer low in the pane.
+		sh.code = "shader_type spatial;\nrender_mode cull_disabled;\nglobal uniform float day_night;\n" + COMMON + """
 void fragment() {
 	%s
 	float up = 1.0 - UV.y;
@@ -1079,6 +1092,11 @@ void fragment() {
 	ROUGHNESS = mix(0.6, 0.08, l);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.5, 0.8, l);
+	if (day_night > 0.01) {
+		vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float lit = step(0.8, hash(floor(wp.xz / 1.6) + floor(wp.y / 2.8) * 17.0));
+		EMISSION = vec3(1.0, 0.6, 0.28) * (0.6 + 0.8 * UV.y) * 1.4 * lit * l * day_night;
+	}
 }
 """ % cames
 		var sm := ShaderMaterial.new()
@@ -1129,7 +1147,7 @@ func _leaded_unlocked(cols: float, rows: float, roundel: bool) -> Material:
 	if _cache.has(key):
 		return _cache[key]
 	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode cull_disabled, depth_draw_opaque;\n" + COMMON + """
+	sh.code = "shader_type spatial;\nrender_mode cull_disabled, depth_draw_opaque;\nglobal uniform float day_night;\n" + COMMON + """
 void fragment() {
 	vec2 p = UV * vec2(%.1f, %.1f);
 	vec2 cell = floor(p);
@@ -1162,8 +1180,7 @@ void fragment() {
 	METALLIC = lead * 0.5;
 	// Crown glass is never flat: wobble the reflection a little per pane.
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(tiltn(cell, 0.12), 0.0)).xyz * (1.0 - lead));
-}
-""" % [cols, rows, "true" if roundel else "false"]
+""" % [cols, rows, "true" if roundel else "false"] + NIGHT_GLOW.replace("GLOW_MASK", "(1.0 - lead)") + "\n}\n"
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	_cache[key] = sm

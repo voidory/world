@@ -38,6 +38,8 @@ var houses: RegionHouses
 var street: RegionStreet
 ## What there is to study (F) and the sketchbook's entries.
 var study_lib: Study
+## The hour, the light with it, the mist.
+var day: RegionDay
 var _street_by_site := {}
 var perf: PerfOverlay
 var house_open: Node3D
@@ -69,6 +71,10 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var lk := OS.get_environment("LOOK")
 	RegionLook.apply(($WorldEnvironment as WorldEnvironment).environment, $Sun, lk if lk != "" else look)
+	day = RegionDay.new()
+	day.name = "Day"
+	add_child(day)
+	day.setup(($WorldEnvironment as WorldEnvironment).environment, $Sun, player)
 	var t := Time.get_ticks_msec()
 	# The far view's hole sits a little inside the near terrain's reach.
 	far.hole_radius = $Terrain.view_distance - 20.0
@@ -168,6 +174,8 @@ func set_quality(q: String) -> void:
 	var lk := OS.get_environment("LOOK")
 	RegionLook.apply(env, $Sun, lk if lk != "" else look)
 	PerfOverlay.apply_quality(q, env, $Sun, get_viewport())
+	if day != null:
+		day.relook()
 	# Below high, trees cast their stand-ins' shadows, not their leaves'.
 	props.set_tree_shadows(q == "high")
 
@@ -204,6 +212,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		message.emit(why if why != "" else "Bought: %s, %.1f ha" % [pl["name"], pl["area_ha"]])
 	elif event.is_action_pressed("interact"):
 		message.emit(interact())
+	elif event.is_action_pressed("time_on"):
+		day.set_hour(day.hour + 1.0)
+		message.emit("An hour on: %s, %d:%02d" % [RegionDay.words(day.hour), int(day.hour), int(fmod(day.hour, 1.0) * 60.0)])
 	elif event.is_action_pressed("save_game"):
 		save_region()
 		message.emit("Saved")
@@ -611,7 +622,7 @@ func save_region() -> void:
 		return
 	var p := player.global_position
 	f.store_var({"version": 3, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits(), "garden": garden.to_dict(),
-		"player": [p.x, p.y, p.z, player.camera_pivot.rotation.y]})
+		"player": [p.x, p.y, p.z, player.camera_pivot.rotation.y], "hour": day.hour if day != null else 7.0})
 	career.save()
 
 
@@ -638,6 +649,8 @@ func _apply_save(d: Dictionary) -> void:
 	terrain.import_edits(d.get("edits", {}))
 	plots.apply_dict(d.get("plots", {}))
 	garden.apply_dict(d.get("garden", {}))
+	if day != null and d.has("hour"):
+		day.set_hour(float(d["hour"]))
 	work.redraw()
 
 

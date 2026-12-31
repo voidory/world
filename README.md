@@ -31,6 +31,7 @@ screen yet.
 | Left mouse / wheel | Work the ground / brush size |
 | F | Study what's in the middle of the view: a canal-house front, a farm, a mill, a sluice, the weigh house... |
 | Tab | The sketchbook: Work, Notes, Ledger, Map (click the map or a Pin button to pin a place; the compass shows the way) |
+| F6 | Let an hour pass |
 | H / F2 | Show the keys / the fuller screen (every card, always; remembered) |
 | B | Buy the farmyard you're standing on |
 | E | Talk to someone, board a barge or cart, go into Zijlmonde's town hall |
@@ -57,6 +58,18 @@ how sure it is, plus how many are still to find. The data is in
 `data/study_1660.json`, which also holds the buildings' own notes: mill,
 sluice, bridge, fluyt, church, tower, town hall, weigh house, warehouse,
 hofje, gate.
+
+**The day goes by** (`region_day.gd`): about 24 minutes a day, the night
+four times faster. The sun rises in the east-north-east and sets in the
+west-north-west, and the light, sky and haze follow keyframes by the hour.
+The afternoon is the painterly look as it was. Mist lies in the low ground
+at dawn and burns off by mid-morning, and comes back thinly over the
+meadows at dusk. It is height fog below where you stand, so from a dike
+you look down into it while the towers stand clear. By night there are
+stars, a little moonlight, and a candle in about one window in five. There
+are no street lamps: Amsterdam lit its streets with Jan van der Heyden's
+oil lamps only from 1669. The hour is saved with the region. A new game
+starts at seven in the morning.
 
 Studying counts for the career, without locking anything away:
 

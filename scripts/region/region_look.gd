@@ -18,6 +18,9 @@ const SKY := preload("res://assets/shaders/sky.gdshader")
 static var _ground: ShaderMaterial
 static var _water: ShaderMaterial
 static var _models: ShaderMaterial
+## The ambient fill the look set (look_fill): the day dims it by night, and
+## a global shader parameter can't be read back in a running game.
+static var fill := Vector3.ZERO
 
 
 static func ground_material() -> ShaderMaterial:
@@ -55,7 +58,8 @@ static func apply(env: Environment, sun: DirectionalLight3D, style: String) -> v
 	env.ssao_enabled = true
 	match style:
 		"toy":
-			RenderingServer.global_shader_parameter_set("look_fill", Vector3(0.10, 0.13, 0.22))
+			fill = Vector3(0.10, 0.13, 0.22)
+			RenderingServer.global_shader_parameter_set("look_fill", fill)
 			_sky(sky_mat, Color(0.25, 0.5, 0.86), Color(0.78, 0.86, 0.94), Color(1.0, 1.0, 0.98), Color(0.68, 0.74, 0.86), 0.52, 0.12)
 			_sun(sun, -48.0, -35.0, Color(1.0, 0.97, 0.9), 1.25)
 			env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -74,7 +78,8 @@ static func apply(env: Environment, sun: DirectionalLight3D, style: String) -> v
 			env.adjustment_saturation = 1.12
 			env.adjustment_contrast = 1.04
 		"painterly":
-			RenderingServer.global_shader_parameter_set("look_fill", Vector3(0.10, 0.10, 0.11))
+			fill = Vector3(0.10, 0.10, 0.11)
+			RenderingServer.global_shader_parameter_set("look_fill", fill)
 			_sky(sky_mat, Color(0.28, 0.38, 0.52), Color(0.72, 0.7, 0.62), Color(1.0, 0.94, 0.8), Color(0.42, 0.44, 0.48), 0.5, 0.2)
 			_sun(sun, -24.0, -125.0, Color(1.0, 0.85, 0.62), 1.7)
 			env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -94,7 +99,8 @@ static func apply(env: Environment, sun: DirectionalLight3D, style: String) -> v
 			env.adjustment_saturation = 0.9
 			env.adjustment_contrast = 1.12
 		_:
-			RenderingServer.global_shader_parameter_set("look_fill", Vector3.ZERO)
+			fill = Vector3.ZERO
+			RenderingServer.global_shader_parameter_set("look_fill", fill)
 			_sky(sky_mat, Color(0.36, 0.53, 0.78), Color(0.76, 0.82, 0.88), Color(1, 1, 1), Color(0.7, 0.72, 0.78), 0.5, 0.15)
 			sky_mat.set_shader_parameter("clouds", 0.0)
 			_sun(sun, -30.0, -30.0, Color.WHITE, 1.0)

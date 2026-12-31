@@ -222,6 +222,14 @@ value openly as a game value.
      draws roads and dikes. Open: no farmhouse details to study yet (farm
      parts: hay barrack, byre, yard); garden pieces you or clients place
      aren't sites, so they can't be studied.
+   - **Day and mist** (`region_day.gd`, keyframes KEYS; the sky's stars;
+     `day_night` global for lit windows in `look_materials.gd`). Tests:
+     `tests/day_tests.gd`, smoke "mist at dawn". Open: no seasons (the
+     sun's hours are early May / early August); farms and the kit models
+     have no lit windows; the water is near black at night (it mirrors the
+     dark sky); Amsterdam's 1669 street lamps could come to Zijlmonde's
+     streets in the 1670s; light levels judged on llvmpipe renders, to
+     check on a real GPU.
 
 Each item says where to work and what test proves it.
 

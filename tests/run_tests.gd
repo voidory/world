@@ -45,6 +45,7 @@ func _run() -> void:
 	ct.run_advice()
 	test_ui_scripts_load()
 	load("res://tests/study_tests.gd").new(self).run()
+	load("res://tests/day_tests.gd").new(self).run()
 	# A test file that fails to parse must fail the run, not stall it.
 	var region_tests: GDScript = load("res://tests/region_tests.gd")
 	if region_tests and region_tests.can_instantiate():
