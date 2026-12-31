@@ -24,13 +24,11 @@ extends Node
 const NIGHT_PACE := 4.0
 const NIGHT_FROM := 21.5
 const NIGHT_TO := 5.0
-## Sunrise and sunset, and the sun's height at noon (degrees). At
-## Amsterdam's latitude (52.4 N) the noon sun stands about 38 degrees high
-## at the equinoxes and 61 at midsummer: 50 is early May or early August,
-## and so are these hours, rounded (no seasons yet).
+## The keyframes (KEYS) were set for a day with the sun up from 5.8 to
+## 20.4: through the year (RegionSeason) the real day is stretched onto
+## them, so dawn's colours come at the real sunrise, in June or December.
 const SUNRISE := 5.8
 const SUNSET := 20.4
-const NOON_HEIGHT := 50.0
 
 ## hour -> [sun colour, sun energy, sky top, horizon, cloud lit, cloud
 ## shade, ambient energy, fog colour, fog density, mist 0..1, exposure,
@@ -50,6 +48,10 @@ const KEYS := [
 ]
 
 var hour := 7.0
+## Days gone by since the game began: with the hour, the time of year.
+var day := 0
+## A season held (0 spring .. 3 winter), or -1: they come in turn.
+var season_pin := -1
 var running := true
 var env: Environment
 var sun: DirectionalLight3D
@@ -79,7 +81,10 @@ func relook() -> void:
 func _process(delta: float) -> void:
 	if not running or env == null:
 		return
-	hour = fmod(hour + delta / seconds_per_hour * (NIGHT_PACE if is_night() else 1.0), 24.0)
+	hour += delta / seconds_per_hour * (NIGHT_PACE if is_night() else 1.0)
+	if hour >= 24.0:
+		hour -= 24.0
+		day += 1
 	_tick -= delta
 	if _tick <= 0.0:
 		_tick = 0.1
@@ -87,13 +92,50 @@ func _process(delta: float) -> void:
 
 
 func is_night() -> bool:
-	return hour >= NIGHT_FROM or hour < NIGHT_TO
+	var k := key_hour(hour, year())
+	return k >= NIGHT_FROM or k < NIGHT_TO
 
 
-## Sets the hour (0..24) and lights it at once.
+## Sets the hour (0..24) and lights it at once; past midnight is the next
+## day.
 func set_hour(h: float) -> void:
+	day += floori(h / 24.0)
 	hour = fposmod(h, 24.0)
 	apply()
+
+
+## The point of the year (0..1 from 1 March): the days gone by, or the
+## season held. A new game (day 0) begins in mid-April.
+func year() -> float:
+	if season_pin >= 0:
+		return RegionSeason.pinned_t(season_pin)
+	return fposmod(0.1 + (day + hour / 24.0) / (4.0 * RegionSeason.DAYS_PER_SEASON), 1.0)
+
+
+## Holds a season (0..3) or lets them come in turn (-1).
+func pin_season(s: int) -> void:
+	season_pin = s
+	apply()
+
+
+## How the year looks now (RegionSeason.look).
+func season_look() -> Dictionary:
+	return RegionSeason.look(year())
+
+
+## Whether the waters bear you and the ground is too hard to dig.
+func frozen() -> bool:
+	return bool(season_look()["frozen"])
+
+
+## The keyframes' hour for a real solar hour h on year point t: the day
+## (sunrise to sunset) and the night stretched onto KEYS' own.
+static func key_hour(h: float, t: float) -> float:
+	var span := RegionSeason.day_span(t)
+	if h >= span.x and h <= span.y:
+		return SUNRISE + (h - span.x) / (span.y - span.x) * (SUNSET - SUNRISE)
+	var n := fposmod(h - span.y, 24.0) / (24.0 - (span.y - span.x))
+	return fmod(SUNSET + n * (24.0 - (SUNSET - SUNRISE)), 24.0)
 
 
 ## The keyframe values at an hour, blended.
@@ -113,25 +155,18 @@ static func at(h: float) -> Array:
 	return at(0.0)
 
 
-## The sun's height (degrees; below 0 under the horizon) and bearing
-## (degrees from north, clockwise) at an hour.
-static func sun_angles(h: float) -> Vector2:
-	var t := (h - SUNRISE) / (SUNSET - SUNRISE)
-	var height := NOON_HEIGHT * sin(PI * t) if t >= 0.0 and t <= 1.0 else -10.0
-	var bearing := lerpf(70.0, 290.0, clampf(t, 0.0, 1.0))
-	return Vector2(height, bearing)
-
-
 ## How much mist there is now, 0..1.
 func mist() -> float:
-	return float(at(hour)[9])
+	return float(at(key_hour(hour, year()))[9]) * float(season_look()["mist"])
 
 
 func apply() -> void:
 	if env == null:
 		return
-	var v := at(hour)
-	var ang := sun_angles(hour)
+	var t := year()
+	var v := at(key_hour(hour, t))
+	var ang := RegionSeason.sun(hour, t)
+	var sl := RegionSeason.look(t)
 	var night := float(v[11])
 	# By night the light comes from a moon high in the south-east.
 	var el := ang.x if ang.x > 2.0 else 35.0
@@ -144,31 +179,53 @@ func apply() -> void:
 	# North is -Z, east +X: where the sun stands, seen from the ground.
 	var s := Vector3(sin(a) * cos(e), sin(e), -cos(a) * cos(e))
 	sun.global_basis = Basis.looking_at(-s, Vector3.UP if absf(s.y) < 0.99 else Vector3.FORWARD)
-	sun.light_color = v[0]
-	sun.light_energy = float(v[1])
+	# Winter's light: a weaker, whiter sun under a paler, greyer sky.
+	var grey := float(sl["grey"])
+	sun.light_color = (v[0] as Color).lerp(Color(0.92, 0.9, 0.86), grey * 0.5)
+	sun.light_energy = float(v[1]) * (1.0 - 0.4 * grey)
 	if sky_mat != null:
-		sky_mat.set_shader_parameter("top_color", v[2])
-		sky_mat.set_shader_parameter("horizon_color", v[3])
-		sky_mat.set_shader_parameter("ground_color", (v[3] as Color).darkened(0.3))
-		sky_mat.set_shader_parameter("cloud_lit", v[4])
-		sky_mat.set_shader_parameter("cloud_shade", v[5])
+		sky_mat.set_shader_parameter("top_color", _greyed(v[2], grey))
+		sky_mat.set_shader_parameter("horizon_color", _greyed(v[3], grey))
+		sky_mat.set_shader_parameter("ground_color", _greyed((v[3] as Color).darkened(0.3), grey))
+		sky_mat.set_shader_parameter("cloud_lit", _greyed(v[4], grey))
+		sky_mat.set_shader_parameter("cloud_shade", _greyed(v[5], grey))
 		sky_mat.set_shader_parameter("night", night)
 		# No sun disc by night: the moon is the same light, smaller and pale.
 		sky_mat.set_shader_parameter("sun_size", 0.99993 if night < 0.5 else 0.99997)
 	env.ambient_light_energy = float(v[6])
 	RenderingServer.global_shader_parameter_set("look_fill", _fill * lerpf(1.0, 0.6, night))
 	RenderingServer.global_shader_parameter_set("day_night", night)
-	var m := float(v[9])
+	var m := minf(float(v[9]) * float(sl["mist"]), 1.0)
+	_season_globals(sl)
 	env.fog_light_color = v[7]
 	env.fog_density = float(v[8]) + m * 0.0016
 	# Mist in the low ground: thickest below where you stand.
 	var ground := watcher.global_position.y - 1.0 if watcher != null else 0.0
 	env.fog_height = ground + 0.4
 	env.fog_height_density = m * 0.35
-	env.tonemap_exposure = float(v[10])
+	env.tonemap_exposure = float(v[10]) * (1.0 - 0.15 * float(sl["snow"]))
 
 
-## The part of the day, in words, for captions.
+static func _greyed(c: Color, k: float) -> Color:
+	var l := c.r * 0.3 + c.g * 0.55 + c.b * 0.15
+	return c.lerp(Color(l, l, l * 1.03), k * 0.7)
+
+
+func _season_globals(sl: Dictionary) -> void:
+	RenderingServer.global_shader_parameter_set("season", Vector4(sl["bare"], sl["snow"], sl["ice"], sl["autumn"]))
+	var g: Color = sl["grass"]
+	var l: Color = sl["leaf"]
+	RenderingServer.global_shader_parameter_set("season_grass", Vector3(g.r, g.g, g.b))
+	RenderingServer.global_shader_parameter_set("season_leaf", Vector3(l.r, l.g, l.b))
+
+
+## The part of the day and the time of year in words, for captions: "early
+## May, morning".
+func say() -> String:
+	return "%s, %s" % [RegionSeason.words(year()), words(key_hour(hour, year()))]
+
+
+## The part of the day (in KEYS' hours), in words.
 static func words(h: float) -> String:
 	if h < 4.5 or h >= 22.0:
 		return "night"

@@ -29,6 +29,8 @@ var player: Player
 ## zone}], vehicle: Node3D, s, dir (+1 or -1 when moving, 0 docked), speed, at (stop index)}
 var routes: Array[Dictionary] = []
 var riding: Dictionary = {}
+## () -> bool: the water frozen (RegionDay.frozen); barges are laid up.
+var frozen: Callable
 
 
 func setup(p_ground: RegionGround, p_zones: RegionZones, p_career: Career, p_player: Player) -> void:
@@ -435,6 +437,8 @@ func stop_near(p: Vector3) -> Dictionary:
 func refusal(st: Dictionary) -> String:
 	if st.is_empty():
 		return "No barge or cart stops here"
+	if String(st["route"]["kind"]) == "barge" and frozen.is_valid() and bool(frozen.call()):
+		return "The water's frozen: the barge is laid up till the thaw. The ice will carry you, or take a cart"
 	var dest: Dictionary = st["other"]
 	var why := zones.why_closed(dest["zone"], career.reputation)
 	if why != "":

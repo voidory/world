@@ -14,6 +14,12 @@ void vertex() {
 
 void fragment() {
 	vec3 c = lk_srgb(COLOR.rgb);
+	// The grass through the year (RegionSeason): fields and verges, not
+	// paving or tracks.
+	float grassy = smoothstep(0.84, 0.9, COLOR.a);
+	c *= mix(vec3(1.0), season_grass, grassy);
+	// Winter grass stays green in Holland's pastures, but dull.
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(1.05, 1.0, 0.85), season.x * 0.45 * grassy);
 	if (look_style != 0) {
 		float fw = length(fwidth(wpos.xz));
 		float clump = lk_fbm(wpos.xz * 0.28) - 0.5;
@@ -60,6 +66,13 @@ void fragment() {
 		// Toward the painters' olive and umber: less chroma, darker greens.
 		float l = dot(c, vec3(0.3, 0.55, 0.15));
 		c = mix(c, l * vec3(0.95, 1.0, 0.72), 0.3) * vec3(0.62, 0.7, 0.58);
+	}
+	if (season.y > 0.001) {
+		// Snow: thinner and trodden on streets and tracks.
+		float lie = lk_snow(1.0, wpos.xz) * mix(0.55, 1.0, smoothstep(0.84, 0.9, COLOR.a));
+		// Thin snow, the grass showing through in patches and tussocks.
+		lie *= smoothstep(0.38, 0.62, lk_fbm(wpos.xz * 0.35) + 0.12 * season.y) * (0.75 + 0.25 * lk_noise(wpos.xz * 3.0));
+		c = mix(c, vec3(0.56, 0.58, 0.62), lie);
 	}
 	ALBEDO = c;
 	ROUGHNESS = 0.95;

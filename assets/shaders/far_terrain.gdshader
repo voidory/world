@@ -37,6 +37,13 @@ void fragment() {
 	if (distance(world_pos.xz, focus.xz) < hole_radius) {
 		discard;
 	}
-	ALBEDO = texture(colormap, world_pos.xz / world_size).rgb;
+	vec3 c = texture(colormap, world_pos.xz / world_size).rgb;
+	// The year: green ground takes the grass's tint; snow lies on all but
+	// the water (dark and blue).
+	float green = smoothstep(0.0, 0.05, c.g - max(c.r, c.b));
+	c *= mix(vec3(1.0), season_grass, green);
+	float wet = smoothstep(0.02, 0.0, c.r - c.b);
+	c = mix(c, vec3(0.56, 0.58, 0.62), season.y * 0.85 * (1.0 - wet));
+	ALBEDO = c;
 	ROUGHNESS = 0.95;
 }

@@ -42,6 +42,7 @@ shader = ExtResource("water_sh")
 
 [sub_resource type="ShaderMaterial" id="plant_mat"]
 shader = ExtResource("models_sh")
+shader_parameter/plant = 1.0
 
 [node name="Region" type="Node3D"]
 script = ExtResource("1")

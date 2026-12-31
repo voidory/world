@@ -10,6 +10,10 @@ render_mode cull_back;
 #include "res://assets/shaders/look_noise.gdshaderinc"
 #include "res://assets/shaders/look_light.gdshaderinc"
 
+// Tufts, reeds and flowers (Vegetation's material sets 1): they take the
+// grass's colour through the year.
+uniform float plant = 0.0;
+
 varying vec3 wpos;
 varying vec3 wnrm;
 varying float ly;
@@ -29,6 +33,16 @@ void fragment() {
 	vec3 c = lk_srgb(COLOR.rgb);
 	float rough = 0.85;
 	float spec = 0.3;
+	if (plant > 0.5) {
+		// Grass, reeds and flowers through the year; dead and straw-pale
+		// once the trees are bare.
+		c *= season_grass;
+		float l = dot(c, vec3(0.3, 0.55, 0.15));
+		c = mix(c, vec3(l * 1.25, l * 1.0, l * 0.55), season.x * 0.75);
+	}
+	// The year on the trees (RegionSeason): leaves turned (season.w) and
+	// gone (season.x), but not on firs; twig colour where they're gone.
+	vec3 twig = vec3(0.075, 0.06, 0.05);
 	if (look_style != 0) {
 		int kind = int(round(COLOR.a * 8.0));
 		vec3 n = abs(wnrm);
@@ -151,17 +165,43 @@ void fragment() {
 					}
 				}
 				bool stem = abs(q.x - 0.5) < 0.012 * grow && q.y < 0.9;
-				if (best <= 0.0 && !stem) {
-					discard;
+				// Leaves fall patch by patch: where they're gone the sprig
+				// is its stem and leaf ribs, a spray of twigs.
+				bool gone = shape < 1.5 && lk_hash(floor(wpos.xz * 1.4) + floor(wpos.y * 1.4) * 3.7) < season.x;
+				if (gone) {
+					if (!(stem || (best > 0.0 && vein < 0.16 * grow))) {
+						discard;
+					}
+					c = twig;
+				} else {
+					if (best <= 0.0 && !stem) {
+						discard;
+					}
+					c *= mix(0.82, 1.15, lk_hash(vec2(id, floor(wpos.x * 2.0) + floor(wpos.z * 2.0) * 7.0)));
+					c *= mix(0.8, 1.0, smoothstep(0.0, 0.25, vein));
 				}
-				c *= mix(0.82, 1.15, lk_hash(vec2(id, floor(wpos.x * 2.0) + floor(wpos.z * 2.0) * 7.0)));
-				c *= mix(0.8, 1.0, smoothstep(0.0, 0.25, vein));
-			} else if (UV.y > 0.5) {
+				if (shape > 1.5) {
+					c /= season_leaf;
+				}
+			} else {
 				// A cluster's core under the cards (its UV (0, 1) after
 				// glTF's flip; stand-ins and firs have none): the crown's
-				// shaded inside.
-				c *= 0.55;
+				// shaded inside. Bare, it thins to a haze of twigs.
+				float lace = lk_noise(wpos.xz * 5.0 + vec2(wpos.y * 3.0));
+				if (lace < season.x * (UV.y > 0.5 ? 0.85 : 0.6)) {
+					discard;
+				}
+				if (UV.y > 0.5) {
+					c *= 0.55;
+				}
+				c = mix(c, twig, smoothstep(0.2, 0.7, season.x));
 			}
+			// Leaves still on: spring's fresh green to summer's dark, then
+			// autumn's yellows and browns, a tree at a time.
+			float tree = lk_hash(floor(wpos.xz / 5.0) + 31.0);
+			vec3 turned = mix(vec3(0.42, 0.24, 0.03), vec3(0.2, 0.07, 0.015), tree) * (0.8 + 0.4 * lk_hash(floor(wpos.xz * 2.0)));
+			c *= season_leaf;
+			c = mix(c, turned, season.w * (0.55 + 0.45 * tree) * (1.0 - step(1.5, floor(UV.x))));
 			float clump = lk_fbm(wpos.xz * 1.6 + wpos.y * 1.3);
 			c *= mix(0.68, 1.15, smoothstep(0.25, 0.75, clump));
 			c *= mix(0.78, 1.05, wnrm.y * 0.5 + 0.5);
@@ -183,6 +223,12 @@ void fragment() {
 			c *= 1.0 - streak * 0.12 * mid;
 		}
 		c = lk_grade(c);
+		if (season.y > 0.001 && plant < 0.5) {
+			// Snow on roofs and on what faces up; lightly on boughs.
+			float roof = (kind == 5 || kind == 4 || kind == 1) ? 1.0 : (kind == 0 ? 0.5 : 0.0);
+			float lie = lk_snow(max(wnrm.y, roof * smoothstep(0.25, 0.45, wnrm.y)), wpos.xz) * max(roof, step(0.7, wnrm.y));
+			c = mix(c, vec3(0.56, 0.58, 0.62), lie);
+		}
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

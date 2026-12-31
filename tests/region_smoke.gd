@@ -318,6 +318,7 @@ func _run() -> void:
 	await _house_job(main)
 	_street(main)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))
 	# Go 1.5 km east, into the Wijde: the ground there streams in.
 	p = spot
@@ -689,6 +690,38 @@ func _study_and_book(main: Node3D) -> void:
 	main.load_region()
 	expect(misty and clear and absf(day.hour - 6.0) < 0.05, "mist at dawn (height fog %.2f), none in the afternoon, and the hour comes back with the save (%.1f)" % [env.fog_height_density, day.hour])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
+	# Winter: the water bears you, barges are laid up, the ground won't dig.
+	day.pin_season(3)
+	var ice: RegionIce = main.ice
+	var keep_at := player.global_position
+	var wet := Vector3.INF
+	for k in 400:
+		var q := keep_at + Vector3(cos(k * 0.7), 0.0, sin(k * 0.7)) * (2.0 + k * 0.5)
+		if not is_nan(ice.level_at(q.x, q.z)):
+			wet = Vector3(q.x, ice.level_at(q.x, q.z), q.z)
+			break
+	var barge := {}
+	for rt: Dictionary in main.travel.routes:
+		if String(rt["kind"]) == "barge":
+			barge = {"route": rt, "stop": 0, "other": rt["stops"][1]}
+	var laid_up: String = main.travel.refusal(barge) if not barge.is_empty() else ""
+	var stood := false
+	if wet != Vector3.INF:
+		main.terrain.load_around(wet, 40.0)
+		player.teleport(wet + Vector3.UP * 0.8)
+		for i in 60:
+			await physics_frame
+		stood = absf(player.global_position.y - wet.y) < 0.3 and player.on_ice
+	var no_plant: String = main.garden.place("fruit_tree", Vector2(keep_at.x, keep_at.z), 0.0)
+	expect(stood and "frozen" in laid_up and main.plots.frozen() and "frozen" in no_plant,
+		"in a held winter you stand on the ice (%s), the barge is laid up, and nothing is dug or planted" % ("at %.1f" % player.global_position.y if wet != Vector3.INF else "no water near"))
+	day.pin_season(1)
+	for i in 30:
+		await physics_frame
+	expect(not player.on_ice and not main.plots.frozen() and not "frozen" in String(main.travel.refusal(barge)),
+		"in summer the ice is gone: down to the ditch bed (%.1f), barges run, the spade goes in" % player.global_position.y)
+	day.pin_season(-1)
+	player.teleport(keep_at + Vector3.UP * 0.5)
 
 
 ## Stands the player off from a point along a direction, looking back at it.

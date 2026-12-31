@@ -162,6 +162,15 @@ func pay_for(cost: float, q: Vector2) -> String:
 
 # -- the ledger (ToolController) ---------------------------------------------------------
 
+## () -> bool: the ground frozen hard (RegionDay.frozen): no digging.
+var frost: Callable
+
+
+## Whether the ground is frozen too hard to dig.
+func frozen() -> bool:
+	return frost.is_valid() and bool(frost.call())
+
+
 func can_edit_at(p: Vector3) -> bool:
 	_on_job = work != null and work.can_work_at(Vector2(p.x, p.z))
 	return can_edit_xz(p.x, p.z)

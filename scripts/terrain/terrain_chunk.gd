@@ -73,6 +73,7 @@ static func compute(q, c: Vector2i) -> Dictionary:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var heights := PackedFloat32Array()
+	var water_open := []
 	verts.resize(count)
 	normals.resize(count)
 	colors.resize(count)
@@ -111,7 +112,7 @@ static func compute(q, c: Vector2i) -> Dictionary:
 			indices[k + 3] = b; indices[k + 4] = d; indices[k + 5] = cc
 			k += 6
 	return {"verts": verts, "normals": normals, "colors": colors, "indices": indices,
-		"heights": heights, "water": _water_verts(q, n, ox, oz, block, bw)}
+		"heights": heights, "water": _water_verts(q, n, ox, oz, block, bw, water_open), "water_open": water_open}
 
 
 ## Puts computed data on the chunk's nodes (main thread).
@@ -126,15 +127,18 @@ func apply(data: Dictionary) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_mesh_instance.mesh = mesh
 	_shape.map_data = data.heights
-	_apply_water(data.water)
+	_apply_water(data.water, data.water_open)
 
 
 ## Water quads over every cell with a vertex under water. Each corner sits at
 ## its own water level (lakes are flat, rivers slope); a dry corner with no
 ## level is tucked under the ground, so the waterline follows the shore
 ## contour instead of the grid.
-static func _water_verts(q, n: int, ox: int, oz: int, block: PackedFloat32Array, bw: int) -> PackedVector3Array:
+## open (filled here, one per vertex): black where the water stays open in
+## a frost (the sea and the Binnenzee), white where it can freeze.
+static func _water_verts(q, n: int, ox: int, oz: int, block: PackedFloat32Array, bw: int, open: Array) -> PackedVector3Array:
 	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
 	# Each vertex's water level once (block holds the heights, with a margin).
 	var lv := PackedFloat32Array()
 	lv.resize((n + 1) * (n + 1))
@@ -170,10 +174,14 @@ static func _water_verts(q, n: int, ox: int, oz: int, block: PackedFloat32Array,
 			var c := Vector3(x * s, y[2], (z + 1) * s)
 			var e := Vector3((x + 1) * s, y[3], (z + 1) * s)
 			verts.append_array([a, b, c, b, e, c])
+			var g: int = q.vertex_biome(ox + x, oz + z)
+			var col := Color.BLACK if g == RegionLayout.Cover.SEA or g == RegionLayout.Cover.INLAND_SEA else Color.WHITE
+			cols.append_array([col, col, col, col, col, col])
+	open.append(cols)
 	return verts
 
 
-func _apply_water(verts: PackedVector3Array) -> void:
+func _apply_water(verts: PackedVector3Array, open: Array) -> void:
 	if verts.is_empty():
 		if _water:
 			_water.queue_free()
@@ -191,6 +199,8 @@ func _apply_water(verts: PackedVector3Array) -> void:
 	normals.resize(verts.size())
 	normals.fill(Vector3.UP)
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	if not open.is_empty() and (open[0] as PackedColorArray).size() == verts.size():
+		arrays[Mesh.ARRAY_COLOR] = open[0]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_water.mesh = mesh

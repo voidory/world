@@ -32,6 +32,7 @@ screen yet.
 | F | Study what's in the middle of the view: a canal-house front, a farm, a mill, a sluice, the weigh house... |
 | Tab | The sketchbook: Work, Notes, Ledger, Map (click the map or a Pin button to pin a place; the compass shows the way) |
 | F6 | Let an hour pass |
+| F7 | Hold a season (spring, summer, autumn, winter) or let them come in turn (remembered) |
 | H / F2 | Show the keys / the fuller screen (every card, always; remembered) |
 | B | Buy the farmyard you're standing on |
 | E | Talk to someone, board a barge or cart, go into Zijlmonde's town hall |
@@ -60,7 +61,7 @@ sluice, bridge, fluyt, church, tower, town hall, weigh house, warehouse,
 hofje, gate.
 
 **The day goes by** (`region_day.gd`): about 24 minutes a day, the night
-four times faster. The sun rises in the east-north-east and sets in the
+four times faster. In summer the sun rises in the east-north-east and sets in the
 west-north-west, and the light, sky and haze follow keyframes by the hour.
 The afternoon is the painterly look as it was. Mist lies in the low ground
 at dawn and burns off by mid-morning, and comes back thinly over the
@@ -70,6 +71,20 @@ stars, a little moonlight, and a candle in about one window in five. There
 are no street lamps: Amsterdam lit its streets with Jan van der Heyden's
 oil lamps only from 1669. The hour is saved with the region. A new game
 starts at seven in the morning.
+
+**The year turns** (`region_season.gd`): three game days to a season, a
+year in twelve days (about three and a half hours of play), from a new
+game in mid-April. F7 holds one season instead. The sun follows the date
+at Amsterdam's latitude, in solar time as the town clocks kept it: noon at
+14 degrees in December and 61 in June, days from about 8:15 to 15:45 in
+midwinter and 3:45 to 20:15 at midsummer. Leaves come out in late April
+and May, turn in October, and are gone by late November, leaving twigs;
+reeds go straw-pale; winter light is weaker and greyer; mist is thickest
+in autumn. From mid-December to mid-February it freezes, as most winters
+did in the Little Ice Age: snow on the fields and roofs, and ice on the
+ditches, canals and lakes (the sea and the Binnenzee stay open). The ice
+bears you and you skate on it, faster and gliding; the barges are laid up
+till the thaw; digging and planting wait.
 
 Studying counts for the career, without locking anything away:
 

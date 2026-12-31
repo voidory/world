@@ -5,6 +5,16 @@
 // broad highlights).
 global uniform int look_style;
 global uniform vec3 look_fill;
+// The year (RegionDay, RegionSeason): x leaves gone, y snow, z ice, w
+// leaves turned; the grass's and the leaves' tints.
+global uniform vec4 season;
+global uniform vec3 season_grass;
+global uniform vec3 season_leaf;
+
+// Snow lying on an upward face (world normal ny), as much as there is.
+float lk_snow(float ny, vec2 xz) {
+	return smoothstep(0.35, 0.75, ny) * smoothstep(0.0, 0.6, season.y);
+}
 
 // The look's grade on a surface colour (linear), the same for the kit models
 // and the houses (LookMaterials "region"): in the painterly look, toward the

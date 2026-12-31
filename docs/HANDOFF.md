@@ -230,6 +230,17 @@ value openly as a game value.
      dark sky); Amsterdam's 1669 street lamps could come to Zijlmonde's
      streets in the 1670s; light levels judged on llvmpipe renders, to
      check on a real GPU.
+   - **Seasons** (`region_season.gd`: the sun by date, looks by month,
+     frost; globals `season`, `season_grass`, `season_leaf` declared in
+     `look_light.gdshaderinc`; `region_ice.gd`, a slab under the player
+     on frozen water; `Player.on_ice` skating; frost checks in
+     `RegionTravel.refusal`, `RegionPlots.frozen`, `RegionGarden.place`).
+     Water meshes carry a vertex colour: black where it never freezes
+     (sea, Binnenzee). Tests in `day_tests.gd`, smoke "held winter".
+     Open: winters are all the same (no mild ones, no thaw spells);
+     distant low-detail street houses take no roof snow; no skaters,
+     sledges or ice fairs (koek-en-zopie) yet; firs aren't told apart in
+     the far stand-ins, so they go bare too.
 
 Each item says where to work and what test proves it.
 

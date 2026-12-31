@@ -26,6 +26,7 @@ const KEYS := {
 	"study": [KEY_F],
 	"sketchbook": [KEY_TAB],
 	"time_on": [KEY_F6],
+	"season": [KEY_F7],
 }
 
 

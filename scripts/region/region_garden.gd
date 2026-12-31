@@ -26,6 +26,8 @@ var data: Dictionary
 var terrain: TerrainWorld
 ## Whether you may place at a point (Vector2) -> bool.
 var can_place: Callable
+## () -> bool: the ground frozen (RegionDay.frozen): nothing is planted.
+var frozen: Callable
 ## Pays for what you place: (cost, at: Vector2) -> String, "" if paid.
 var pay: Callable
 
@@ -121,6 +123,8 @@ func try_place(at: Vector3) -> void:
 
 ## Places one piece. Returns what happened, for the HUD.
 func place(t: String, q: Vector2, r: float) -> String:
+	if frozen.is_valid() and bool(frozen.call()):
+		return "The ground's frozen: planting waits for the thaw"
 	if not can_place.is_null() and not can_place.call(q):
 		return "You can only work on your own land or a client's"
 	var cost := float(piece(t).get("price", 0.0))
@@ -138,6 +142,8 @@ func place(t: String, q: Vector2, r: float) -> String:
 func place_line(t: String, a: Vector2, b: Vector2) -> String:
 	var p := piece(t)
 	var length := a.distance_to(b)
+	if frozen.is_valid() and bool(frozen.call()):
+		return "The ground's frozen: planting waits for the thaw"
 	if length < 0.5:
 		return place(t, a, rot)
 	var d := (b - a) / length

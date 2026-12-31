@@ -40,6 +40,8 @@ var street: RegionStreet
 var study_lib: Study
 ## The hour, the light with it, the mist.
 var day: RegionDay
+## In a frost, the ice under you.
+var ice: RegionIce
 var _street_by_site := {}
 var perf: PerfOverlay
 var house_open: Node3D
@@ -147,6 +149,14 @@ func _ready() -> void:
 	if not saved.is_empty():
 		_apply_save(saved)
 	tools.ledger = plots
+	plots.frost = day.frozen
+	garden.frozen = day.frozen
+	travel.frozen = day.frozen
+	ice = RegionIce.new()
+	ice.name = "Ice"
+	add_child(ice)
+	ice.setup(day, terrain, player)
+	_load_season_pin()
 	tools.message.connect(func(t2: String): message.emit(t2))
 	spawn.y = terrain.get_height(spawn.x, spawn.z) + 1.0
 	player.spawn_point = spawn
@@ -214,7 +224,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		message.emit(interact())
 	elif event.is_action_pressed("time_on"):
 		day.set_hour(day.hour + 1.0)
-		message.emit("An hour on: %s, %d:%02d" % [RegionDay.words(day.hour), int(day.hour), int(fmod(day.hour, 1.0) * 60.0)])
+		message.emit("An hour on: %s, %d:%02d" % [day.say(), int(day.hour), int(fmod(day.hour, 1.0) * 60.0)])
+	elif event.is_action_pressed("season"):
+		day.pin_season(day.season_pin + 1 if day.season_pin < 3 else -1)
+		var cf := ConfigFile.new()
+		cf.load(SETTINGS)
+		cf.set_value("world", "season", day.season_pin)
+		cf.save(SETTINGS)
+		message.emit(("Seasons: as they come (%s)" % RegionSeason.words(day.year())) if day.season_pin < 0 else "Always %s" % RegionSeason.NAMES[day.season_pin])
 	elif event.is_action_pressed("save_game"):
 		save_region()
 		message.emit("Saved")
@@ -616,13 +633,23 @@ func _board_closed() -> void:
 	message.emit("Out on the Dam")
 
 
+const SETTINGS := "user://settings.cfg"
+
+
+## The season held, if one is (F7), from the settings.
+func _load_season_pin() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) == OK:
+		day.pin_season(int(cf.get_value("world", "season", -1)))
+
+
 func save_region() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
 		return
 	var p := player.global_position
 	f.store_var({"version": 3, "plots": plots.to_dict(), "zones": zones.to_dict(), "edits": terrain.export_edits(), "garden": garden.to_dict(),
-		"player": [p.x, p.y, p.z, player.camera_pivot.rotation.y], "hour": day.hour if day != null else 7.0})
+		"player": [p.x, p.y, p.z, player.camera_pivot.rotation.y], "hour": day.hour if day != null else 7.0, "day": day.day if day != null else 0})
 	career.save()
 
 
@@ -650,6 +677,7 @@ func _apply_save(d: Dictionary) -> void:
 	plots.apply_dict(d.get("plots", {}))
 	garden.apply_dict(d.get("garden", {}))
 	if day != null and d.has("hour"):
+		day.day = int(d.get("day", 0))
 		day.set_hour(float(d["hour"]))
 	work.redraw()
 

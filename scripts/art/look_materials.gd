@@ -105,6 +105,17 @@ void light() {
 }
 """
 
+## Outdoor surfaces that take snow in the region (RegionSeason): roofs and
+## street paving, where they face up.
+const SNOW_ON := ["slate", "cobbles"]
+const SNOW := """
+	if (season.y > 0.001) {
+		vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		ALBEDO = mix(ALBEDO, vec3(0.56, 0.58, 0.62), lk_snow(wn.y + 0.25, wp.xz));
+	}
+"""
+
 const REGION_LIGHT := """
 #include "res://assets/shaders/look_light.gdshaderinc"
 """
@@ -1010,7 +1021,8 @@ func _get_mat_unlocked(name: String) -> Material:
 			var t: Array = TOY.get(name, [0.0, 0.0, Color(0, 0, 0), 0.0])
 			var b: Color = t[2]
 			var consts := "const float COAT = %.3f;\nconst float SHEEN = %.3f;\nconst vec3 BACK = vec3(%.3f, %.3f, %.3f);\nconst float BUMP_K = %.3f;\n" % [t[0], t[1], b.r, b.g, b.b, t[3]]
-			sh.code = "shader_type spatial;\n" + modes + consts + COMMON + REGION_LIGHT + "void fragment() {" + BODIES[name] + BUMP + "\n\tALBEDO = lk_grade(ALBEDO);\n}\n"
+			var snow := SNOW if name in SNOW_ON else ""
+			sh.code = "shader_type spatial;\n" + modes + consts + COMMON + REGION_LIGHT + "void fragment() {" + BODIES[name] + BUMP + "\n\tALBEDO = lk_grade(ALBEDO);\n" + snow + "}\n"
 		elif style == "toy":
 			var t: Array = TOY.get(name, [0.0, 0.0, Color(0, 0, 0), 0.0])
 			var b: Color = t[2]

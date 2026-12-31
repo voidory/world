@@ -181,6 +181,9 @@ func use_brush(delta: float) -> void:
 		if not ledger.can_edit_at(target_point):
 			_hint(delta, "Not your land: buy the plot first (B)")
 			return
+		if ledger.has_method("frozen") and bool(ledger.frozen()):
+			_hint(delta, "The ground's frozen hard: digging waits for the thaw")
+			return
 		if not ledger.can_work():
 			_hint(delta, "Out of money for the work")
 			return

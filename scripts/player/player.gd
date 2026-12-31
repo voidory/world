@@ -17,6 +17,8 @@ extends CharacterBody3D
 @onready var body_mesh: Node3D = $Body
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+## On ice (RegionIce): you skate, faster and gliding, slow to turn or stop.
+var on_ice := false
 var spawn_point := Vector3.ZERO
 
 ## Stairs: a Callable(position) -> Array of PackedVector3Array, the lines
@@ -75,7 +77,11 @@ func _move(delta: float) -> void:
 	var facing := Basis(Vector3.UP, camera_pivot.global_rotation.y)
 	var dir := (facing * Vector3(input.x, 0.0, input.y)).normalized()
 	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
-	var horizontal := Vector2(velocity.x, velocity.z).lerp(Vector2(dir.x, dir.z) * speed, clampf(acceleration * delta, 0.0, 1.0))
+	var accel := acceleration
+	if on_ice:
+		speed *= 1.5
+		accel *= 0.15
+	var horizontal := Vector2(velocity.x, velocity.z).lerp(Vector2(dir.x, dir.z) * speed, clampf(accel * delta, 0.0, 1.0))
 	velocity.x = horizontal.x
 	velocity.z = horizontal.y
 	if dir.length_squared() > 0.01 and is_on_floor() and _cool <= 0.0 and stairs.is_valid() and _take_stair(dir):
