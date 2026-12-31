@@ -42,6 +42,8 @@ var study_lib: Study
 var day: RegionDay
 ## In a frost, the ice under you.
 var ice: RegionIce
+## People on the ice in a frost.
+var skaters: RegionSkaters
 var _street_by_site := {}
 var perf: PerfOverlay
 var house_open: Node3D
@@ -156,6 +158,10 @@ func _ready() -> void:
 	ice.name = "Ice"
 	add_child(ice)
 	ice.setup(day, terrain, player)
+	skaters = RegionSkaters.new()
+	skaters.name = "Skaters"
+	add_child(skaters)
+	skaters.setup(day, ice, player)
 	_load_season_pin()
 	tools.message.connect(func(t2: String): message.emit(t2))
 	spawn.y = terrain.get_height(spawn.x, spawn.z) + 1.0

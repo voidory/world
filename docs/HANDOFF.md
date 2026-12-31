@@ -239,7 +239,10 @@ value openly as a game value.
      (sea, Binnenzee). Tests in `day_tests.gd`, smoke "held winter".
      Open: winters are all the same (no mild ones, no thaw spells);
      distant low-detail street houses take no roof snow; no skaters,
-     sledges or ice fairs (koek-en-zopie) yet; firs aren't told apart in
+     ice fairs (koek-en-zopie stalls), kolf players or tents yet;
+     skaters (`region_skaters.gd`, up to 18 round you by day, models
+     `skater_0..4`, `push_sledge`, `sleigh` in `region_models.gd`) have
+     no collision and don't avoid each other or you; firs aren't told apart in
      the far stand-ins, so they go bare too.
 
 Each item says where to work and what test proves it.

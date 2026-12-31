@@ -692,6 +692,7 @@ func _study_and_book(main: Node3D) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_region.save"))
 	# Winter: the water bears you, barges are laid up, the ground won't dig.
 	day.pin_season(3)
+	day.set_hour(12.0)
 	var ice: RegionIce = main.ice
 	var keep_at := player.global_position
 	var wet := Vector3.INF
@@ -712,14 +713,22 @@ func _study_and_book(main: Node3D) -> void:
 		for i in 60:
 			await physics_frame
 		stood = absf(player.global_position.y - wet.y) < 0.3 and player.on_ice
+	for i in 90:
+		await process_frame
+	var crowd: RegionSkaters = main.skaters
+	var on_ice := crowd.people.size() > 0
+	for f in crowd.people:
+		var fp: Vector3 = f["pos"]
+		on_ice = on_ice and not is_nan(ice.level_at(fp.x, fp.z)) and absf(fp.y - ice.level_at(fp.x, fp.z)) < 0.3
+	expect(on_ice, "people come out on the ice round you, and keep to it (%d)" % crowd.people.size())
 	var no_plant: String = main.garden.place("fruit_tree", Vector2(keep_at.x, keep_at.z), 0.0)
 	expect(stood and "frozen" in laid_up and main.plots.frozen() and "frozen" in no_plant,
 		"in a held winter you stand on the ice (%s), the barge is laid up, and nothing is dug or planted" % ("at %.1f" % player.global_position.y if wet != Vector3.INF else "no water near"))
 	day.pin_season(1)
 	for i in 30:
 		await physics_frame
-	expect(not player.on_ice and not main.plots.frozen() and not "frozen" in String(main.travel.refusal(barge)),
-		"in summer the ice is gone: down to the ditch bed (%.1f), barges run, the spade goes in" % player.global_position.y)
+	expect(main.skaters.people.is_empty() and not player.on_ice and not main.plots.frozen() and not "frozen" in String(main.travel.refusal(barge)),
+		"in summer the ice is gone, and the skaters: down to the ditch bed (%.1f), barges run, the spade goes in" % player.global_position.y)
 	day.pin_season(-1)
 	player.teleport(keep_at + Vector3.UP * 0.5)
 

@@ -206,6 +206,20 @@ static func stand_in(kind: String) -> ArrayMesh:
 				_cart(b)
 			"person":
 				_person(b)
+			"skater_0":
+				_skater(b, Color(0.12, 0.12, 0.13), Color(0.12, 0.12, 0.13), true)
+			"skater_1":
+				_skater(b, Color(0.42, 0.3, 0.2), Color(0.22, 0.2, 0.18), true)
+			"skater_2":
+				_skater_woman(b, Color(0.62, 0.16, 0.12), Color(0.16, 0.16, 0.2))
+			"skater_3":
+				_skater_woman(b, Color(0.28, 0.32, 0.4), Color(0.4, 0.28, 0.2))
+			"skater_4":
+				_skater(b, Color(0.55, 0.5, 0.42), Color(0.3, 0.26, 0.22), false)
+			"sleigh":
+				_sleigh(b)
+			"push_sledge":
+				_push_sledge(b)
 			_:
 				b.box(Vector3(0, 1, 0), Vector3(2, 2, 2), Color.MAGENTA)
 		_cache[key] = b.commit()
@@ -703,6 +717,92 @@ static func _person(b: _Builder) -> void:
 	b.blob(Vector3(0, 1.55, 0), Vector3(0.12, 0.14, 0.12), Color(0.86, 0.7, 0.6))
 	b.frustum(Vector3(0, 1.64, 0), 0.3, 0.3, 0.02, 10, Color(0.12, 0.12, 0.13))
 	b.frustum(Vector3(0, 1.66, 0), 0.13, 0.11, 0.16, 8, Color(0.12, 0.12, 0.13))
+
+
+# -- on the ice -------------------------------------------------------------------------------
+# Figures for the frozen water (RegionSkaters): front to -Z, the ice at
+# y = 0. The posture is the one Avercamp and Van der Neer paint again and
+# again: bent forward from the hips, hands clasped behind the back.
+
+const SKIN := Color(0.86, 0.7, 0.6)
+const LINEN := Color(0.92, 0.9, 0.84)
+const IRON := Color(0.3, 0.3, 0.32)
+
+
+## A man skating: coat, breeches, a hat (or a boy, bareheaded).
+static func _skater(b: _Builder, coat: Color, legs: Color, hat: bool) -> void:
+	for x: float in [-0.14, 0.14]:
+		b.box(Vector3(x * 1.1, 0.03, -0.04), Vector3(0.06, 0.05, 0.42), IRON)
+		b.beam(Vector3(x, 0.05, 0.0), Vector3(x * 0.7, 0.82, 0.06), 0.13, legs)
+	b.frustum(Vector3(0, 0.55, 0.06), 0.3, 0.22, 0.45, 8, coat)
+	b.beam(Vector3(0, 0.88, 0.08), Vector3(0, 1.36, -0.14), 0.34, coat)
+	b.blob(Vector3(0, 1.42, -0.17), Vector3(0.16, 0.05, 0.14), LINEN)
+	b.blob(Vector3(0, 1.55, -0.2), Vector3(0.11, 0.13, 0.11), SKIN)
+	for x2: float in [-0.19, 0.19]:
+		b.beam(Vector3(x2, 1.3, -0.1), Vector3(x2 * 0.35, 0.98, 0.24), 0.09, coat)
+	if hat:
+		b.frustum(Vector3(0, 1.64, -0.2), 0.26, 0.26, 0.02, 10, Color(0.1, 0.1, 0.11))
+		b.frustum(Vector3(0, 1.66, -0.2), 0.12, 0.1, 0.15, 8, Color(0.1, 0.1, 0.11))
+
+
+## A woman skating: a full skirt to the ankles, bodice, white cap.
+static func _skater_woman(b: _Builder, skirt: Color, bodice: Color) -> void:
+	for x: float in [-0.12, 0.12]:
+		b.box(Vector3(x, 0.03, -0.04), Vector3(0.06, 0.05, 0.4), IRON)
+	b.frustum(Vector3(0, 0.05, 0.04), 0.36, 0.2, 0.85, 10, skirt)
+	b.beam(Vector3(0, 0.85, 0.05), Vector3(0, 1.3, -0.1), 0.28, bodice)
+	b.blob(Vector3(0, 1.34, -0.12), Vector3(0.15, 0.05, 0.12), LINEN)
+	b.blob(Vector3(0, 1.47, -0.15), Vector3(0.1, 0.12, 0.1), SKIN)
+	b.blob(Vector3(0, 1.53, -0.13), Vector3(0.12, 0.09, 0.12), LINEN)
+	for x2: float in [-0.16, 0.16]:
+		b.beam(Vector3(x2, 1.24, -0.08), Vector3(x2 * 0.35, 0.95, 0.2), 0.08, bodice)
+
+
+## A horse sleigh: a painted body with a curled prow on runners, a lady
+## seated in it, the driver standing on the runners behind, the horse in
+## front with a plume.
+static func _sleigh(b: _Builder) -> void:
+	var red := Color(0.6, 0.14, 0.1)
+	var gilt := Color(0.78, 0.6, 0.25)
+	for x: float in [-0.5, 0.5]:
+		b.box(Vector3(x, 0.06, 0.4), Vector3(0.06, 0.08, 3.0), IRON)
+		b.beam(Vector3(x, 0.08, -1.1), Vector3(x, 0.55, -1.3), 0.06, IRON)
+		b.beam(Vector3(x * 0.8, 0.5, -0.9), Vector3(x * 0.6, 0.85, -3.2), 0.06, WOOD)
+	b.box(Vector3(0, 0.5, 0.3), Vector3(1.0, 0.55, 1.6), red)
+	b.box(Vector3(0, 0.95, -0.55), Vector3(0.9, 0.45, 0.25), gilt)
+	b.box(Vector3(0, 0.95, 1.05), Vector3(1.0, 0.5, 0.12), red)
+	# The lady, seated.
+	b.frustum(Vector3(0, 0.75, 0.45), 0.3, 0.2, 0.55, 8, Color(0.16, 0.18, 0.28))
+	b.blob(Vector3(0, 1.4, 0.45), Vector3(0.1, 0.12, 0.1), SKIN)
+	b.blob(Vector3(0, 1.46, 0.47), Vector3(0.12, 0.09, 0.12), LINEN)
+	# The driver, standing behind.
+	b.frustum(Vector3(0, 0.12, 1.55), 0.28, 0.2, 1.3, 8, Color(0.14, 0.14, 0.15))
+	b.blob(Vector3(0, 1.55, 1.55), Vector3(0.11, 0.13, 0.11), SKIN)
+	b.frustum(Vector3(0, 1.65, 1.55), 0.24, 0.24, 0.02, 10, Color(0.1, 0.1, 0.11))
+	b.frustum(Vector3(0, 1.67, 1.55), 0.11, 0.1, 0.14, 8, Color(0.1, 0.1, 0.11))
+	# The horse.
+	var coat := Color(0.82, 0.8, 0.76)
+	b.box(Vector3(0, 1.3, -3.6), Vector3(0.6, 0.65, 1.7), coat)
+	b.beam(Vector3(0, 1.45, -4.3), Vector3(0, 1.95, -4.75), 0.32, coat)
+	b.box(Vector3(0, 1.95, -5.0), Vector3(0.24, 0.26, 0.55), coat)
+	b.beam(Vector3(0, 2.15, -4.65), Vector3(0, 2.55, -4.55), 0.08, red)
+	for lx: float in [-0.2, 0.2]:
+		for lz: float in [-4.2, -3.0]:
+			b.box(Vector3(lx, 0.5, lz), Vector3(0.13, 1.0, 0.13), coat.darkened(0.15))
+
+
+## A push sledge (prikslee): a low sledge, its rider sitting and driving it
+## on with two iron-tipped poles.
+static func _push_sledge(b: _Builder) -> void:
+	for x: float in [-0.22, 0.22]:
+		b.box(Vector3(x, 0.04, 0.0), Vector3(0.04, 0.06, 1.0), IRON)
+	b.box(Vector3(0, 0.14, 0.05), Vector3(0.55, 0.1, 0.9), WOOD)
+	b.frustum(Vector3(0, 0.2, 0.15), 0.26, 0.18, 0.62, 8, Color(0.3, 0.24, 0.18))
+	b.beam(Vector3(0, 0.22, -0.05), Vector3(0, 0.3, -0.4), 0.14, Color(0.2, 0.2, 0.22))
+	b.blob(Vector3(0, 0.95, 0.12), Vector3(0.1, 0.12, 0.1), SKIN)
+	b.frustum(Vector3(0, 1.04, 0.12), 0.11, 0.08, 0.12, 8, Color(0.25, 0.2, 0.15))
+	for x2: float in [-0.25, 0.25]:
+		b.beam(Vector3(x2, 0.65, -0.05), Vector3(x2 * 1.4, 0.0, 0.75), 0.04, WOOD.darkened(0.2))
 
 
 # -- the builder ------------------------------------------------------------------------------

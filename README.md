@@ -84,7 +84,12 @@ in autumn. From mid-December to mid-February it freezes, as most winters
 did in the Little Ice Age: snow on the fields and roofs, and ice on the
 ditches, canals and lakes (the sea and the Binnenzee stay open). The ice
 bears you and you skate on it, faster and gliding; the barges are laid up
-till the thaw; digging and planting wait.
+till the thaw; digging and planting wait. By day the ice fills with people
+(`region_skaters.gd`): skaters bent forward with their hands behind their
+backs, women in full skirts, push sledges driven with two poles, and now
+and then a painted horse sleigh with its driver, as in the skating scenes
+of Avercamp and Aert van der Neer. They follow the waterways and go home
+at nightfall.
 
 Studying counts for the career, without locking anything away:
 
