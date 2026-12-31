@@ -5,6 +5,8 @@ extends Node3D
 
 signal mode_changed(mode: Mode)
 signal message(text: String)
+## The spade taken out or put away (needs_work_mode).
+signal work_changed(on: bool)
 
 enum Mode { DIG, RAISE, FLATTEN, BUILD }
 
@@ -27,6 +29,14 @@ var ledger: Object
 @export var max_radius := 6.0
 
 var mode := Mode.DIG
+## In the region the hands are empty while you walk: the tools, their ring
+## and their aiming only come out on ground you may work (your land, a
+## garden job's), with Q or a tool's key, and go away when you leave it.
+## (The game is about looking and designing; digging is one job among
+## others, not the walk.) The island keeps them out all the time.
+@export var needs_work_mode := false
+var working := true
+var _check_at := 0.0
 var has_target := false
 var target_point := Vector3.ZERO
 
@@ -36,6 +46,7 @@ var _cursor: MeshInstance3D
 
 
 func _ready() -> void:
+	working = not needs_work_mode
 	_cursor = MeshInstance3D.new()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.92
@@ -47,6 +58,7 @@ func _ready() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.no_depth_test = true
 	_cursor.material_override = mat
+	_cursor.visible = false
 	add_child(_cursor)
 
 
@@ -63,7 +75,44 @@ func mode_name() -> String:
 	return MODE_NAMES[mode]
 
 
+## Whether you may take the tools out where you stand.
+func may_work_here() -> bool:
+	return ledger == null or bool(ledger.can_edit_at(player.global_position))
+
+
+## Takes the tools out (true) or puts them away.
+func set_working(on: bool) -> void:
+	if on == working:
+		return
+	working = on
+	if not on:
+		has_target = false
+		_cursor.visible = false
+		if placer != null:
+			placer.call("hide_preview")
+	work_changed.emit(on)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if needs_work_mode and not working:
+		var picks := {"tool_dig": Mode.DIG, "tool_raise": Mode.RAISE, "tool_flatten": Mode.FLATTEN, "tool_build": Mode.BUILD}
+		var want := -1
+		for a: String in picks:
+			if event.is_action_pressed(a):
+				want = picks[a]
+		if event.is_action_pressed("work"):
+			want = mode
+		if want < 0:
+			return
+		if not may_work_here():
+			message.emit("Nothing to work here: your own land, or a garden you've taken on")
+			return
+		set_working(true)
+		set_mode(want as Mode)
+		return
+	if needs_work_mode and event.is_action_pressed("work"):
+		set_working(false)
+		return
 	if event.is_action_pressed("tool_dig"):
 		set_mode(Mode.DIG)
 	elif event.is_action_pressed("tool_raise"):
@@ -89,6 +138,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not working:
+		return
+	if needs_work_mode:
+		_check_at -= delta
+		if _check_at <= 0.0:
+			_check_at = 0.5
+			if not may_work_here():
+				set_working(false)
+				message.emit("Tools away")
+				return
 	_update_target()
 	_cursor.visible = has_target and mode != Mode.BUILD
 	if _cursor.visible:

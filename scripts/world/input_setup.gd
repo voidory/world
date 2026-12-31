@@ -20,6 +20,9 @@ const KEYS := {
 	"load_game": [KEY_F9],
 	"buy_plot": [KEY_B],
 	"interact": [KEY_E],
+	"work": [KEY_Q],
+	"show_keys": [KEY_H],
+	"hud_mode": [KEY_F2],
 }
 
 

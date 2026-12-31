@@ -378,8 +378,45 @@ func _garden_job(main: Node3D) -> void:
 	player.teleport(Vector3(door.x, terrain.get_height(door.x, door.y) + 1.0, door.y))
 	for i in 5:
 		await physics_frame
+	var hud = main.get_node("HUD")
+	hud.full = false
+	for i in 4:
+		await process_frame
+	var floating: bool = hud._float.visible and String(hud._float.text).contains("Dirck")
 	var said: String = main.interact()
-	expect(work.active().get("id", "") == "erf_amel" and said.contains("Dirck"), "at his door, he asks: %s" % said.left(90))
+	expect(work.active().get("id", "") == "erf_amel" and said.contains("Dirck") and floating,
+		"at his door, his name hangs by the door, and he asks: %s" % said.left(90))
+	# Walking, the hands are empty; on his ground Q takes the tools out,
+	# and walking off puts them away.
+	var mid := work.to_world(j, Vector2.ZERO)
+	player.teleport(Vector3(mid.x, terrain.get_height(mid.x, mid.y) + 1.0, mid.y))
+	for i in 5:
+		await physics_frame
+	var was_empty := not tools.working and not tools._cursor.visible
+	var q_ev := InputEventAction.new()
+	q_ev.action = "work"
+	q_ev.pressed = true
+	Input.parse_input_event(q_ev)
+	for i in 5:
+		await physics_frame
+	var out := tools.working
+	for i in 3:
+		await process_frame
+	var card_out: bool = hud._land_card.visible and not hud._region_card.visible
+	player.teleport(Vector3(mid.x + 400.0, terrain.get_height(mid.x + 400.0, mid.y) + 1.0, mid.y))
+	for i in 45:
+		await physics_frame
+	var away := not tools.working
+	Input.parse_input_event(q_ev)
+	for i in 5:
+		await physics_frame
+	expect(was_empty and out and card_out and away and not tools.working,
+		"no tools while you walk; Q on his ground takes them out (and the land card), off it they go away and Q won't bring them back (%s %s %s %s %s; may work %s)" % [
+			was_empty, out, card_out, away, tools.working, tools.ledger.can_edit_at(Vector3(mid.x, 0, mid.y))])
+	expect(String(hud._place_shown) != "", "a place's name came up as you arrived (%s)" % hud._place_shown)
+	player.teleport(Vector3(door.x, terrain.get_height(door.x, door.y) + 1.0, door.y))
+	for i in 5:
+		await physics_frame
 	var purse0 := career.purse
 	var before := work.judge(j)
 	expect(before["satisfaction"] < 0.3, "nothing done yet: %s" % ", ".join(before["lines"].map(func(l): return "%s %.2f" % [l["goal"], l["progress"]])))
