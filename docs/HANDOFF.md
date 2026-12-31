@@ -218,8 +218,10 @@ value openly as a game value.
      before hand-in +1 on a good hand-in, live fashion in build mode for
      what you've studied. Balance unplayed: 8 kinds could give +8 in all,
      which opens the second zone (10) early if a player studies hard.
-     Open: no farmhouse details or garden pieces to
-     study yet; the map is drawn once from the layout, without roads.
+     Trees (willow, avenue, fruit) study from gardens_1660.json; the map
+     draws roads and dikes. Open: no farmhouse details to study yet (farm
+     parts: hay barrack, byre, yard); garden pieces you or clients place
+     aren't sites, so they can't be studied.
 
 Each item says where to work and what test proves it.
 

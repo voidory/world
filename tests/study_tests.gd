@@ -22,12 +22,13 @@ func run() -> void:
 			if String(e["name"]) == "" or String(e["note"]) == "" or String(e["source"]) == "":
 				bare.append(id)
 	r.check(total >= 30 and bare.is_empty(), "%d things to study, each with a name, a note and a source%s" % [total, "" if bare.is_empty() else " (missing: %s)" % ", ".join(bare)])
-	for g in ["gable", "decor", "window", "door", "type", "farm", "water", "town"]:
+	for g in ["gable", "decor", "window", "door", "type", "farm", "water", "town", "garden"]:
 		r.check(not st.ids_in(g).is_empty(), "something to study among the %s" % g)
 	# Sites map to entries; plain props don't.
 	r.check(st.site_id({"kind": "langhuis"}) == "farm:langhuis" and st.site_id({"kind": "mill"}) == "water:mill"
 		and st.site_id({"kind": "ship"}) == "water:fluit" and st.site_id({"kind": "waag"}) == "town:waag"
-		and st.site_id({"kind": "willow"}) == "", "farms, mills, ships and the weigh house can be studied; willows can't")
+		and st.site_id({"kind": "willow"}) == "garden:willow" and st.site_id({"kind": "quay_wall"}) == "",
+		"farms, mills, ships, the weigh house and pollard willows can be studied; quay walls can't")
 	for k: String in st.data["sites"]:
 		r.check(k in RegionModels.SIZES or k in ["mill", "sluice", "bridge", "fluit", "gate"], "study entry %s stands for a kind of site" % k)
 	# Dating a front by eye.

@@ -66,6 +66,17 @@ func _draw() -> void:
 	var L: RegionLayout = world.get("layout")
 	draw_texture_rect(_land, Rect2(_off, L.size * _scale), false)
 	draw_rect(Rect2(_off, L.size * _scale), Color(_ink, 0.6), false, 1.5)
+	# Roads and dikes (the grid's lanes and field tracks left out: too fine).
+	for rd: Dictionary in L.roads:
+		var kind: String = rd.get("kind", "")
+		if kind in ["track", "grid", "ferry"]:
+			continue
+		var pts: PackedVector2Array = rd["points"]
+		var line := PackedVector2Array()
+		for q in pts:
+			line.append(to_map(q))
+		if line.size() >= 2:
+			draw_polyline(line, Color(0.42, 0.3, 0.2, 0.7) if kind != "dike" else Color(0.3, 0.35, 0.22, 0.75), 1.2 if kind != "dike" else 1.6, true)
 	var f := GameUI.font(13, true)
 	var fi := GameUI.font(12, false, true)
 	for wt: Dictionary in L.waters:
@@ -110,7 +121,7 @@ func _draw() -> void:
 		_label(String(hud.get("pin_name")), q + Vector2(0, -26), f, 12, Color(0.73, 0.25, 0.17))
 	# Legend.
 	var y := size.y - 8.0
-	draw_string(fi, Vector2(_off.x + 8, y), "●  you      ◆ teal  asking for work      ◆ red  the town hall      ●  orange  your land", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(_ink, 0.8))
+	draw_string(fi, Vector2(_off.x + 8, y), "● you    ◆ asking for work (teal)    ◆ town hall (red)    ● your land (orange)    — roads, dikes", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(_ink, 0.8))
 
 
 func _mark(p: Vector2, col: Color) -> void:

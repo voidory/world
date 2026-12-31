@@ -56,6 +56,16 @@ func _init(p_taste: Taste, p_kit: Dictionary) -> void:
 	for k: String in data["sites"]:
 		var s: Dictionary = data["sites"][k]
 		_add(String(s["group"]), k, s)
+	var gardens: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/gardens_1660.json"))
+	var from: Dictionary = data.get("garden_from_pieces", {})
+	for k: String in from.get("ids", []):
+		var pc: Dictionary = gardens["pieces"].get(k, {})
+		var src: Array = []
+		for sid: String in pc.get("sources", []):
+			src.append(String(gardens["sources"].get(sid, sid)))
+		_add("garden", k, {"name": pc.get("name", k), "en": pc.get("name", k), "date": "",
+			"note": "%s. %s" % [pc.get("what", ""), pc.get("note", "")],
+			"source": " ".join(src) if not src.is_empty() else String(from.get(k + "_source", ""))})
 
 
 func _add(group: String, key: String, d: Dictionary) -> void:
@@ -91,6 +101,8 @@ func site_id(s: Dictionary) -> String:
 		return "farm:" + kind
 	if kind == "ship":
 		return "water:fluit"
+	if _entries.has("garden:" + kind):
+		return "garden:" + kind
 	if data["sites"].has(kind):
 		return "%s:%s" % [data["sites"][kind]["group"], kind]
 	return ""
@@ -181,6 +193,9 @@ func pick(from: Vector3, fwd: Vector3, sites: RegionSites, height_at: Callable, 
 		if a > CONE + room:
 			continue
 		var score := maxf(a - room, 0.0) * 40.0 + d * 0.05
+		# Trees are everywhere: a building in view comes first.
+		if site_id(s).begins_with("garden:"):
+			score += 4.0
 		found.append({"kind": "site", "i": i, "s": s, "score": score, "at": Vector3(p.x, y, p.y), "r": maxf(sz.x, sz.z) * 0.6 + 3.0})
 	found.sort_custom(func(x, z): return float(x["score"]) < float(z["score"]))
 	for c: Dictionary in found.slice(0, 6):
