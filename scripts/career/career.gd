@@ -181,7 +181,23 @@ func client_at(address: String) -> String:
 
 ## house: the house as handed over, for a house commission. Like a sale, it
 ## moves the client's district on when it is ahead of it (or holds it back).
-func finish_commission(fee: float, rep: float, house: HouseData = null) -> void:
+## Reputation for a hand-in that did well, on top, if you studied the
+## client's house or yard before handing it in (Career.notes "client:<id>").
+const READ_THE_PLACE := 1.0
+## Reputation, once, for studying every entry of a kind (all the gables...).
+const KNOW_A_KIND := 1.0
+
+
+## Whether you studied the client's house or yard (F).
+func read_the_place(id: String) -> bool:
+	return notes.has("client:" + id)
+
+
+## Hands a commission in: the fee, the reputation (with READ_THE_PLACE if
+## earned). Returns the extra reputation that studying brought.
+func finish_commission(fee: float, rep: float, house: HouseData = null) -> float:
+	var extra := READ_THE_PLACE if rep > 0.0 and read_the_place(String(job.get("id", ""))) else 0.0
+	rep += extra
 	var who: Dictionary = clients.get(job.get("id", ""), {})
 	var d: String = who.get("district", "")
 	if house != null and d != "":
@@ -193,6 +209,25 @@ func finish_commission(fee: float, rep: float, house: HouseData = null) -> void:
 	job = {}
 	year += taste.years_per_job
 	save()
+	return extra
+
+
+## Records what was studied. Returns the kinds (Study groups) known in full
+## by this, each paying KNOW_A_KIND once.
+func learn(ids: Array, where: String, study: Study) -> Array:
+	var known: Array = []
+	for id: String in ids:
+		if not notes.has(id):
+			notes[id] = {"year": year, "where": where}
+	for g: Dictionary in study.groups():
+		var all := study.ids_in(g["id"])
+		if notes.has("known:" + String(g["id"])) or all.is_empty():
+			continue
+		if all.all(func(x): return notes.has(x)):
+			notes["known:" + String(g["id"])] = {"year": year}
+			reputation += KNOW_A_KIND
+			known.append(g)
+	return known
 
 
 # -- spec houses ----------------------------------------------------------------------------

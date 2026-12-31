@@ -245,15 +245,36 @@ func study() -> Dictionary:
 			out["reading"] = "One of a gang: each mill lifts the water one step, to the next."
 	var place := town if town != "" else String(where(Vector3(pos.x, 0, pos.y))["zone"])
 	var notes: Array = []
+	var ids: Array = []
 	for l: Dictionary in out["lines"]:
 		var id: String = l["id"]
 		l["new"] = not career.notes.has(id)
+		ids.append(id)
 		if l["new"]:
-			career.notes[id] = {"year": career.year, "where": place}
 			var e := study_lib.entry(id)
 			notes.append("%s. %s" % [e["en"], e["note"]])
+	# A client's house or yard, read before the work: they notice.
+	var cid := _client_of(s, i)
+	out["client"] = ""
+	if cid != "" and not cid in career.done:
+		var who: Dictionary = career.clients.get(cid, {})
+		out["client"] = "%s, if you take the work on, will notice you looked first" % who.get("name", "The owner") if not career.read_the_place(cid) else ""
+		ids.append("client:" + cid)
+	out["known"] = career.learn(ids, place, study_lib)
 	out["notes"] = notes
 	return out
+
+
+## The client whose house (an address) or yard (a garden job's farm) a
+## site is, or "".
+func _client_of(s: Dictionary, i: int) -> String:
+	if s.has("address"):
+		return career.client_at(String(s["address"]))
+	if work != null:
+		for id: String in work.jobs:
+			if int(work.jobs[id]["site"]) == i:
+				return id
+	return ""
 
 
 ## Whether a point is in sight from the eye: nothing solid short of the

@@ -699,6 +699,12 @@ func _canal_client(main: Node3D) -> void:
 	var id := "weduwe_pieters"
 	var waiting := main.get_node_or_null("Client_" + id) != null
 	var door := houses.door(id)
+	# Study her front first: she'll notice.
+	career.notes = {}
+	await _look_at(main, door, -houses.frame(id).basis.z.normalized(), 9.0)
+	var looked: Dictionary = main.study()
+	expect(String(looked.get("client", "")).contains("Grietje") and career.read_the_place(id),
+		"studying her house before knocking: %s" % looked.get("client", "-"))
 	player.teleport(door + Vector3.UP)
 	for i in 5:
 		await physics_frame
@@ -712,9 +718,17 @@ func _canal_client(main: Node3D) -> void:
 	var r = main.house_open
 	var gable_was: String = r.house.facade.get("gable", "") if r != null else ""
 	var opened: bool = r != null
+	var rep0 := career.reputation
 	if r != null:
+		var seen_live: String = r.ui.standing.call("gable", "trapgevel")
+		var unseen: String = r.ui.standing.call("gable", "klokgevel")
+		expect(seen_live.begins_with("here in %d" % career.year) and unseen == "?" and r.ui.standing.call("fixture", "bedstee") == "",
+			"in build mode, the stepped gable you studied says where it stands on her street (%s); the bell gable you haven't, doesn't" % seen_live)
 		r.state.set_facade("gable", "halsgevel")
 		r.finish()
+		var got := float(career.history[-1]["reputation"])
+		expect(r.ui.read_first == (got > 0.0) and (got <= 0.0 or career.reputation - rep0 >= Career.READ_THE_PLACE),
+			"handed over having studied it first: reputation %+.1f, of which +%d for reading the house" % [got, int(Career.READ_THE_PLACE) if r.ui.read_first else 0])
 		r.back_to_town()
 	for i in 5:
 		await process_frame

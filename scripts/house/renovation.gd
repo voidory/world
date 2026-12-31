@@ -115,6 +115,7 @@ func _ready() -> void:
 		ui.judge_taste = career.taste
 		ui.judge_year = float(career.year)
 		ui.to_town = true
+		ui.standing = _standing
 	if in_region:
 		ui.town_label = "Out onto the street"
 	add_child(ui)
@@ -177,6 +178,22 @@ func toggle_plan() -> void:
 	ui.set_plan_shown(tools.show_plan)
 
 
+## Where a gable, window or ornament stands in fashion in the client's
+## district this year, if you've studied one (F, in the region); "?" if
+## not; "" for anything fashion doesn't touch (RenovationUI.standing).
+func _standing(kind: String, id: String) -> String:
+	var group := kind
+	if kind == "opening":
+		group = "window"
+	if not group in ["gable", "window", "decor"] or not career.taste.data.get("features", {}).get(group, {}).has(id):
+		return ""
+	if not career.notes.has("%s:%s" % [group, id]):
+		return "?"
+	var d: String = client.get("district", "")
+	var y := career.taste.district_year(d, float(career.year), career.nudge(d)) if d != "" else float(career.year)
+	return "here in %d, %s" % [career.year, career.taste.standing(group, id, y)]
+
+
 func _judge() -> Dictionary:
 	if career != null:
 		return RenovationJudge.judge(house, client, state.spent, career.taste, float(career.year), career.nudge(client.get("district", "")))
@@ -199,7 +216,9 @@ func finish() -> void:
 			# The house stands as you left it, on its street.
 			_store_furniture()
 			career.houses[address] = house.to_dict()
-		career.finish_commission(float(j["fee"]), float(j["reputation"]), house)
+		var extra := career.finish_commission(float(j["fee"]), float(j["reputation"]), house)
+		j["reputation"] = float(j["reputation"]) + extra
+		ui.read_first = extra > 0.0
 		purse = career.purse
 		reputation = career.reputation
 	else:

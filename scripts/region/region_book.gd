@@ -191,11 +191,11 @@ func _notes() -> void:
 		for id: String in ids:
 			if career.notes.has(id):
 				seen += 1
-	_line("%d of %d studied. Look at something and press F: a gable, a mill, a farm, a sluice." % [seen, total], 13, 0.7, false, true)
+	_line("%d of %d studied. Look at something and press F: a gable, a mill, a farm, a sluice. Knowing every one of a kind earns reputation; so does studying a client's house or yard before you hand the work in; and in build mode, what you've studied shows where it stands in fashion there and then." % [seen, total], 13, 0.7, false, true)
 	for g: Dictionary in study.groups():
 		var ids := study.ids_in(g["id"])
 		var have := ids.filter(func(id): return career.notes.has(id))
-		_head("%s  ·  %d of %d" % [g["name"], have.size(), ids.size()])
+		_head("%s  ·  %d of %d%s" % [g["name"], have.size(), ids.size(), "  ·  all known (+%d reputation)" % int(Career.KNOW_A_KIND) if career.notes.has("known:" + String(g["id"])) else ""])
 		if have.is_empty():
 			_line(String(g["about"]), 12, 0.55, false, true)
 			continue
@@ -216,6 +216,9 @@ func _ledger() -> void:
 	_line("%s in the purse  ·  reputation %d" % [GameUI.money(career.purse), roundi(career.reputation)], 15, 0.95, true)
 	if plots != null:
 		_line("%d farmyards of %d yours  ·  works paid so far %s  ·  soil heap %.0f m³" % [plots.owned_count(), plots.plots.size(), GameUI.money(plots.spent), plots.soil])
+	var kinds := career.notes.keys().filter(func(k): return String(k).begins_with("known:")).size()
+	if kinds > 0:
+		_line("Kinds you know in full: %d (reputation +%d)" % [kinds, kinds * int(Career.KNOW_A_KIND)])
 	_head("Done")
 	if career.history.is_empty():
 		_line("Nothing yet.", 13, 0.7, false, true)

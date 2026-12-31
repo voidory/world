@@ -341,6 +341,10 @@ func study() -> void:
 	if String(r.get("reading", "")) != "":
 		rule(_study_box)
 		label(String(r["reading"]), 13, Color(TEXT, 0.85), _study_box, false, true, 360)
+	if String(r.get("client", "")) != "":
+		label("✎ " + String(r["client"]) + " (reputation +%d on a good hand-in)" % int(Career.READ_THE_PLACE), 12, GOOD, _study_box, true, false, 360)
+	for g: Dictionary in r.get("known", []):
+		label("You know the %s now, every one: word gets round (reputation +%d)" % [String(g["name"]).to_lower(), int(Career.KNOW_A_KIND)], 12, GOOD, _study_box, true, false, 360)
 	for n: String in (r["notes"] as Array).slice(0, 2):
 		label(n, 12, Color(TEXT, 0.75), _study_box, false, false, 360)
 	label(("%d new in your sketchbook  ·  Tab to read it  ·  F to put it away" % fresh) if fresh > 0 else "All in your sketchbook already  ·  F to put it away", 11, Color(TEXT, 0.5), _study_box, false, true, 360)

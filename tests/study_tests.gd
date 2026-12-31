@@ -47,3 +47,29 @@ func run() -> void:
 	var c2 := Career.new()
 	c2.apply_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
 	r.check(c2.notes.has("gable:trapgevel") and String(c2.notes["gable:trapgevel"]["where"]) == "Zijlmonde", "the sketchbook's notes are saved with the career")
+
+
+	# Studying counts: a whole kind known pays once; a client's place read
+	# before the hand-in pays on top of a good hand-in, not on a bad one.
+	var k := Career.new()
+	k.save_path = "user://test_career.json"
+	k.notes = {}
+	var rep0 := k.reputation
+	var known := k.learn(["gable:trapgevel", "gable:halsgevel"], "Zijlmonde", st)
+	r.check(known.is_empty() and k.reputation == rep0, "two gables of three: nothing yet")
+	known = k.learn(["gable:klokgevel"], "Zijlmonde", st)
+	var again := k.learn(["gable:klokgevel"], "Zijlmonde", st)
+	r.check(known.size() == 1 and again.is_empty() and k.reputation == rep0 + Career.KNOW_A_KIND,
+		"the third gable makes the kind known: reputation +%d, once" % int(Career.KNOW_A_KIND))
+	k.take_commission("weduwe_corsten")
+	k.learn(["client:weduwe_corsten"], "Zijlmonde", st)
+	var r0 := k.reputation
+	var extra := k.finish_commission(80.0, 5.0)
+	r.check(extra == Career.READ_THE_PLACE and is_equal_approx(k.reputation, r0 + 5.0 + extra) and k.history[-1]["reputation"] == 5.0 + extra,
+		"her house studied before the hand-in: reputation +%d on top of a good hand-in" % int(extra))
+	var k2 := Career.new()
+	k2.save_path = "user://test_career.json"
+	k2.take_commission("weduwe_corsten")
+	k2.notes = {"client:weduwe_corsten": {}}
+	r.check(k2.finish_commission(10.0, -1.0) == 0.0, "but nothing on a hand-in that loses reputation")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_career.json"))

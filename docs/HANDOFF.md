@@ -213,10 +213,12 @@ value openly as a game value.
      `region_map_view.gd`, a pin and compass in `region_hud.gd`;
      `Career.notes` saves what's studied. Tests: `tests/study_tests.gd`,
      smoke "studying Grietje's front", "a canal house read by eye", "the
-     sketchbook opens", "a pin puts the compass up". Open: studying
-     doesn't yet *do* anything for the career (ideas: the period guide in
-     build mode only names what you've studied; clients warm to a front
-     you've read correctly); no farmhouse details or garden pieces to
+     sketchbook opens", "a pin puts the compass up". Studying counts
+     (README): a kind known in full +1 reputation, a client's place read
+     before hand-in +1 on a good hand-in, live fashion in build mode for
+     what you've studied. Balance unplayed: 8 kinds could give +8 in all,
+     which opens the second zone (10) early if a player studies hard.
+     Open: no farmhouse details or garden pieces to
      study yet; the map is drawn once from the layout, without roads.
 
 Each item says where to work and what test proves it.

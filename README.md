@@ -58,6 +58,20 @@ how sure it is, plus how many are still to find. The data is in
 sluice, bridge, fluyt, church, tower, town hall, weigh house, warehouse,
 hofje, gate.
 
+Studying counts for the career, without locking anything away:
+
+- **Know a kind**: study every gable (or every farm, every window...)
+  and word gets round: reputation +1, once per kind (`Career.learn`,
+  `KNOW_A_KIND`).
+- **Read the place first**: study a client's house or yard before you hand
+  the work in, and a hand-in that earns reputation earns 1 more
+  (`Career.finish_commission`, `READ_THE_PLACE`). The study card says when
+  you're looking at a client's place.
+- **Live fashion in build mode**: for a gable, window or ornament you've
+  studied, the catalogue says where it stands in that client's district
+  that year (what the judge uses: "here in 1667, going out"). For one you
+  haven't, it shows the catalogue's general word and a "?".
+
 The town board is inside **Zijlmonde's town hall**, on the Dam facing the
 harbour: walk up to its doors and press **E**. Commissions and spec houses
 start from there, come back to the board when done, and **Out into

@@ -60,6 +60,12 @@ var _picked_id := ""
 var left_column: VBoxContainer
 ## The client, when there is a commission; empty otherwise.
 var client: Dictionary = {}
+## Where a gable, window or ornament stands in fashion here and now, if
+## you've studied one (Career.notes): (kind, id) -> "here in 1667, going
+## out"; "?" if not studied yet; "" for things fashion doesn't touch.
+var standing: Callable
+## Whether you'd studied the house before handing it in (READ_THE_PLACE).
+var read_first := false
 var _goals: VBoxContainer
 var _plan_btn: Button
 var _visit: PanelContainer
@@ -306,7 +312,7 @@ func show_note(info: Dictionary) -> void:
 		meta.append(t["name"])
 	if t.has("date"):
 		meta.append(t["date"])
-	var fz: String = FASHION.get(t.get("fashion", ""), "")
+	var fz: String = _fashion_words(t, kind, id)
 	if fz != "":
 		meta.append(fz)
 	if t.has("price"):
@@ -421,7 +427,7 @@ func _cell(kind: String, id: String, key: String) -> void:
 	v.add_theme_constant_override("separation", 0)
 	row.add_child(v)
 	for l in [label(t.get("name", t.get("en", id)), 14, TEXT, v, true), label(t.get("en", ""), 11, Color(TEXT, 0.75), v, false, true),
-			label(_cell_meta(t), 11, Color(TEXT, 0.75), v), label(_cell_price(t), 12, ACCENT, v)]:
+			label(_cell_meta(t, kind, id), 11, Color(TEXT, 0.75), v), label(_cell_price(t), 12, ACCENT, v)]:
 		(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		# Long names end in an ellipsis inside the tile; the style note has them whole.
 		(l as Label).custom_minimum_size.x = 170.0 if tex else 240.0
@@ -442,11 +448,23 @@ static func icon_for(kind: String, id: String) -> Texture2D:
 	return null
 
 
-func _cell_meta(t: Dictionary) -> String:
+## The fashion of a thing: where it stands here and now if you've studied
+## one, else the catalogue's general word and a nudge to go and look.
+func _fashion_words(t: Dictionary, kind: String, id: String) -> String:
+	var gen: String = FASHION.get(t.get("fashion", ""), "")
+	var live: String = standing.call(kind, id) if standing.is_valid() else ""
+	if live == "?":
+		return (gen + " (study one in town to know where it stands here now)").strip_edges()
+	return live if live != "" else gen
+
+
+func _cell_meta(t: Dictionary, kind := "", id := "") -> String:
 	var bits := []
 	if t.has("date"):
 		bits.append(t["date"])
-	var fz: String = FASHION.get(t.get("fashion", ""), "")
+	var fz: String = _fashion_words(t, kind, id) if kind != "" else FASHION.get(t.get("fashion", ""), "")
+	if fz.contains("(study"):
+		fz = fz.get_slice(" (", 0) + " · ?"
 	if fz != "":
 		bits.append(fz)
 	return " · ".join(bits)
@@ -559,7 +577,9 @@ func show_done(fee: float, rep: float, purse: float, reputation: float) -> void:
 		c.queue_free()
 	label("COMMISSION COMPLETE", 12, ACCENT, _visit_box, true)
 	label("%s's house in the %s" % [client["name"], String(client.get("address", "")).split(",")[0]], 19, TEXT, _visit_box, true)
-	label("He paid %s. Word of the work goes round the exchange (reputation %+d)." % [money(fee), int(round(rep))], 14, TEXT, _visit_box, false, false, 508)
+	label("%s paid %s. Word of the work goes round the exchange (reputation %+d)." % [String(client.get("name", "The client")).split(" ")[0], money(fee), int(round(rep))], 14, TEXT, _visit_box, false, false, 508)
+	if read_first:
+		label("You'd studied the house before you began, and it showed: reputation +%d of that." % int(Career.READ_THE_PLACE), 13, Color(TEXT, 0.75), _visit_box, false, true, 508)
 	rule(_visit_box)
 	label("Purse  %s     Reputation  %d" % [money(purse), int(round(reputation))], 15, TEXT, _visit_box, true)
 	_town_button()

@@ -196,7 +196,10 @@ func talk(j: Dictionary) -> String:
 func hand_in(j: Dictionary) -> String:
 	var res := judge(j)
 	var who: Dictionary = j["def"]["client"]
-	career.finish_commission(res["fee"], res["reputation"])
+	var extra := career.finish_commission(res["fee"], res["reputation"])
+	if extra > 0.0:
+		res["reputation"] = float(res["reputation"]) + extra
+		res["verdict"] = "%s; you'd studied the place first, and %s saw it (reputation +%d)" % [res["verdict"], String(who["name"]).split(" ")[0], int(extra)]
 	if not career.history.is_empty():
 		career.history[-1]["what"] = "%s for %s" % [j["def"]["what"], who["name"]]
 		career.save()
