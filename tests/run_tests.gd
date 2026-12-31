@@ -44,6 +44,7 @@ func _run() -> void:
 	ct.run_market()
 	ct.run_advice()
 	test_ui_scripts_load()
+	load("res://tests/study_tests.gd").new(self).run()
 	# A test file that fails to parse must fail the run, not stall it.
 	var region_tests: GDScript = load("res://tests/region_tests.gd")
 	if region_tests and region_tests.can_instantiate():
@@ -59,7 +60,8 @@ func _run() -> void:
 ## would otherwise surface only as "class not found" further on.
 func test_ui_scripts_load() -> void:
 	for p in ["res://scripts/ui/game_ui.gd", "res://scripts/proto/build_ui.gd", "res://scripts/house/renovation_ui.gd",
-			"res://scripts/career/town_board.gd", "res://scripts/ui/hud.gd"]:
+			"res://scripts/career/town_board.gd", "res://scripts/ui/hud.gd",
+			"res://scripts/region/region_hud.gd", "res://scripts/region/region_book.gd", "res://scripts/region/region_map_view.gd"]:
 		var s: Script = load(p)
 		check(s != null and s.can_instantiate(), "interface script loads: %s" % p.get_file())
 	check(TownBoard.initials("Pieter Mol") == "PM" and TownBoard.initials("the widow Corsten") == "C"

@@ -44,6 +44,17 @@ var _float: Label3D
 ## The fuller screen (F2): every card, always.
 var full := false
 var keys_open := false
+## The study card (F) and the sketchbook (Tab).
+var book: RegionBook
+var _study_card: Control
+var _study_box: VBoxContainer
+var _study_from := Vector3.INF
+var _frame: Control
+## The pin (Vector3.INF for none), set from the sketchbook, and its name.
+var pin := Vector3.INF
+var pin_name := ""
+var _compass: Control
+var _compass_label: Label
 const SETTINGS := "user://settings.cfg"
 
 
@@ -87,7 +98,7 @@ func _ready() -> void:
 	for k in [["WASD", "walk"], ["Shift · Space", "sprint, jump"], ["E", "talk, knock, board, go in"], ["Q", "tools out or away (your land, a garden job)"],
 			["1 · 2 · 3", "dig, raise, level"], ["4 · T · R", "plant and lay out, next piece, turn"],
 			["Click · Wheel", "work or place, brush size"], ["X", "take up a piece"], ["B", "buy the plot you're on"], ["F5 · F9", "save, load"],
-			["H · F2", "these keys, the fuller screen"], ["Esc", "free the mouse"]]:
+			["F · Tab", "study what's in view, the sketchbook"], ["H · F2", "these keys, the fuller screen"], ["Esc", "free the mouse"]]:
 		var row := HBoxContainer.new()
 		keys.add_child(row)
 		label(k[0], 12, TEXT, row, true).custom_minimum_size = Vector2(104, 0)
@@ -122,7 +133,7 @@ func _ready() -> void:
 	_caption_box.anchor_right = 0.5
 	_caption_box.offset_left = -360
 	_caption_box.offset_right = 360
-	_caption_box.offset_top = 46
+	_caption_box.offset_top = 58
 	_caption_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(_caption_box)
 	_caption = _caption_label(30, true)
@@ -141,11 +152,15 @@ func _ready() -> void:
 	_float.outline_modulate = Color(0.08, 0.09, 0.1, 0.85)
 	_float.visible = false
 	world.add_child.call_deferred(_float)
+	_build_study(ui)
+	_build_compass(ui)
+	book = RegionBook.new(self, world, ui)
+	book.pin_to = set_pin
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 	full = cfg.get_value("ui", "hud", "minimal") == "full"
 	if not cfg.get_value("hints", "walk", false):
-		say("WASD to walk, Shift to run  ·  E to talk, knock or go in  ·  H for the keys", 7.0)
+		say("WASD to walk, Shift to run  ·  E to talk, knock or go in  ·  F to study what you see, Tab for your sketchbook  ·  H for the keys", 8.0)
 		_hint_seen("walk")
 
 
@@ -189,7 +204,172 @@ func _hint_new(key: String) -> bool:
 	return not bool(cfg.get_value("hints", key, false))
 
 
+## The frame of a sketch round the view while you study, and the card of
+## what you're looking at.
+func _build_study(ui: Control) -> void:
+	_frame = Control.new()
+	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.visible = false
+	var sh := ColorRect.new()
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	var code := Shader.new()
+	code.code = """shader_type canvas_item;
+void fragment() {
+	vec2 q = UV - 0.5;
+	float v = smoothstep(0.4, 0.7, length(q * vec2(1.2, 1.0)));
+	COLOR = vec4(0.96, 0.93, 0.86, v * 0.75);
+}"""
+	mat.shader = code
+	sh.material = mat
+	_frame.add_child(sh)
+	ui.add_child(_frame)
+	_study_card = card(ui, 400)
+	_study_card.anchor_left = 1.0
+	_study_card.anchor_right = 1.0
+	_study_card.offset_left = -430
+	_study_card.offset_right = -24
+	_study_card.offset_top = 60
+	_study_box = VBoxContainer.new()
+	_study_box.add_theme_constant_override("separation", 5)
+	_study_card.add_child(_study_box)
+	_study_card.visible = false
+
+
+func _build_compass(ui: Control) -> void:
+	_compass = Control.new()
+	_compass.anchor_left = 0.5
+	_compass.anchor_right = 0.5
+	_compass.offset_left = -170
+	_compass.offset_right = 170
+	_compass.offset_top = 10
+	_compass.offset_bottom = 46
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_compass.visible = false
+	_compass.draw.connect(_draw_compass)
+	ui.add_child(_compass)
+	_compass_label = Label.new()
+	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_compass_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_compass_label.offset_top = 18
+	_compass_label.add_theme_font_override("font", font(13, true))
+	_compass_label.add_theme_font_size_override("font_size", 13)
+	_compass_label.add_theme_color_override("font_color", Color(0.98, 0.97, 0.94))
+	_compass_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08, 0.75))
+	_compass_label.add_theme_constant_override("outline_size", 6)
+	_compass.add_child(_compass_label)
+
+
+## Where the pin lies from the way you face: -1 (hard left) .. 1 (hard
+## right), past 1 behind.
+func pin_bearing() -> float:
+	if pin == Vector3.INF:
+		return 0.0
+	var fwd := -(player as Player).camera.global_basis.z
+	var to := pin - player.global_position
+	var a := Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z))
+	return a / (PI * 0.5)
+
+
+func _draw_compass() -> void:
+	var w := _compass.size.x
+	var mid := w * 0.5
+	var ink := Color(0.98, 0.97, 0.94, 0.85)
+	_compass.draw_line(Vector2(12, 8), Vector2(w - 12, 8), Color(ink, 0.5), 1.5)
+	for k in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		_compass.draw_line(Vector2(mid + k * (mid - 12), 4), Vector2(mid + k * (mid - 12), 12), Color(ink, 0.5), 1.5)
+	var b := pin_bearing()
+	var x := mid + clampf(b, -1.0, 1.0) * (mid - 12)
+	var col := Color(0.97, 0.55, 0.45)
+	if absf(b) > 1.0:
+		var sgn := signf(b)
+		_compass.draw_colored_polygon(PackedVector2Array([Vector2(x + sgn * 8, 8), Vector2(x, 2), Vector2(x, 14)]), col)
+	else:
+		_compass.draw_colored_polygon(PackedVector2Array([Vector2(x, 14), Vector2(x - 6, 2), Vector2(x + 6, 2)]), col)
+
+
+## Pins a place (INF clears it): the compass shows the way.
+func set_pin(at: Vector3, n: String) -> void:
+	pin = at
+	pin_name = n
+	if at != Vector3.INF:
+		say("Pinned: %s. The compass at the top shows the way" % n)
+
+
+func toggle_book(p := "") -> void:
+	if book.is_open():
+		book.close()
+		world.call("set_reading", false)
+	else:
+		close_study()
+		book.open(p)
+		world.call("set_reading", true)
+
+
+func close_study() -> void:
+	_study_card.visible = false
+	_frame.visible = false
+	_study_from = Vector3.INF
+
+
+## F: study what's in view and show it, framed.
+func study() -> void:
+	var r: Dictionary = world.call("study")
+	if r.get("indoors", false):
+		say("Studying is for outdoors: the fronts, the farms, the water works")
+		return
+	if r.is_empty():
+		say("Nothing to study there: look at a house, a farm, a mill, a sluice")
+		return
+	for ch in _study_box.get_children():
+		ch.queue_free()
+	label("STUDYING", 11, ACCENT, _study_box, true)
+	label(String(r["title"]), 17, TEXT, _study_box, true, false, 360)
+	label(String(r["sub"]), 12, Color(TEXT, 0.6), _study_box, false, true, 360)
+	rule(_study_box)
+	var fresh := 0
+	for l: Dictionary in r["lines"]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_study_box.add_child(row)
+		label("✎" if l["new"] else "·", 13, GOOD if l["new"] else Color(TEXT, 0.4), row, true).custom_minimum_size.x = 14
+		label(String(l["text"]), 13, TEXT, row, l["new"], false, 340)
+		if l["new"]:
+			fresh += 1
+	if String(r.get("reading", "")) != "":
+		rule(_study_box)
+		label(String(r["reading"]), 13, Color(TEXT, 0.85), _study_box, false, true, 360)
+	for n: String in (r["notes"] as Array).slice(0, 2):
+		label(n, 12, Color(TEXT, 0.75), _study_box, false, false, 360)
+	label(("%d new in your sketchbook  ·  Tab to read it  ·  F to put it away" % fresh) if fresh > 0 else "All in your sketchbook already  ·  F to put it away", 11, Color(TEXT, 0.5), _study_box, false, true, 360)
+	_study_card.visible = true
+	_frame.visible = true
+	_study_from = player.global_position
+	if _hint_new("study_first"):
+		_hint_seen("study_first")
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if world.get("house_open") != null or world.get("board") != null:
+		return
+	if event.is_action_pressed("sketchbook"):
+		toggle_book()
+		get_viewport().set_input_as_handled()
+		return
+	if book.is_open():
+		if event.is_action_pressed("ui_cancel"):
+			toggle_book()
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("study"):
+		var tools: ToolController = world.get("tools")
+		if _study_card.visible:
+			close_study()
+		elif tools == null or not tools.working:
+			study()
+		return
 	if event.is_action_pressed("show_keys"):
 		keys_open = not keys_open
 	elif event.is_action_pressed("hud_mode"):
@@ -219,6 +399,17 @@ func _tick(delta: float) -> void:
 		_where.text = ("Near %s" % w["near"]) if w["near"] != "" else "Open country"
 	_detail.text = "%s%s  ·  %s  ·  %s" % [w["zone"], "" if w.get("open", true) else " (not open to you)", w["ground"], sea(float(w["height"]))]
 	_captions(w, delta)
+	if _study_from != Vector3.INF and player.global_position.distance_to(_study_from) > 4.0:
+		close_study()
+	_compass.visible = pin != Vector3.INF and not book.is_open()
+	if _compass.visible:
+		var d := Vector2(pin.x - player.global_position.x, pin.z - player.global_position.z).length()
+		if d < 25.0:
+			say("You're there: %s" % pin_name)
+			set_pin(Vector3.INF, "")
+		else:
+			_compass_label.text = "%s  ·  %s" % [pin_name, ("%.1f km" % (d / 1000.0)) if d >= 1000.0 else ("%d m" % (roundi(d / 10.0) * 10))]
+			_compass.queue_redraw()
 	_msg_time -= delta
 	if _msg_time <= 0.0 and _msg.get_parent().visible:
 		_msg.get_parent().visible = false
@@ -299,7 +490,7 @@ func _captions(w: Dictionary, delta: float) -> void:
 		caption("", "%s, %s" % [ground, sea(float(w["height"]))])
 	_caption_time -= delta
 	var a := clampf(minf(_caption_time, 5.0 - _caption_time) / 0.8, 0.0, 1.0) if _caption_time > 0.0 else 0.0
-	_caption_box.modulate.a = a
+	_caption_box.modulate.a = 0.0 if _frame.visible else a
 
 
 ## The purse, said when it changes (not while working: the land card shows

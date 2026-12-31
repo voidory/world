@@ -23,6 +23,8 @@ const KEYS := {
 	"work": [KEY_Q],
 	"show_keys": [KEY_H],
 	"hud_mode": [KEY_F2],
+	"study": [KEY_F],
+	"sketchbook": [KEY_TAB],
 }
 
 

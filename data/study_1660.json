@@ -1,0 +1,86 @@
+{
+  "note": "What you can study in the region (F) and how the sketchbook groups it. Gables, windows, doors and ornament come from building_1660.json, the farms from region_holland.json (farm_types), the canal-house types from street_1660.json; the buildings below are this file's own. Each says how sure it is. Names of places are the game's; what they are modelled on is real.",
+  "groups": [
+    {"id": "gable", "name": "Gables", "about": "The top of the front: the surest clue to when it was built, because changing it meant rebuilding the front."},
+    {"id": "decor", "name": "Ornament", "about": "What dresses the brick: stone bands, pilasters, or nothing."},
+    {"id": "window", "name": "Windows", "about": "Changed more often than anything else on a front, so a poor clue to its age: a good one to its owner's means."},
+    {"id": "door", "name": "Street doors", "about": "The door and its surround: the first thing a caller sees."},
+    {"id": "type", "name": "Town houses", "about": "The kinds of house along the old canals, by the width of the plot."},
+    {"id": "farm", "name": "Farms", "about": "The farmhouses of each landscape, and where they belong."},
+    {"id": "water", "name": "Water works", "about": "What keeps the land dry and the boats moving."},
+    {"id": "town", "name": "In town", "about": "The town's public buildings and what they were for."}
+  ],
+  "dating": {
+    "note": "The game's reading of the dates in building_1660.json, for dating a front by eye: years a feature was being built, not records of any house. Windows and doors are left out: owners changed them often.",
+    "gable": {"trapgevel": [1540, 1665], "halsgevel": [1638, 1790], "klokgevel": [1660, 1790]},
+    "decor": {"speklagen": [1590, 1640], "pilasters": [1630, 1700]}
+  },
+  "sites": {
+    "mill": {
+      "group": "water", "name": "Poldermolen", "en": "Polder mill",
+      "date": "from the early 15th century",
+      "note": "A windmill that lifts water with a scoop wheel out of the polder into the higher boezem, the ring of canals that carries it to the sea. The peat sank as it was drained, so without mills the polders would have drowned again. In a drained lake they stand in a row, a molengang, each lifting the water one step higher.",
+      "source": "Drainage mills in Holland from the early 15th century; the Beemster drained 1608-12 with some forty mills under Jan Adriaensz Leeghwater: Canon van Nederland, 'De Beemster'; Renes 1998. Confident in outline; the first dates differ between sources."
+    },
+    "sluice": {
+      "group": "water", "name": "Sluis", "en": "Sluice and lock",
+      "date": "medieval onwards",
+      "note": "Doors in a dike. A spuisluis lets the inland water out when the water outside is lower, at low tide, and shuts against it when it rises. A schutsluis, a lock, has two pairs of gates and a chamber between them, so boats pass from one water level to another; a drawbridge carries the dike road over it.",
+      "source": "General history of Dutch water management. Confident."
+    },
+    "bridge": {
+      "group": "water", "name": "Brug", "en": "Bridge",
+      "date": "any",
+      "note": "In the polders, timber footbridges and plank bridges over the ditches; in town, brick arches high enough for a barge, or a drawbridge where masts had to pass.",
+      "source": "General. Confident in outline."
+    },
+    "fluit": {
+      "group": "water", "name": "Fluit", "en": "Fluyt",
+      "date": "from c. 1595",
+      "note": "The Dutch bulk carrier: a narrow deck over a round, deep hold, cheap to build and sailed by a small crew. It carried the grain, timber and salt of the Baltic trade on which Holland's towns lived.",
+      "source": "The fluyt, first built at Hoorn c. 1595, the workhorse of the Dutch carrying trade: general maritime history. Confident."
+    },
+    "church": {
+      "group": "town", "name": "Kerk", "en": "Church",
+      "date": "medieval, Reformed since the 1570s-80s",
+      "note": "The old parish church, Reformed since the town went over to the Revolt: images gone, walls whitewashed, the pulpit at the centre and the floor paved with gravestones. Saenredam painted them like this, light and nearly empty.",
+      "source": "The Reformation of Holland's town churches in the 1570s and 1580s; Pieter Saenredam's church interiors (1630s-60s). Confident."
+    },
+    "tower": {
+      "group": "town", "name": "Toren", "en": "Tower",
+      "date": "medieval and later",
+      "note": "The town's tower is its landmark for miles across the flat land, and often its timekeeper with a clock and a carillon. Towns kept building them: Amsterdam's Westertoren went up in 1638.",
+      "source": "Westerkerk tower completed 1638: Wikipedia, 'Westerkerk'. Confident."
+    },
+    "townhall": {
+      "group": "town", "name": "Stadhuis", "en": "Town hall",
+      "date": "here built new; the model of the age begun 1648",
+      "note": "Where the council sits, the court gives judgement and the town's money is kept. Every council now looks at Amsterdam's new town hall by Jacob van Campen, begun in 1648 and in use from 1655: classical from top to bottom, the grandest building of the Republic.",
+      "source": "Amsterdam town hall (now the Royal Palace), Jacob van Campen, begun 1648, inaugurated 1655: Wikipedia, 'Royal Palace of Amsterdam'. Confident."
+    },
+    "waag": {
+      "group": "town", "name": "Waag", "en": "Weigh house",
+      "date": "medieval onwards",
+      "note": "Goods sold in bulk, butter, cheese, iron, had to be weighed on the town's scales for a fee: the weigh house stood on the market or the harbour, with its scales in the open ground floor and the guilds' rooms above.",
+      "source": "Weigh houses as town institutions: general. Haarlem's Waag, 1597-98, by Lieven de Key; Amsterdam's in the old Sint Antoniespoort from 1617. Fairly confident about the dates."
+    },
+    "warehouse": {
+      "group": "town", "name": "Pakhuis", "en": "Warehouse",
+      "date": "any",
+      "note": "Tall and deep on the water, with a loading door on every floor one above the other and a hoist beam under the gable. Goods came by lighter from the ships at anchor and went up by rope; the shutters were often painted.",
+      "source": "General form of 17th-century canal warehouses. Confident in outline."
+    },
+    "hofje": {
+      "group": "town", "name": "Hofje", "en": "Almshouse court",
+      "date": "from the late 14th century",
+      "note": "Small houses round a garden, behind a gate, founded by a wealthy benefactor's will for elderly women (more rarely men) of the town, who lived there free. The regents who ran it had their portrait painted in its boardroom.",
+      "source": "Hofjes as charitable foundations; Haarlem's Hofje van Bakenes, founded 1395, the oldest still in use. Fairly confident."
+    },
+    "gate": {
+      "group": "town", "name": "Stadspoort", "en": "Town gate",
+      "date": "medieval and later",
+      "note": "Where the road comes through the walls: shut at night, with a toll and a guard. As towns grew, their gates were rebuilt further out and the old ones became weigh houses or prisons.",
+      "source": "General; Amsterdam's Sint Antoniespoort became the Waag in 1617. Fairly confident."
+    }
+  }
+}

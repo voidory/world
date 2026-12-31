@@ -49,6 +49,8 @@ var houses := {}
 ## (StreetHouses.fronts_dict), and the year the street was last brought to.
 var street := {}
 var street_year := 0
+## The sketchbook: what you've studied (Study entry id -> {year, where}).
+var notes := {}
 ## The clients' canal houses as they stood before any work (address id ->
 ## HouseData), from StreetHouses.address_houses; set by the region, not saved.
 var base_houses := {}
@@ -269,7 +271,7 @@ static func _lower_first(t: String) -> String:
 func to_dict() -> Dictionary:
 	return {"year": year, "purse": purse, "reputation": reputation, "nudges": nudges, "done": done,
 		"history": history, "job": job, "houses": houses,
-		"street": street, "street_year": street_year}
+		"street": street, "street_year": street_year, "notes": notes}
 
 
 func apply_dict(d: Dictionary) -> void:
@@ -283,6 +285,7 @@ func apply_dict(d: Dictionary) -> void:
 	houses = d.get("houses", {})
 	street = d.get("street", {})
 	street_year = int(d.get("street_year", 0))
+	notes = d.get("notes", {})
 
 
 func save(path := "") -> void:

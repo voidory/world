@@ -605,6 +605,89 @@ func _house_job(main: Node3D) -> void:
 		and main.house_open == null,
 		"handed over: paid, done, and his house stands on the Oude Kade with its new neck gable")
 	await _canal_client(main)
+	await _study_and_book(main)
+
+
+## Looking closely (F) and the sketchbook (Tab): Grietje's front, now a neck
+## gable over the old sandstone bands, gives itself away; a canal house of
+## the street; a mill; then each page of the book, and a pin.
+func _study_and_book(main: Node3D) -> void:
+	var career: Career = main.career
+	var player: Player = main.player
+	var hud = main.get_node("HUD")
+	var sites: RegionSites = main.ground.sites
+	career.notes = {}
+	# Grietje's.
+	var houses: RegionHouses = main.houses
+	var fr := houses.frame("weduwe_pieters")
+	var out := -fr.basis.z.normalized()
+	await _look_at(main, houses.door("weduwe_pieters"), out, 9.0)
+	var r: Dictionary = main.study()
+	var ids: Array = r.get("ids", [])
+	expect(String(r.get("title", "")).contains("Pieters") and "gable:halsgevel" in ids and String(r.get("reading", "")) != ""
+		and career.notes.has("gable:halsgevel") and (r["lines"] as Array).all(func(l): return l["new"]),
+		"studying Grietje's front: %s; %s" % [", ".join(ids), r.get("reading", "")])
+	var again: Dictionary = main.study()
+	expect(not again.is_empty() and (again["lines"] as Array).all(func(l): return not l["new"]), "studied twice, nothing new the second time")
+	# A house of the street, not anyone's address.
+	var h: Dictionary = {}
+	for x: Dictionary in main.street.street.houses:
+		if not sites.list[int(x["site"])].has("address") and x["district"] == "oude_kade":
+			h = x
+			break
+	var hs: Dictionary = sites.list[int(h["site"])]
+	var hp: Vector2 = hs["pos"]
+	await _look_at(main, Vector3(hp.x, 0, hp.y), Vector3((hs["dir"] as Vector2).x, 0, (hs["dir"] as Vector2).y), 14.0)
+	r = main.study()
+	expect(String(r.get("title", "")).contains("on the canal") and ("gable:" + String(h["front"]["gable"])) in r.get("ids", []) and String(r.get("reading", "")).contains(str(h["built"])),
+		"a canal house read by eye: %s  %s" % [r.get("title", "-"), r.get("reading", "")])
+	# The nearest mill.
+	var mill := {}
+	var best := INF
+	for s: Dictionary in sites.list:
+		if s["kind"] == "mill" and (s["pos"] as Vector2).distance_to(Vector2(player.global_position.x, player.global_position.z)) < best:
+			best = (s["pos"] as Vector2).distance_to(Vector2(player.global_position.x, player.global_position.z))
+			mill = s
+	var mp: Vector2 = mill["pos"]
+	await _look_at(main, Vector3(mp.x, 0, mp.y), Vector3(0, 0, 1), 30.0)
+	r = main.study()
+	expect("water:mill" in r.get("ids", []) and career.notes.has("water:mill"), "a polder mill studied from 30 m: %s" % r.get("title", "-"))
+	# The book: every page opens; notes list what was studied.
+	hud.toggle_book("Notes")
+	await process_frame
+	var open_ok: bool = hud.book.is_open() and player.process_mode == Node.PROCESS_MODE_DISABLED
+	var pages_ok := true
+	for pg in ["Work", "Ledger", "Map", "Notes"]:
+		hud.book.show_page(pg)
+		await process_frame
+		await process_frame
+		pages_ok = pages_ok and hud.book._body.get_child_count() > 0
+	hud.toggle_book()
+	await process_frame
+	expect(open_ok and pages_ok and not hud.book.is_open() and player.process_mode != Node.PROCESS_MODE_DISABLED,
+		"the sketchbook opens over the region (the walker waits), its four pages fill, and it closes")
+	# A pin: the compass shows it, and it clears when you get there.
+	var town_hall: Dictionary = main.town_hall
+	hud.set_pin(Vector3((town_hall["pos"] as Vector2).x, 0, (town_hall["pos"] as Vector2).y), "Town hall")
+	for i in 3:
+		await process_frame
+	var shown: bool = hud._compass.visible and String(hud._compass_label.text).contains("Town hall")
+	var tp: Vector2 = town_hall["pos"]
+	player.teleport(Vector3(tp.x + 5.0, main.terrain.get_height(tp.x + 5.0, tp.y) + 1.0, tp.y))
+	for i in 5:
+		await process_frame
+	expect(shown and hud.pin == Vector3.INF, "a pin puts the compass up (%s) and clears when you get there" % hud._compass_label.text)
+
+
+## Stands the player off from a point along a direction, looking back at it.
+func _look_at(main: Node3D, at: Vector3, out: Vector3, dist: float) -> void:
+	var player: Player = main.player
+	var p := at + out.normalized() * dist
+	player.teleport(Vector3(p.x, main.terrain.get_height(p.x, p.z) + 1.0, p.z))
+	player.camera_pivot.rotation.y = atan2(out.x, out.z)
+	player.spring_arm.rotation.x = -0.12
+	for i in 4:
+		await physics_frame
 
 
 ## Grietje Pieters, waiting at her door with work: knock, take it, work on

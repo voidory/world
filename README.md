@@ -29,6 +29,8 @@ screen yet.
 | Q | Tools out or away, on land you own or a garden you've taken on (they go away when you leave it) |
 | 1 · 2 · 3 · 4 | Dig · Raise · Level · Plant (also takes the tools out) |
 | Left mouse / wheel | Work the ground / brush size |
+| F | Study what's in the middle of the view: a canal-house front, a farm, a mill, a sluice, the weigh house... |
+| Tab | The sketchbook: Work, Notes, Ledger, Map (click the map or a Pin button to pin a place; the compass shows the way) |
 | H / F2 | Show the keys / the fuller screen (every card, always; remembered) |
 | B | Buy the farmyard you're standing on |
 | E | Talk to someone, board a barge or cart, go into Zijlmonde's town hall |
@@ -39,6 +41,22 @@ Walking, the screen is kept for the landscape: a place's name as you come
 into it, the ground and its height against the sea when that changes, the
 prompt beside the door or person it's about, and the purse when it changes.
 The land card and the job come out with the tools; F2 brings back every card.
+
+**Studying (F)** is the way to learn the region. Look at a building and
+press F: the view is framed like a sketch, and a card names what you see
+from the sourced data. On a canal house it lists the type, the gable, the
+ornament, the windows and the door, with where each stands in fashion that
+year, and dates the front by eye from the gable and the ornament
+("built between about 1590 and 1640"). It says when the two disagree,
+which means one was changed later. A neighbour then tells you the real
+year. Windows are left out of the dating because owners changed them too
+often. Everything new goes into the **sketchbook (Tab)**: the Notes page
+lists each kind (gables, ornament, windows, doors, town houses, farms,
+water works, buildings in town) with the date, the note, the source and
+how sure it is, plus how many are still to find. The data is in
+`data/study_1660.json`, which also holds the buildings' own notes: mill,
+sluice, bridge, fluyt, church, tower, town hall, weigh house, warehouse,
+hofje, gate.
 
 The town board is inside **Zijlmonde's town hall**, on the Dam facing the
 harbour: walk up to its doors and press **E**. Commissions and spec houses

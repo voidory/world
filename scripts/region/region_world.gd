@@ -36,6 +36,9 @@ var houses: RegionHouses
 ## The old cores' canal houses from their data, their fronts moving with
 ## the years.
 var street: RegionStreet
+## What there is to study (F) and the sketchbook's entries.
+var study_lib: Study
+var _street_by_site := {}
 var perf: PerfOverlay
 var house_open: Node3D
 var _hidden_props: Array = []
@@ -131,6 +134,7 @@ func _ready() -> void:
 	street.player = player
 	t = Time.get_ticks_msec()
 	street.setup(ground.sites, props, career, houses.mats)
+	study_lib = Study.new(career.taste, career.kit)
 	timings["street"] = Time.get_ticks_msec() - t
 	travel.arrived.connect(func(n: String): message.emit("Off the %s" % n.to_lower()))
 	_place_contacts()
@@ -205,6 +209,105 @@ func _unhandled_input(event: InputEvent) -> void:
 		message.emit("Saved")
 	elif event.is_action_pressed("load_game"):
 		message.emit("Loaded" if load_region() else "No save yet")
+
+
+## F: studies what's nearest the middle of the view, writes what's new in
+## the sketchbook (Career.notes), and returns what to show: {title, sub,
+## lines: [{id, text, new}], reading, notes: the notes of what's new,
+## at: Vector3}, or {} if there's nothing in view to study.
+func study() -> Dictionary:
+	var cam := player.camera
+	if houses != null and houses.inside(player.global_position) != "":
+		return {"indoors": true}
+	var pk := study_lib.pick(cam.global_position, -cam.global_basis.z, ground.sites, terrain.get_height, _in_sight)
+	if pk.is_empty():
+		return {}
+	var s: Dictionary = pk["s"]
+	var i: int = pk["i"]
+	var pos: Vector2 = s["pos"]
+	var out := {"at": Vector3(pos.x, terrain.get_height(pos.x, pos.y), pos.y), "reading": ""}
+	var town: String = _town_name(String(s.get("town", "")))
+	if s["kind"] == "house":
+		var r := _read_house(s, i)
+		if r.is_empty():
+			return {}
+		out.merge(r, true)
+		out["title"] = String(r.get("title", "A house on the canal"))
+		out["sub"] = "%s%s · %d" % [r.get("street", ""), (", " + town) if town != "" else "", career.year]
+	else:
+		var id := study_lib.site_id(s)
+		var e := study_lib.entry(id)
+		out["ids"] = [id]
+		out["lines"] = [{"id": id, "text": "%s%s" % [study_lib.names(id), "  ·  " + e["date"] if e["date"] != "" else ""]}]
+		out["title"] = e["en"]
+		out["sub"] = "%s%s · %d" % [e["name"], (", " + town) if town != "" else "", career.year]
+		if s["kind"] == "mill" and s.get("polder", "") == "wijde":
+			out["reading"] = "One of a gang: each mill lifts the water one step, to the next."
+	var place := town if town != "" else String(where(Vector3(pos.x, 0, pos.y))["zone"])
+	var notes: Array = []
+	for l: Dictionary in out["lines"]:
+		var id: String = l["id"]
+		l["new"] = not career.notes.has(id)
+		if l["new"]:
+			career.notes[id] = {"year": career.year, "where": place}
+			var e := study_lib.entry(id)
+			notes.append("%s. %s" % [e["en"], e["note"]])
+	out["notes"] = notes
+	return out
+
+
+## Whether a point is in sight from the eye: nothing solid short of the
+## thing's own size round it (the thing itself may be solid).
+func _in_sight(eye: Vector3, at: Vector3, r: float) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(eye, at)
+	q.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or (hit["position"] as Vector3).distance_to(at) < r
+
+
+func _read_house(s: Dictionary, i: int) -> Dictionary:
+	if _street_by_site.is_empty() and street != null and street.street != null:
+		for h: Dictionary in street.street.houses:
+			_street_by_site[int(h["site"])] = h
+	if s.has("address"):
+		var addr: String = s["address"]
+		var hd := career.house_at(addr)
+		if hd == null:
+			return {}
+		var win := ""
+		for o: Dictionary in hd.openings:
+			if o["wall"] == "front" and String(hd.kit["openings"].get(o["type"], {}).get("kind", "")) == "window":
+				win = o["type"]
+				break
+		var front := {"gable": hd.facade.get("gable", ""), "decor": hd.facade.get("decor", ""), "window": win,
+			"door": "voordeur_klassiek" if hd.facade.get("door_surround", "none") != "none" else "voordeur_oud"}
+		var spec: Dictionary = ground.sites.address(addr)
+		var who: Dictionary = career.clients.get(career.client_at(addr), {})
+		var r := study_lib.read_front(street.street.type_for(hd.width), front, String(street.street.data["districts"].get(spec.get("town", ""), "")), career.year, int(spec.get("built", 0)))
+		r["title"] = "%s house" % _whose(String(who.get("name", "Someone")))
+		r["street"] = "On the %s" % spec.get("street", "canal")
+		return r
+	var h: Dictionary = _street_by_site.get(i, {})
+	if h.is_empty():
+		return {}
+	var r := study_lib.read_front(h["type"], h["front"], h["district"], career.year, int(h["built"]), int(h.get("since", h["built"])))
+	r["title"] = "A %s on the canal" % String(study_lib.types[h["type"]]["en"]).to_lower()
+	r["street"] = "On the water"
+	return r
+
+
+func _town_name(id: String) -> String:
+	for st: Dictionary in layout.settlements:
+		if st.get("id", "") == id:
+			return st["name"]
+	return ""
+
+
+## Reading the sketchbook: the walker stops and the mouse is free.
+func set_reading(on: bool) -> void:
+	player.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	tools.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
 
 
 ## E: talk to the contact at hand, go into the town hall, or board the

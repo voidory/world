@@ -207,6 +207,17 @@ value openly as a game value.
      hints in user://settings.cfg, F2 fuller screen. Smoke: "no tools while
      you walk", "his name hangs by the door". Next: the study verb and the
      sketchbook (journal, ledger, map with pins).
+   - **Study and sketchbook**: `study.gd` (entries from the sourced data,
+     dating a front by eye, picking what's in view and in sight),
+     `region_world.study()`, `region_book.gd` (Work, Notes, Ledger, Map),
+     `region_map_view.gd`, a pin and compass in `region_hud.gd`;
+     `Career.notes` saves what's studied. Tests: `tests/study_tests.gd`,
+     smoke "studying Grietje's front", "a canal house read by eye", "the
+     sketchbook opens", "a pin puts the compass up". Open: studying
+     doesn't yet *do* anything for the career (ideas: the period guide in
+     build mode only names what you've studied; clients warm to a front
+     you've read correctly); no farmhouse details or garden pieces to
+     study yet; the map is drawn once from the layout, without roads.
 
 Each item says where to work and what test proves it.
 
