@@ -84,6 +84,18 @@ func _run() -> void:
 	var report := perf._compose(1)
 	perf.toggle()
 	expect(report.contains("FPS") and report.contains("streaming:"), "F3 shows where the frame goes")
+	# The far view in tiles at three levels of detail; trees' shadows from
+	# their stand-ins below high quality.
+	var tiles: int = main.far.find_children("Tile_*", "", false, false).size()
+	main.set_quality("medium")
+	var proxies := 0
+	for n in props.find_children("*_shadow", "MultiMeshInstance3D", true, false):
+		if (n as Node3D).visible and String(n.name).contains("tree"):
+			proxies += 1
+	var full_off := not props.tree_shadows_full
+	main.set_quality(PerfOverlay.quality())
+	expect(tiles >= 64 * 3 and full_off and proxies > 0 and props.tree_shadows_full == (PerfOverlay.quality() == "high"),
+		"the far view is %d tiles; on medium %d tree groups cast their stand-ins' shadows" % [tiles, proxies])
 	# Near the player, woods are trees, not their far masses, even where
 	# a wood's cell has no buildings in it.
 	var wood_at := Vector3.ZERO
@@ -192,12 +204,18 @@ func _run() -> void:
 		while Time.get_ticks_msec() - t_deck < 1500:
 			await process_frame
 		var held: float = lk0["now"]["deck"]
-		player.teleport(keep_at + Vector3.UP)
+		# Off the deck for sure: where you stood before may be a barge in
+		# this very lock, on the deck again.
+		player.teleport(rig * Vector3(0.0, 1.0, RegionProps.DECK_W + 12.0))
+		for i in 3:
+			await physics_frame
+		var off: bool = not main.props.on_deck(lk0, me)
 		t_deck = Time.get_ticks_msec()
 		while float(lk0["now"]["deck"]) < 1.0 and Time.get_ticks_msec() - t_deck < 6000:
 			await process_frame
-		expect(held == 0.0 and float(lk0["now"]["deck"]) == 1.0,
-			"the drawbridge waits while you stand on it (%.2f), and lifts once you're off" % held)
+		expect(held == 0.0 and off and float(lk0["now"]["deck"]) == 1.0,
+			"the drawbridge waits while you stand on it (%.2f), and lifts once you're off (%.2f)" % [held, float(lk0["now"]["deck"])])
+		player.teleport(keep_at + Vector3.UP)
 		main.props.set_lock(lk0, {"a": 0.0, "b": 0.0, "deck": 0.0})
 		# While another barge works the lock, it waits short of the gates.
 		lk0["by"] = "other"
@@ -360,8 +378,45 @@ func _garden_job(main: Node3D) -> void:
 	player.teleport(Vector3(door.x, terrain.get_height(door.x, door.y) + 1.0, door.y))
 	for i in 5:
 		await physics_frame
+	var hud = main.get_node("HUD")
+	hud.full = false
+	for i in 4:
+		await process_frame
+	var floating: bool = hud._float.visible and String(hud._float.text).contains("Dirck")
 	var said: String = main.interact()
-	expect(work.active().get("id", "") == "erf_amel" and said.contains("Dirck"), "at his door, he asks: %s" % said.left(90))
+	expect(work.active().get("id", "") == "erf_amel" and said.contains("Dirck") and floating,
+		"at his door, his name hangs by the door, and he asks: %s" % said.left(90))
+	# Walking, the hands are empty; on his ground Q takes the tools out,
+	# and walking off puts them away.
+	var mid := work.to_world(j, Vector2.ZERO)
+	player.teleport(Vector3(mid.x, terrain.get_height(mid.x, mid.y) + 1.0, mid.y))
+	for i in 5:
+		await physics_frame
+	var was_empty := not tools.working and not tools._cursor.visible
+	var q_ev := InputEventAction.new()
+	q_ev.action = "work"
+	q_ev.pressed = true
+	Input.parse_input_event(q_ev)
+	for i in 5:
+		await physics_frame
+	var out := tools.working
+	for i in 3:
+		await process_frame
+	var card_out: bool = hud._land_card.visible and not hud._region_card.visible
+	player.teleport(Vector3(mid.x + 400.0, terrain.get_height(mid.x + 400.0, mid.y) + 1.0, mid.y))
+	for i in 45:
+		await physics_frame
+	var away := not tools.working
+	Input.parse_input_event(q_ev)
+	for i in 5:
+		await physics_frame
+	expect(was_empty and out and card_out and away and not tools.working,
+		"no tools while you walk; Q on his ground takes them out (and the land card), off it they go away and Q won't bring them back (%s %s %s %s %s; may work %s)" % [
+			was_empty, out, card_out, away, tools.working, tools.ledger.can_edit_at(Vector3(mid.x, 0, mid.y))])
+	expect(String(hud._place_shown) != "", "a place's name came up as you arrived (%s)" % hud._place_shown)
+	player.teleport(Vector3(door.x, terrain.get_height(door.x, door.y) + 1.0, door.y))
+	for i in 5:
+		await physics_frame
 	var purse0 := career.purse
 	var before := work.judge(j)
 	expect(before["satisfaction"] < 0.3, "nothing done yet: %s" % ", ".join(before["lines"].map(func(l): return "%s %.2f" % [l["goal"], l["progress"]])))

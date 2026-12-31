@@ -56,7 +56,17 @@ var ground: RegionGround
 var terrain: TerrainWorld
 var _cells := {}  # Vector2i -> Array[int] (site indices with collision)
 var _wood_cells := {}  # Vector2i -> true, cells with wood in them
-var _canopy := {}  # Vector2i -> MultiMeshInstance3D
+## Wood masses, one multimesh per 512 m block (a draw each; per 128 m cell
+## they were over a thousand draws from the town); a cell's masses are
+## hidden by zeroing their transforms where its trees are loaded.
+## Cell -> {"mm": MultiMesh, "idx": [instance], "xf": [Transform3D]}.
+var _canopy := {}
+var _canopy_hidden := {}  # Vector2i -> true
+## Trees near: [the kit trees, their stand-in casting the shadow instead].
+## Full shadows (the dappled shade under the leaves) on high quality; the
+## stand-in's blob, at a thirtieth of the shadow triangles, below that.
+var _tree_shadows: Array = []
+var tree_shadows_full := true
 var _loaded := {}  # Vector2i -> Node3D
 var _sails: Array[Node3D] = []
 var _gardens := {}  # site index -> the country house's garden
@@ -139,7 +149,14 @@ func setup(p_ground: RegionGround, p_terrain: TerrainWorld) -> void:
 		var mmi := _multimesh(key[1], groups[key])
 		mmi.visibility_range_end = RANGE.get(kind, 0.0)
 		if kind == "canopy":
-			_canopy[key[0]] = mmi
+			mmi.name = "canopy_%d_%d" % [key[0].x, key[0].y]
+			var xfs: Array = groups[key]
+			for j in xfs.size():
+				var c := cell_of(Vector2(xfs[j].origin.x, xfs[j].origin.z))
+				if not _canopy.has(c):
+					_canopy[c] = {"mm": mmi.multimesh, "idx": [], "xf": []}
+				_canopy[c]["idx"].append(j)
+				_canopy[c]["xf"].append(xfs[j])
 		_landmarks.add_child(mmi)
 
 
@@ -173,6 +190,7 @@ func _kit_group(key: Array, xfs: Array) -> void:
 		near.visibility_parent = parent
 		_landmarks.add_child(near)
 		if tree:
+			_tree_proxy(near, cells[c], parent)
 			continue
 		near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var shade := _multimesh(key[1], cells[c], true)
@@ -183,9 +201,39 @@ func _kit_group(key: Array, xfs: Array) -> void:
 		near.set_meta("shadow", shade)
 
 
-## Adds a transform to its block's (or, for canopy, its cell's) group.
+## The stand-in that casts a tree group's shadow on lower quality.
+func _tree_proxy(near: MultiMeshInstance3D, xfs: Array, parent: NodePath, into: Node = null) -> void:
+	var shade := _multimesh(near.get_meta("kit", "tree"), xfs, true)
+	shade.name = near.name + "_shadow"
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if not parent.is_empty():
+		shade.visibility_parent = parent
+	shade.visibility_range_end = near.visibility_range_end
+	(into if into != null else _landmarks).add_child(shade)
+	near.set_meta("shadow", shade)
+	_tree_shadows.append([near, shade])
+	_set_tree_shadow(near, shade)
+
+
+func _set_tree_shadow(near: GeometryInstance3D, shade: GeometryInstance3D) -> void:
+	near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tree_shadows_full else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shade.visible = not tree_shadows_full
+
+
+## Trees cast their own shadows (true) or their stand-ins' (false).
+func set_tree_shadows(full: bool) -> void:
+	tree_shadows_full = full
+	var keep := []
+	for pr: Array in _tree_shadows:
+		if is_instance_valid(pr[0]) and is_instance_valid(pr[1]):
+			_set_tree_shadow(pr[0], pr[1])
+			keep.append(pr)
+	_tree_shadows = keep
+
+
+## Adds a transform to its block's group.
 func _group(groups: Dictionary, p: Vector2, mesh: String, kind: String, xf: Transform3D) -> void:
-	var b := Vector2i(floori(p.x / BLOCK), floori(p.y / BLOCK)) if kind != "canopy" else cell_of(p)
+	var b := Vector2i(floori(p.x / BLOCK), floori(p.y / BLOCK))
 	var key := [b, mesh, kind]
 	if not groups.has(key):
 		groups[key] = []
@@ -549,8 +597,7 @@ func _plan(p: Vector3) -> void:
 		if mid.distance_to(at) > near_radius + CELL * 1.5:
 			_loaded[c].queue_free()
 			_loaded.erase(c)
-			if _canopy.has(c):
-				_canopy[c].visible = true
+			_show_canopy(c, true)
 	_pending.clear()
 	for c in want:
 		if not _loaded.has(c):
@@ -608,12 +655,28 @@ func _wood(node: Node3D, c: Vector2i) -> void:
 		var near := _multimesh(pair[0], pair[1])
 		var kr: float = KIT_RANGE_OF[pair[0]]
 		near.visibility_range_end = kr
+		near.set_meta("kit", pair[0])
 		node.add_child(near)
+		_tree_proxy(near, pair[1], NodePath(), node)
 		var far := _multimesh(pair[0], pair[1], true)
 		far.visibility_range_begin = kr
 		node.add_child(far)
-	if _canopy.has(c):
-		_canopy[c].visible = false
+	_show_canopy(c, false)
+
+
+## Shows or hides a cell's wood masses (their trees stand there instead).
+func _show_canopy(c: Vector2i, on: bool) -> void:
+	if not _canopy.has(c) or _canopy_hidden.has(c) == not on:
+		return
+	var e: Dictionary = _canopy[c]
+	var mm: MultiMesh = e["mm"]
+	for k in e["idx"].size():
+		var xf: Transform3D = e["xf"][k]
+		mm.set_instance_transform(e["idx"][k], xf if on else Transform3D(Basis().scaled(Vector3.ZERO), xf.origin))
+	if on:
+		_canopy_hidden.erase(c)
+	else:
+		_canopy_hidden[c] = true
 
 
 ## Takes the country house's own garden away from a site, where the player
@@ -630,7 +693,7 @@ func canopy_shown_near(p: Vector3, r: float) -> int:
 	var n := 0
 	for c: Vector2i in _canopy:
 		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * CELL
-		if _canopy[c].visible and mid.distance_to(Vector2(p.x, p.z)) < r:
+		if not _canopy_hidden.has(c) and mid.distance_to(Vector2(p.x, p.z)) < r:
 			n += 1
 	return n
 

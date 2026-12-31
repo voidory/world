@@ -195,6 +195,18 @@ value openly as a game value.
      "region", lit and graded by `look_light.gdshaderinc` as the kit
      models are. Still separate: the palettes (house `BODIES` vs kit
      vertex colours and kinds); merge them only if renders show a gap.
+   - **Headroom**: far terrain in LOD tiles, wood canopy per block, tree
+     shadows from stand-ins below high (lookdev README, "Headroom for
+     weather and seasons", with how to add mist and seasons cheaply).
+     Still to measure on a real GPU: leaf overdraw (alpha-tested cards)
+     and SSIL/SSR cost at high.
+   - **Clean screen** (`region_hud.gd`, `tool_controller.gd`
+     `needs_work_mode`): no tools or dig ring while walking; Q (or 1-4) takes
+     them out on ground you may work, leaving it puts them away. Arrival
+     captions, prompts as Label3D by their thing, purse toasts, first-time
+     hints in user://settings.cfg, F2 fuller screen. Smoke: "no tools while
+     you walk", "his name hangs by the door". Next: the study verb and the
+     sketchbook (journal, ledger, map with pins).
 
 Each item says where to work and what test proves it.
 

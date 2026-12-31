@@ -26,12 +26,19 @@ screen yet.
 | --- | --- |
 | WASD / mouse | Move / look (third person) |
 | Shift / Space | Sprint / jump |
-| 1 · 2 · 3 | Dig · Raise · Level, on land you own or are working |
+| Q | Tools out or away, on land you own or a garden you've taken on (they go away when you leave it) |
+| 1 · 2 · 3 · 4 | Dig · Raise · Level · Plant (also takes the tools out) |
 | Left mouse / wheel | Work the ground / brush size |
+| H / F2 | Show the keys / the fuller screen (every card, always; remembered) |
 | B | Buy the farmyard you're standing on |
 | E | Talk to someone, board a barge or cart, go into Zijlmonde's town hall |
 | F5 / F9 | Save / load |
 | Esc | Release / capture mouse |
+
+Walking, the screen is kept for the landscape: a place's name as you come
+into it, the ground and its height against the sea when that changes, the
+prompt beside the door or person it's about, and the purse when it changes.
+The land card and the job come out with the tools; F2 brings back every card.
 
 The town board is inside **Zijlmonde's town hall**, on the Dam facing the
 harbour: walk up to its doors and press **E**. Commissions and spec houses

@@ -95,6 +95,7 @@ script = ExtResource("tools")
 terrain = NodePath("../Terrain")
 player = NodePath("../Player")
 edit_rate = 0.8
+needs_work_mode = true
 
 [node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("world", "player")]
 script = ExtResource("6")
