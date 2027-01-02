@@ -44,6 +44,8 @@ const DENSITY := {
 @export var flowers_per_chunk := 0
 ## A material for tufts and reeds (the region's look shader); default plain.
 @export var plant_material: Material
+## Where the reeds change to their far version (m).
+const REED_NEAR := 45.0
 
 var _candidates := {}  # Vector2i -> {"grass": Array[Vector4], "trees": Array[Vector4]} (x, scale, z, roll)
 var _chunk_nodes := {}  # Vector2i -> {"grass": MultiMeshInstance3D, "canopy": ..., "trunk": ..., "body": StaticBody3D}
@@ -53,6 +55,8 @@ var _grass_mesh: Mesh
 var _trunk_mesh: Mesh
 var _canopy_mesh: Mesh
 var _reed_mesh: Mesh
+## Reeds seen from afar: a blade a triangle, no plumes, no shadow.
+var _reed_far_mesh: Mesh
 var _flower_mesh: Mesh
 
 
@@ -171,6 +175,7 @@ func apply_chunk(coord: Vector2i, data: Dictionary) -> void:
 	_fill(nodes.grass, buf.grass)
 	if nodes.has("reeds"):
 		_fill(nodes.reeds, buf.reeds)
+		_fill(nodes.reeds_far, buf.reeds)
 	if nodes.has("flowers"):
 		_fill(nodes.flowers, buf.flowers)
 	_fill(nodes.trunk, buf.trees)
@@ -268,8 +273,16 @@ func _make_chunk_nodes(coord: Vector2i) -> Dictionary:
 		g.visibility_range_end_margin = 10.0
 		g.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	if reeds_per_chunk > 0:
+		# Near, the full clumps, casting shadows; beyond REED_NEAR the same
+		# clumps (one buffer for both) at a sixth of the triangles and
+		# without shadows, which nobody sees at that range.
 		nodes["reeds"] = _mmi(holder, _reed_mesh, true)
-		(nodes.reeds as MultiMeshInstance3D).visibility_range_end = 220.0
+		(nodes.reeds as MultiMeshInstance3D).visibility_range_end = REED_NEAR
+		(nodes.reeds as MultiMeshInstance3D).visibility_range_end_margin = 4.0
+		nodes["reeds_far"] = _mmi(holder, _reed_far_mesh, false)
+		(nodes.reeds_far as MultiMeshInstance3D).visibility_range_begin = REED_NEAR
+		(nodes.reeds_far as MultiMeshInstance3D).visibility_range_begin_margin = 4.0
+		(nodes.reeds_far as MultiMeshInstance3D).visibility_range_end = 220.0
 	if flowers_per_chunk > 0:
 		nodes["flowers"] = _mmi(holder, _flower_mesh, false)
 		(nodes.flowers as MultiMeshInstance3D).visibility_range_end = 35.0
@@ -318,6 +331,7 @@ func _make_meshes() -> void:
 	grass.material = _mat(Color(0.36, 0.6, 0.27))
 	_grass_mesh = _offset(grass, 0.25) if not tufts else _tuft_mesh()
 	_reed_mesh = _reed_clump()
+	_reed_far_mesh = _reed_clump(true)
 	_flower_mesh = _flower_clump()
 
 	var trunk := CylinderMesh.new()
@@ -351,8 +365,8 @@ func _tuft_mesh() -> ArrayMesh:
 		var root := Color(0.4, 0.6, 0.29)
 		var tip := Color(0.52, 0.68, 0.33).lerp(Color(0.62, 0.66, 0.38), (k % 4) / 3.0)
 		st.set_normal(Vector3.UP)
-		# Both windings, both lit from above, so neither side goes dark.
-		for v in [-side, side, top, side, -side, top]:
+		# One sheet: the plant material draws both sides, lit from above.
+		for v in [-side, side, top]:
 			st.set_color(tip if v == top else root)
 			st.add_vertex(v)
 	var m := st.commit()
@@ -362,7 +376,7 @@ func _tuft_mesh() -> ArrayMesh:
 
 ## A reed clump: a ring of tall blades, green below and straw-coloured at
 ## the tips, and a few brown plumes. About 1.6 m tall.
-func _reed_clump() -> ArrayMesh:
+func _reed_clump(far := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -379,19 +393,17 @@ func _reed_clump() -> ArrayMesh:
 		var low := Color(0.3, 0.42, 0.22)
 		var hi := Color(0.62, 0.6, 0.36)
 		st.set_normal(Vector3.UP)
-		for tri in [[base - w, base + w, mid], [base + w, mid + w * 0.6, mid], [mid - w * 0.6, mid + w * 0.6, top]]:
+		var tris := [[base - w, base + w, top]] if far else [[base - w, base + w, mid], [base + w, mid + w * 0.6, mid], [mid - w * 0.6, mid + w * 0.6, top]]
+		for tri in tris:
 			for v: Vector3 in tri:
 				st.set_color(low.lerp(hi, clampf((v.y - base.y) / hgt, 0.0, 1.0)))
 				st.add_vertex(v)
-			for v: Vector3 in [tri[1], tri[0], tri[2]]:
-				st.set_color(low.lerp(hi, clampf((v.y - base.y) / hgt, 0.0, 1.0)))
-				st.add_vertex(v)
-		if k % 4 == 0:
+		if k % 4 == 0 and not far:
 			var plume := Color(0.36, 0.28, 0.22)
 			var p0 := top - Vector3(0, 0.05, 0)
 			var p1 := top + lean.normalized() * 0.05 + Vector3(0, 0.22, 0)
 			var pw := w * 0.4
-			for v: Vector3 in [p0 - pw, p0 + pw, p1, p0 + pw, p0 - pw, p1]:
+			for v: Vector3 in [p0 - pw, p0 + pw, p1]:
 				st.set_color(plume)
 				st.add_vertex(v)
 	var m := st.commit()
@@ -424,7 +436,7 @@ func _flower_clump() -> ArrayMesh:
 		for arm in [Vector3(cos(r), 0, sin(r)), Vector3(-sin(r), 0, cos(r))]:
 			var side := Vector3(-arm.z, 0, arm.x) * wd
 			var q := [top - arm * ln - side, top + arm * ln - side, top + arm * ln + side, top - arm * ln + side]
-			for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
+			for idx in [0, 1, 2, 0, 2, 3]:
 				st.set_color(col)
 				st.add_vertex(q[idx])
 		var eye := Color(0.9, 0.7, 0.15) if not yellow else col
@@ -440,6 +452,7 @@ func _plant_mat() -> Material:
 	if plant_material != null:
 		return plant_material
 	var mat := _mat(Color.WHITE)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	return mat
