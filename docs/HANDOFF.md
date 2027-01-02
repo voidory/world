@@ -230,6 +230,14 @@ value openly as a game value.
      dark sky); Amsterdam's 1669 street lamps could come to Zijlmonde's
      streets in the 1670s; light levels judged on llvmpipe renders, to
      check on a real GPU.
+   - **Plants' cost** (measured at the spawn dike, triangles a frame
+     with shadows, llvmpipe counts): reeds were 252k of 1.01M (187k of
+     it their shadows); now 32k of 784k. Blades are one sheet drawn from
+     both sides (`plants.gdshader`, the models' shader with cull off, via
+     `models_body.gdshaderinc`); reeds beyond 45 m switch to a blade-a-
+     triangle version with no shadow (`Vegetation.REED_NEAR`). Tufts (2k)
+     and flowers (7k) were already cheap: vertex-colour gradients, no
+     textures, normals up, no shadows.
    - **Seasons** (`region_season.gd`: the sun by date, looks by month,
      frost; globals `season`, `season_grass`, `season_leaf` declared in
      `look_light.gdshaderinc`; `region_ice.gd`, a slab under the player
